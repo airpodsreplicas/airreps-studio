@@ -35,7 +35,7 @@ import {
   type PeqChipFamily,
   type PeqController,
 } from "./peq";
-import { RACE_CMD, buildWriteNvkeyFrame, type RaceClient } from "./race";
+import { RACE_CMD, RaceTimeoutError, buildWriteNvkeyFrame, type RaceClient } from "./race";
 import {
   YFY_SETTING_ID,
   type AncMode,
@@ -797,7 +797,7 @@ async function restoreSettings(
             throw new Error("Invalid Airoha PEQ coefficient header.");
           }
           const nvkey = map.customCoefBase + (entry.slot - 1);
-          const existingCoef = await race.readNvkey(nvkey, 1200).catch(() => null);
+          const existingCoef = await race.readNvkey(nvkey, 1200);
           const updatedSubset = await preparePeqGroupUpdate(race, map, nvkey, peer, pendingRelays);
           deferred = 0;
           const { subsetNvkey, partner } = updatedSubset;
@@ -826,7 +826,12 @@ async function restoreSettings(
           }
 
           if (updatedSubset.added) {
-            const subOk = await race.writeNvkey(subsetNvkey, updatedSubset.bytes);
+            const subOk = await race.writeNvkey(subsetNvkey, updatedSubset.bytes).catch(async (error) => {
+              if (!(error instanceof RaceTimeoutError)) throw error;
+              const actual = await race.readNvkey(subsetNvkey);
+              if (!bytesEqual(actual, updatedSubset.bytes)) throw error;
+              return true;
+            });
             if (!subOk) {
               throw new Error(
                 `Earbuds rejected PEQ group NVKEY 0x${subsetNvkey.toString(16)}`,

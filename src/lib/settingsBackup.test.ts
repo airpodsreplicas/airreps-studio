@@ -17,7 +17,7 @@ import {
   createDefaultBands,
   upsertPeqSubsetNvkey,
 } from "./peq";
-import { RaceClient, RACE_CMD } from "./race";
+import { RaceClient, RaceTimeoutError, RACE_CMD } from "./race";
 import {
   SETTINGS_BACKUP_FORMAT,
   captureYfySettingsBackup,
@@ -356,6 +356,64 @@ describe("Pre-flash settings backup & post-flash restore", () => {
       await race.close();
     },
   );
+
+  it("stops preset writes after a partner read timeout can leave an unkeyed reply in flight", async () => {
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    await peq.saveCustomSlot(1, createDefaultBands());
+    await peq.saveCustomSlot(2, createDefaultBands());
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    backup.settings = { caseChime: false };
+    delete backup.dsp;
+    const { customCoefBase, groupBase } = PEQ_NVKEY_AB157X;
+    const original = transport.peerNvkeys.get(groupBase)!.slice();
+    const read = race.readPeerNvkey.bind(race);
+    vi.spyOn(race, "readPeerNvkey").mockImplementation(async (key, peer) => {
+      if (key === customCoefBase) {
+        vi.spyOn(race, "waitFor").mockImplementationOnce(async () => {
+          throw new RaceTimeoutError("RACE response timed out after 2500ms");
+        });
+      }
+      return read(key, peer);
+    });
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.restored).toContain("Case Chime");
+    expect(result.failed).toContainEqual(expect.objectContaining({
+      item: "Custom EQ Slot 2", error: expect.stringMatching(/reconnect/i),
+    }));
+    await expect(peq.saveCustomSlot(1, createDefaultBands())).rejects.toThrow(/reconnect/i);
+    expect(transport.peerNvkeys.get(groupBase)).toEqual(original);
+    await race.close();
+  });
+
+  it("confirms a local group registration after a lost single-bud write reply", async () => {
+    const race = new RaceClient(new DemoTransport("865.8"));
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    await peq.saveCustomSlot(1, createDefaultBands());
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    backup.settings = { eqPresetIndex: 5 };
+    const { groupBase, coefBase } = PEQ_NVKEY_AB157X;
+    let groups: Uint8Array | null = null;
+    for (let i = 0; i < 4; i++) groups = upsertPeqSubsetNvkey(groups, coefBase + i).bytes;
+    await race.writeNvkey(groupBase, groups!);
+    vi.spyOn(race, "getPeerDestination").mockResolvedValue(null);
+    const write = race.writeNvkey.bind(race);
+    vi.spyOn(race, "writeNvkey").mockImplementation(async (key, bytes) => {
+      const ok = await write(key, bytes);
+      if (key === groupBase) throw new RaceTimeoutError("RACE response timed out after 1800ms");
+      return ok;
+    });
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq, { restoreBluetoothName: false });
+    expect(result.failed).toEqual([]);
+    expect(result.restored).toContain("Custom EQ Slot 1");
+    expect(result.settings.eqPresetIndex).toBe(5);
+    await race.close();
+  });
 
   it("reports an unreadable EQ group without replacing it or blocking other settings", async () => {
     const race = new RaceClient(new DemoTransport("865.8"));

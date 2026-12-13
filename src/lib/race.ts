@@ -360,11 +360,16 @@ type Waiter = {
   timer: ReturnType<typeof setTimeout>;
 };
 
+export class RaceTimeoutError extends Error {}
+
 export class RaceClient {
   private readonly parser = new RaceStreamParser();
   private readonly waiters: Waiter[] = [];
   private readonly frameListeners = new Set<(frame: RaceFrame) => void>();
   private readonly logListeners = new Set<(entry: PacketLogEntry) => void>();
+  // NVKEY replies omit the key. After a timeout, another request with the
+  // same reply format cannot distinguish a late response from its own.
+  private readonly timedOutNvkeys = new Set<string>();
   private reqChain: Promise<unknown> = Promise.resolve();
   private unsubData: (() => void) | null = null;
   private unsubDisc: (() => void) | null = null;
@@ -440,7 +445,7 @@ export class RaceClient {
       const timer = setTimeout(() => {
         const idx = this.waiters.findIndex((w) => w.resolve === resolve);
         if (idx >= 0) this.waiters.splice(idx, 1);
-        reject(new Error(`RACE response timed out after ${timeoutMs}ms`));
+        reject(new RaceTimeoutError(`RACE response timed out after ${timeoutMs}ms`));
       }, timeoutMs);
       this.waiters.push({ match, resolve, reject, timer });
     });
@@ -450,11 +455,22 @@ export class RaceClient {
     frame: Uint8Array,
     match: (frame: RaceFrame) => boolean,
     timeoutMs = 2000,
+    nvkeyChannel?: string,
   ): Promise<RaceFrame> {
     const run = async (): Promise<RaceFrame> => {
+      if (nvkeyChannel && this.timedOutNvkeys.has(nvkeyChannel)) {
+        throw new Error("Reconnect the earbuds before retrying after an NVKEY timeout.");
+      }
       const pending = this.waitFor(match, timeoutMs);
       await this.sendRaw(frame);
-      return pending;
+      try {
+        return await pending;
+      } catch (error) {
+        if (nvkeyChannel && error instanceof RaceTimeoutError) {
+          this.timedOutNvkeys.add(nvkeyChannel);
+        }
+        throw error;
+      }
     };
     const next = this.reqChain.then(run, run);
     this.reqChain = next.catch(() => {});
@@ -466,6 +482,7 @@ export class RaceClient {
       buildReadNvkeyFrame(nvkey),
       (f) => f.cmd === RACE_CMD.NVKEY_READ && f.type === RACE_TYPE_RESPONSE,
       timeoutMs,
+      "local-read",
     );
     return parseNvkeyPayload(resp.payload);
   }
@@ -479,6 +496,7 @@ export class RaceClient {
       buildWriteNvkeyFrame(nvkey, value),
       (f) => f.cmd === RACE_CMD.NVKEY_WRITE && f.type === RACE_TYPE_RESPONSE,
       timeoutMs,
+      "local-write",
     );
     return resp.payload.length > 0 && resp.payload[0] === 0;
   }
@@ -526,6 +544,9 @@ export class RaceClient {
           (p[6] | (p[7] << 8)) === expectedInnerCmd;
       },
       timeoutMs,
+      expectedInnerCmd === RACE_CMD.NVKEY_READ || expectedInnerCmd === RACE_CMD.NVKEY_WRITE
+        ? `partner-${peer.type}-${peer.id}-${expectedInnerCmd}`
+        : undefined,
     );
     if (resp.type === RACE_TYPE_RESPONSE) throw new Error("Partner relay rejected.");
     if (expectedInnerCmd === RACE_CMD.NVKEY_WRITE && resp.payload[8] !== 0) {

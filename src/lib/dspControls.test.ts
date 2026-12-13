@@ -801,6 +801,25 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
     await race.close();
   });
 
+  it("rejects a queued write after an unkeyed timeout but still allows readback", async () => {
+    const transport = new MockRaceTransport();
+    const race = new RaceClient(transport);
+    transport.customHandler = (frame) => frame.cmd === RACE_CMD.NVKEY_WRITE;
+    const { groupBase, customCoefBase } = PEQ_NVKEY_AB157X;
+    const first = race.writeNvkey(groupBase, new Uint8Array([0, 0]), 10);
+    const queued = race.writeNvkey(customCoefBase, new Uint8Array([1]), 20);
+    const results = await Promise.allSettled([first, queued]);
+    expect(results[0]).toMatchObject({ status: "rejected", reason: expect.objectContaining({
+      message: expect.stringMatching(/timed out/),
+    }) });
+    expect(results[1]).toMatchObject({ status: "rejected", reason: expect.objectContaining({
+      message: expect.stringMatching(/reconnect/i),
+    }) });
+    expect(transport.txFrames.filter((f) => f.cmd === RACE_CMD.NVKEY_WRITE)).toHaveLength(1);
+    expect(await race.readNvkey(groupBase)).toEqual(new Uint8Array());
+    await race.close();
+  });
+
   it("prevents two saves from overwriting the same group table", async () => {
     const race = new RaceClient(new MockRaceTransport());
     const peq = new PeqController(race, "ab157x");
