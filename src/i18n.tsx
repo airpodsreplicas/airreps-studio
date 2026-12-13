@@ -1039,6 +1039,26 @@ const EN = {
     "Staged and verified on both buds. Commit to swap it in and reboot.",
   "firmware.discard": "Discard",
   "firmware.commitReboot": "Commit & Reboot",
+
+  // Pre-flash settings backup & restore
+  "backup.eyebrow": "Pre-flash safety · JSON snapshot",
+  "backup.title": "Settings Backup & Restore",
+  "backup.desc":
+    "Export Case Chime, gestures, A2DP latency, chime volume, ANC gain trim, Bluetooth name, and custom EQ slots before flashing so you can restore everything in one click after an NVDM reset.",
+  "backup.exportBtn": "Backup JSON",
+  "backup.loadBtn": "Load backup",
+  "backup.exportSuccess": "Settings backup downloaded",
+  "backup.exportFailed": "Settings backup failed",
+  "backup.restoreFailed": "Settings restore failed",
+  "backup.loadedMeta":
+    "{settings} controls · {dsp} DSP tunings · {eqSlots} custom EQ slot(s)",
+  "backup.restoreNameOption": "Also restore Bluetooth name (“{name}”)",
+  "backup.restoreBtn": "Restore to Buds",
+  "backup.restoreSummaryToast":
+    "Restored {restored} setting(s) ({unchanged} already matched)",
+  "backup.restoreReportLine":
+    "Restored {restored} · Unchanged {unchanged} · Skipped {skipped}",
+  "backup.fileTooLarge": "Backup file is too large (max 256 KB).",
 } as const;
 
 export type MessageKey = keyof typeof EN;
@@ -2033,6 +2053,26 @@ const ZH: Record<MessageKey, string> = {
   "firmware.stagedNotice": "双耳均已写入并校验通过，点击下方按钮立即生效并重启。",
   "firmware.discard": "放弃更新",
   "firmware.commitReboot": "生效并重启",
+
+  // Pre-flash settings backup & restore
+  "backup.eyebrow": "刷机前备份 · JSON 快照",
+  "backup.title": "配置备份与恢复",
+  "backup.desc":
+    "刷机前一键导出充电仓提示音、手势、A2DP 延迟、提示音量、降噪增益、蓝牙名称和自定义 EQ 槽位，刷机重置 NVDM 后可一键恢复。",
+  "backup.exportBtn": "导出备份 JSON",
+  "backup.loadBtn": "加载备份",
+  "backup.exportSuccess": "配置备份已下载",
+  "backup.exportFailed": "导出配置备份失败",
+  "backup.restoreFailed": "恢复配置失败",
+  "backup.loadedMeta":
+    "{settings} 项控制设置 · {dsp} 项 DSP 参数 · {eqSlots} 个自定义 EQ 槽位",
+  "backup.restoreNameOption": "同时恢复蓝牙名称（「{name}」）",
+  "backup.restoreBtn": "恢复到耳机",
+  "backup.restoreSummaryToast":
+    "已恢复 {restored} 项设置（{unchanged} 项原本一致）",
+  "backup.restoreReportLine":
+    "已恢复 {restored} · 无需改动 {unchanged} · 已跳过 {skipped}",
+  "backup.fileTooLarge": "备份文件过大（JSON 备份上限为 256 KB）。",
 };
 
 export const MESSAGES: Record<Locale, Record<MessageKey, string>> = {

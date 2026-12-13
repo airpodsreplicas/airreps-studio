@@ -64,6 +64,7 @@ import { Button, Card, CheckItem, ProgressBar } from "../components/ui";
 import { ChipBadge, ModelIcon } from "../components/Chipset";
 import { HuilianFotaCard } from "../components/HuilianFotaCard";
 import { HrFotaCard, type HrCatalogPackage } from "../components/HrFotaCard";
+import { SettingsBackupCard } from "../components/SettingsBackupCard";
 import { buildDemoFotaPackage } from "../demoFota";
 import { describeSession } from "../deviceView";
 import { useI18n, type MessageKey } from "../i18n";
@@ -2323,6 +2324,8 @@ export function FirmwareTab() {
         </Card>
       </div>
       )}
+
+      {yfy && <SettingsBackupCard />}
     </div>
   );
 }

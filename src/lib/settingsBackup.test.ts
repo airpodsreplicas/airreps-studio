@@ -1,0 +1,268 @@
+import { describe, expect, it } from "vitest";
+import {
+  NVKEY_A2DP_LATENCY,
+  NVKEY_ANC_STATUS,
+  NVKEY_CHIME_VOLUME,
+  readA2dpLatency,
+  readAncRuntimeGain,
+  readChimeVolume,
+  setAncRuntimeGain,
+  setChimeVolume,
+  writeA2dpLatency,
+} from "./dspControls";
+import {
+  PEQ_NVKEY_AB157X,
+  PeqController,
+  buildSavePeqCoefPayload,
+  createDefaultBands,
+} from "./peq";
+import { RaceClient } from "./race";
+import {
+  SETTINGS_BACKUP_FORMAT,
+  captureYfySettingsBackup,
+  isValidAirohaPeqBlob,
+  parseSettingsBackup,
+  restoreYfySettingsBackup,
+  serializeSettingsBackup,
+} from "./settingsBackup";
+import { DemoTransport } from "./transport";
+import { YfyDevice } from "./yfy";
+
+describe("Pre-flash settings backup & post-flash restore", () => {
+  it("captures, validates, and restores YFY settings, DSP NVKEYs, custom PEQ, and BT name after NVDM reset", async () => {
+    const srcTransport = new DemoTransport("865.8");
+    const srcRace = new RaceClient(srcTransport);
+    const srcYfy = new YfyDevice(srcRace);
+    const srcPeq = new PeqController(srcRace, "ab157x");
+    const { info } = await srcYfy.handshakeAndRead();
+    const srcPeer = await srcRace.getPeerDestination();
+
+    // Customize earbuds before flashing
+    await srcYfy.setCaseChime(false);
+    await srcYfy.setGameMode(true);
+    await srcYfy.setPressTiming(1, 2);
+    await srcYfy.setPressSensitivity("L", 85);
+    await srcYfy.setBluetoothName("Shad’s AirPods Pro");
+    await writeA2dpLatency(srcRace, srcPeer, { normalMs: 120, gameMs: 80 });
+    await setChimeVolume(srcRace, srcPeer, 9);
+    await setAncRuntimeGain(srcRace, srcPeer, {
+      ancGainDb: 1.5,
+      passthruGainDb: -2.0,
+      persist: true,
+    });
+    const customBands = createDefaultBands([2, 1.5, 0.5, -1, -0.5, 0.5, 1.5, 1, 0.5, 1]);
+    await srcPeq.saveCustomSlotDetailed(1, customBands, undefined, { activate: true });
+    await srcYfy.setEqPreset(1);
+
+    const backup = await captureYfySettingsBackup(srcYfy, srcRace, srcPeq, {
+      ...info,
+      bluetoothName: "Shad’s AirPods Pro",
+    });
+
+    expect(backup.format).toBe(SETTINGS_BACKUP_FORMAT);
+    expect(backup.device.chipFamily).toBe("ab157x");
+    expect(backup.device.bluetoothName).toBe("Shad’s AirPods Pro");
+    expect(backup.settings.caseChime).toBe(false);
+    expect(backup.settings.gameMode).toBe(true);
+    expect(backup.settings.pressSpeed).toBe(1);
+    expect(backup.settings.holdDuration).toBe(2);
+    expect(backup.settings.pressSensitivityL).toBe(85);
+    expect(backup.settings.eqPresetIndex).toBe(1);
+    expect(backup.dsp?.a2dpLatency).toEqual({ normalMs: 120, gameMs: 80 });
+    expect(backup.dsp?.chimeVolumeLevel).toBe(9);
+    expect(backup.dsp?.ancRuntimeGain).toEqual({
+      ancGainDb: 1.5,
+      passthruGainDb: -2.0,
+    });
+    expect(backup.customPeqSlots).toHaveLength(1);
+    expect(backup.customPeqSlots?.[0].slot).toBe(1);
+
+    // Round-trip serialize -> parse
+    const parsed = parseSettingsBackup(serializeSettingsBackup(backup));
+    expect(parsed).toEqual(backup);
+    await srcRace.close();
+
+    // Fresh "post-flash" earbuds with reset NVDM defaults
+    const dstTransport = new DemoTransport("865.8");
+    const dstRace = new RaceClient(dstTransport);
+    const dstYfy = new YfyDevice(dstRace);
+    const dstPeq = new PeqController(dstRace, "ab157x");
+    await dstYfy.handshakeAndRead();
+
+    const firstRestore = await restoreYfySettingsBackup(
+      parsed,
+      dstYfy,
+      dstRace,
+      dstPeq,
+    );
+    expect(firstRestore.failed).toEqual([]);
+    expect(firstRestore.settings.caseChime).toBe(false);
+    expect(firstRestore.settings.gameMode).toBe(true);
+    expect(firstRestore.settings.pressSpeed).toBe(1);
+    expect(firstRestore.settings.holdDuration).toBe(2);
+    expect(firstRestore.settings.pressSensitivityL).toBe(85);
+    expect(firstRestore.settings.eqPresetIndex).toBe(1);
+    expect(firstRestore.bluetoothNameRestored).toBe("Shad’s AirPods Pro");
+    expect(firstRestore.restored).toContain("Custom EQ Slot 1");
+    expect(firstRestore.restored).toContain("A2DP latency");
+    expect(firstRestore.restored).toContain("Chime volume");
+    expect(firstRestore.restored).toContain("ANC / Transparency gain trim");
+
+    // Verify DSP NVKEYs and custom PEQ actually landed on target
+    expect(await readA2dpLatency(dstRace)).toMatchObject({
+      normalMs: 120,
+      gameMs: 80,
+    });
+    expect((await readChimeVolume(dstRace)).level).toBe(9);
+    expect(await readAncRuntimeGain(dstRace)).toMatchObject({
+      ancGainDb: 1.5,
+      passthruGainDb: -2.0,
+    });
+    expect(
+      await dstRace.readNvkey(PEQ_NVKEY_AB157X.customCoefBase, 1200),
+    ).toBeTruthy();
+
+    // Second restore is completely idempotent (zero redundant writes)
+    const secondRestore = await restoreYfySettingsBackup(
+      parsed,
+      dstYfy,
+      dstRace,
+      dstPeq,
+    );
+    expect(secondRestore.failed).toEqual([]);
+    expect(secondRestore.restored).toEqual([]);
+    expect(secondRestore.unchanged).toContain("Case Chime");
+    expect(secondRestore.unchanged).toContain("A2DP latency");
+    expect(secondRestore.unchanged).toContain("Custom EQ Slot 1");
+    expect(secondRestore.unchanged).toContain("Bluetooth Name");
+
+    // Sanity-check NVKEYs remain populated
+    expect(await dstRace.readNvkey(NVKEY_A2DP_LATENCY, 1200)).toBeTruthy();
+    expect(await dstRace.readNvkey(NVKEY_CHIME_VOLUME, 1200)).toBeTruthy();
+    expect(await dstRace.readNvkey(NVKEY_ANC_STATUS, 1200)).toBeTruthy();
+
+    await dstRace.close();
+  });
+
+  it("skips raw custom PEQ NVKEY writes when backup chipFamily mismatches target device", async () => {
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    await yfy.handshakeAndRead();
+
+    const validPeqHex = Array.from(
+      buildSavePeqCoefPayload(createDefaultBands([1, 0, 0, 0, 0, 0, 0, 0, 0, 0])),
+      (b) => b.toString(16).padStart(2, "0"),
+    ).join("");
+
+    const ab1562Backup = parseSettingsBackup(
+      JSON.stringify({
+        format: SETTINGS_BACKUP_FORMAT,
+        version: 1,
+        createdAt: "2026-12-13T12:00:00.000Z",
+        device: {
+          chipset: "yfy",
+          chipFamily: "ab1562",
+          firmwareVersion: "V152.6.22.23",
+          sdkVersion: null,
+          modelNumber: null,
+          bluetoothName: null,
+        },
+        settings: { caseChime: false },
+        customPeqSlots: [{ slot: 1, coefHex: validPeqHex }],
+      }),
+    );
+
+    const res = await restoreYfySettingsBackup(ab1562Backup, yfy, race, peq);
+    expect(res.failed).toEqual([]);
+    expect(res.restored).toContain("Case Chime");
+    expect(res.skipped.some((s) => s.includes("chip mismatch"))).toBe(true);
+    expect(
+      (await race.readNvkey(PEQ_NVKEY_AB157X.customCoefBase, 1200))?.length ?? 0,
+    ).toBe(0);
+
+    await race.close();
+  });
+
+  it("reports silent firmware rejections (e.g. unpatched 865.10 popup) in failed[] instead of restored[]", async () => {
+    const transport = new DemoTransport("865.10");
+    const race = new RaceClient(transport);
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    await yfy.handshakeAndRead();
+
+    const backup = parseSettingsBackup(
+      JSON.stringify({
+        format: SETTINGS_BACKUP_FORMAT,
+        version: 1,
+        createdAt: "2026-12-13T12:00:00.000Z",
+        device: { chipset: "yfy", chipFamily: "ab157x", bluetoothName: null },
+        settings: { popupEnabled: false },
+      }),
+    );
+
+    const res = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(res.restored).not.toContain("iOS Connect Popup");
+    expect(res.failed.some((f) => f.item === "iOS Connect Popup")).toBe(true);
+    await race.close();
+  });
+
+  it("rejects malformed, out-of-range, or invalid Airoha PEQ header blobs in backup files", () => {
+    expect(isValidAirohaPeqBlob(new Uint8Array([0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00, 0x05, 0x00, 0x06, 0x00, 0x07, 0x00, 0x08, 0x00]))).toBe(false);
+    expect(isValidAirohaPeqBlob(buildSavePeqCoefPayload(createDefaultBands()))).toBe(true);
+
+    expect(() => parseSettingsBackup("not json")).toThrow(/valid JSON/);
+    expect(() =>
+      parseSettingsBackup(JSON.stringify({ format: "other", version: 1 })),
+    ).toThrow(/Unsupported backup format/);
+    expect(() =>
+      parseSettingsBackup(
+        JSON.stringify({
+          format: SETTINGS_BACKUP_FORMAT,
+          version: 1,
+          createdAt: "2026-12-13T12:00:00.000Z",
+          device: { chipset: "yfy", chipFamily: "ab157x", bluetoothName: null },
+          settings: { ancMode: "bogus" },
+        }),
+      ),
+    ).toThrow(/Invalid ancMode/);
+    expect(() =>
+      parseSettingsBackup(
+        JSON.stringify({
+          format: SETTINGS_BACKUP_FORMAT,
+          version: 1,
+          createdAt: "2026-12-13T12:00:00.000Z",
+          device: { chipset: "yfy", chipFamily: "ab157x", bluetoothName: null },
+          settings: {},
+          dsp: { chimeVolumeLevel: 99 },
+        }),
+      ),
+    ).toThrow(/chimeVolumeLevel/);
+    expect(() =>
+      parseSettingsBackup(
+        JSON.stringify({
+          format: SETTINGS_BACKUP_FORMAT,
+          version: 1,
+          createdAt: "2026-12-13T12:00:00.000Z",
+          device: { chipset: "yfy", chipFamily: "ab157x", bluetoothName: null },
+          settings: {},
+          customPeqSlots: [{ slot: 1, coefHex: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz" }],
+        }),
+      ),
+    ).toThrow(/Invalid hex/);
+    // Syntactically valid hex but corrupted Airoha PEQ header must be rejected before flash write
+    expect(() =>
+      parseSettingsBackup(
+        JSON.stringify({
+          format: SETTINGS_BACKUP_FORMAT,
+          version: 1,
+          createdAt: "2026-12-13T12:00:00.000Z",
+          device: { chipset: "yfy", chipFamily: "ab157x", bluetoothName: null },
+          settings: {},
+          customPeqSlots: [{ slot: 1, coefHex: "01000200030004000500060007000800" }],
+        }),
+      ),
+    ).toThrow(/Airoha binary header validation/);
+  });
+});
