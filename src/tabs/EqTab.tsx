@@ -638,8 +638,10 @@ function ImportModal({
             icon={ClipboardPaste}
             onClick={async () => {
               try {
+                const clip = await navigator.clipboard.readText();
+                setFileError(null);
                 setFileName(undefined);
-                setText(await navigator.clipboard.readText());
+                setText(clip);
               } catch {
                 // clipboard read blocked — user can paste manually
               }

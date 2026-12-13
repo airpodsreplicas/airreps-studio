@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_EQ_IMPORT_CHARS,
   createDefaultBands,
   decodeAutoEqText,
   decodeEqImport,
@@ -123,6 +124,18 @@ Filter 3: ON HSC Fc 9000 Hz Gain -2.0 dB Q 0.70
       "peaking",
       "highshelf",
     ]);
+  });
+
+  it("handles huge BW Oct values without producing NaN and rejects oversized inputs", () => {
+    const res = decodeAutoEqText(
+      "Filter 1: ON PK Fc 1000 Hz Gain 2.0 dB BW Oct 2000 # extreme bandwidth",
+    );
+    expect(Number.isFinite(res.bands[0].q)).toBe(true);
+    expect(res.bands[0].q).toBe(1.41);
+
+    const oversized = " ".repeat(MAX_EQ_IMPORT_CHARS + 1);
+    expect(() => decodeAutoEqText(oversized)).toThrow(/too large/i);
+    expect(() => decodeEqImport(oversized)).toThrow(/too large/i);
   });
 
   it("gives clear hints for GraphicEQ and unsupported-only filter files", () => {

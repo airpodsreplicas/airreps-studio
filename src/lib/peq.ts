@@ -171,22 +171,39 @@ export interface DecodedEqImport {
   skippedUnsupported: number;
 }
 
+export const MAX_EQ_IMPORT_CHARS = 128 * 1024;
+
 function parseLocaleFloat(token: string): number {
   return Number(token.replace(",", "."));
 }
 
+function trimEdgeHyphens(s: string): string {
+  let start = 0;
+  let end = s.length;
+  while (start < end && (s[start] === "-" || /\s/.test(s[start]))) start++;
+  while (end > start && (s[end - 1] === "-" || /\s/.test(s[end - 1]))) end--;
+  return s.slice(start, end);
+}
+
+function stripInlineComment(line: string): string {
+  const hashIdx = line.indexOf("#");
+  const slashIdx = line.indexOf("//");
+  let cut = -1;
+  if (hashIdx !== -1 && slashIdx !== -1) cut = Math.min(hashIdx, slashIdx);
+  else if (hashIdx !== -1) cut = hashIdx;
+  else if (slashIdx !== -1) cut = slashIdx;
+  return (cut === -1 ? line : line.slice(0, cut)).trim();
+}
+
 function sanitizeImportedName(raw?: string | null): string {
   if (!raw) return "";
-  return raw
+  const cleaned = raw
     .replace(/\.txt$/i, "")
     .replace(/_+/g, " ")
     .replace(/\b(Parametric\s*EQ|Auto\s*Eq|Equalizer\s*APO|PEQ)\b/gi, "")
     .replace(/\s+-\s+/g, " ")
-    .replace(/^[\s-]+|[\s-]+$/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 24)
-    .trim();
+    .replace(/\s+/g, " ");
+  return trimEdgeHyphens(cleaned).slice(0, 24).trim();
 }
 
 /**
@@ -202,6 +219,9 @@ export function decodeAutoEqText(
   text: string,
   fallbackName?: string,
 ): DecodedEqImport {
+  if (text.length > MAX_EQ_IMPORT_CHARS) {
+    throw new Error("EQ import text is too large (max 128 KB).");
+  }
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   let preampDb: number | null = null;
   let commentName = "";
@@ -228,8 +248,8 @@ export function decodeAutoEqText(
       continue;
     }
 
-    // Strip inline comments
-    const line = trimmed.replace(/\s*(?:#|\/\/).*$/, "").trim();
+    // Strip inline comments linearly (no quadratic regex backtracking)
+    const line = stripInlineComment(trimmed);
     if (!line) continue;
 
     if (/^GraphicEQ\s*:/i.test(line)) {
@@ -310,7 +330,10 @@ export function decodeAutoEqText(
     } else if (Number.isFinite(rawBw) && rawBw > 0) {
       const twoPowBw = Math.pow(2, rawBw);
       const denom = twoPowBw - 1;
-      if (denom > 1e-6) q = Math.sqrt(twoPowBw) / denom;
+      if (Number.isFinite(twoPowBw) && denom > 1e-6) {
+        const computed = Math.sqrt(twoPowBw) / denom;
+        if (Number.isFinite(computed)) q = computed;
+      }
     }
 
     parsed.push({
@@ -370,6 +393,9 @@ export function decodeEqImport(
   input: string,
   fallbackName?: string,
 ): DecodedEqImport {
+  if (input.length > MAX_EQ_IMPORT_CHARS) {
+    throw new Error("EQ import text is too large (max 128 KB).");
+  }
   const trimmed = input.trim();
   if (trimmed.startsWith("AIRREPS-EQ1:")) {
     const decoded = decodeEqShareCode(trimmed);
