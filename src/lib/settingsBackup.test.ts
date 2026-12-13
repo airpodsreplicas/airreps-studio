@@ -263,7 +263,7 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
-  it("recognizes an applied group write after a lost reply and an unchanged slot", async () => {
+  it.each([false, true])("confirms a lost group reply (later unchanged slot: %s)", async (laterSlot) => {
     const transport = new DemoTransport("865.8");
     const race = new RaceClient(transport);
     const yfy = new YfyDevice(race);
@@ -272,6 +272,7 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await peq.saveCustomSlot(1, createDefaultBands());
     await peq.saveCustomSlot(2, createDefaultBands());
     const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    if (!laterSlot) backup.customPeqSlots = backup.customPeqSlots!.filter((slot) => slot.slot === 1);
     backup.settings = { eqPresetIndex: 6 };
     const { groupBase, coefBase, customCoefBase } = PEQ_NVKEY_AB157X;
     let groups: Uint8Array | null = null;
@@ -292,7 +293,7 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
     expect(result.failed).toEqual([]);
     expect(result.restored).toContain("Custom EQ Slot 1");
-    expect(result.unchanged).toContain("Custom EQ Slot 2");
+    if (laterSlot) expect(result.unchanged).toContain("Custom EQ Slot 2");
     expect(result.settings.eqPresetIndex).toBe(6);
     await race.close();
   });

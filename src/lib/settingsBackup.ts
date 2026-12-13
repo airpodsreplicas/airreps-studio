@@ -845,6 +845,19 @@ async function restoreSettings(
           });
         }
       }
+      // A timeout on the last write leaves no subsequent slot to confirm it.
+      if (peer && pendingRelays.size) {
+        const keys = new Set(Array.from(pendingRelays.values(), (slot) => slot.subsetNvkey));
+        for (const key of keys) {
+          try {
+            const groups = await race.readPeerNvkey(key, peer);
+            if (groups) confirmRegistrations(key, groups);
+          } catch {
+            // Keep the original relay error if readback fails or is malformed.
+            assertConnected();
+          }
+        }
+      }
       for (const { item, error } of pendingRelays.values()) {
         failed.push({ item, error });
       }

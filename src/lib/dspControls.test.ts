@@ -771,6 +771,13 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
     await expect(peq.saveCustomSlot(1, bands)).rejects.toThrow(/conflicting/i);
     expect(write).not.toHaveBeenCalled();
     expect(transport.partnerNvkeys.get(groupBase)).toEqual(conflicting);
+
+    // A conflicting prefix cannot be repaired by saving earlier slots.
+    transport.agentNvkeys.set(groupBase, upsertPeqSubsetNvkey(
+      transport.agentNvkeys.get(groupBase)!, customCoefBase + 1,
+    ).bytes);
+    await expect(peq.saveCustomSlot(3, bands)).rejects.toThrow(/conflicting/i);
+    expect(write).not.toHaveBeenCalled();
     await race.close();
   });
 
@@ -784,7 +791,7 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
     await peq.saveCustomSlot(1, bands);
     await peq.saveCustomSlot(2, bands);
 
-    await expect(peq.saveCustomSlot(2, bands)).rejects.toThrow(/earlier/i);
+    await expect(peq.saveCustomSlot(2, bands)).rejects.toThrow(/Save Custom EQ Slot 1 first/i);
     expect(transport.partnerNvkeys.has(groupBase)).toBe(false);
     expect(transport.partnerNvkeys.has(customCoefBase + 1)).toBe(false);
     await peq.saveCustomSlot(1, bands);

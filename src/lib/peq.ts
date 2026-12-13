@@ -807,7 +807,19 @@ export async function preparePeqGroupUpdate(
     }
   }
   if (match.added && match.groupIndex < update.groupIndex) {
-    throw new MissingEarlierPeqGroupError("Save the earlier missing EQ groups on the partner first.");
+    if (!partner.every((byte) => byte === 0) &&
+        !partner.subarray(2).every((byte, i) => byte === update.bytes[i + 2])) {
+      throw new Error("The earbuds have conflicting EQ preset lists.");
+    }
+    for (let slot = 1; slot <= 4; slot++) {
+      const earlier = upsertPeqSubsetNvkey(subset, map.customCoefBase + slot - 1);
+      if (!earlier.added && earlier.groupIndex === match.groupIndex) {
+        throw new MissingEarlierPeqGroupError(
+          `Save Custom EQ Slot ${slot} first. Its earlier group is missing on the partner.`,
+        );
+      }
+    }
+    throw new MissingEarlierPeqGroupError("The partner is missing an earlier EQ group.");
   }
   if (match.groupIndex !== update.groupIndex ||
       (match.added && !match.bytes.subarray(2).every((byte, i) => byte === update.bytes[i + 2]))) {
