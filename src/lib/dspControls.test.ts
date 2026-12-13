@@ -749,6 +749,40 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
       .toThrow(/incomplete EQ audio path/i);
     expect(() => upsertPeqSubsetNvkey(new Uint8Array([1, 0, 1, 0]), 0xe42c))
       .toThrow(/incomplete EQ preset list/i);
+    const truncated = new Uint8Array([2, 0, 1, 0, 0, 0, 0x2c, 0xe4]);
+    expect(() => upsertPeqSubsetNvkey(truncated, 0xe42c))
+      .toThrow(/incomplete EQ preset list/i);
+  });
+
+  it("repairs a missing partner registration but preserves conflicting partner presets", async () => {
+    const transport = new MockRaceTransport();
+    const race = new RaceClient(transport);
+    const peq = new PeqController(race, "ab157x");
+    const { groupBase, customCoefBase } = PEQ_NVKEY_AB157X;
+    const bands = createDefaultBands();
+    await peq.saveCustomSlot(1, bands);
+    transport.partnerNvkeys.delete(groupBase);
+    await peq.saveCustomSlot(1, bands);
+    expect(transport.partnerNvkeys.get(groupBase)).toEqual(transport.agentNvkeys.get(groupBase));
+
+    const conflicting = upsertPeqSubsetNvkey(null, customCoefBase + 1).bytes;
+    transport.partnerNvkeys.set(groupBase, conflicting);
+    const write = vi.spyOn(race, "writeNvkey");
+    await expect(peq.saveCustomSlot(1, bands)).rejects.toThrow(/conflicting/i);
+    expect(write).not.toHaveBeenCalled();
+    expect(transport.partnerNvkeys.get(groupBase)).toEqual(conflicting);
+    await race.close();
+  });
+
+  it("prevents two saves from overwriting the same group table", async () => {
+    const race = new RaceClient(new MockRaceTransport());
+    const peq = new PeqController(race, "ab157x");
+    const bands = createDefaultBands();
+    const first = peq.saveCustomSlotDetailed(1, bands);
+    await expect(peq.saveCustomSlot(2, bands)).rejects.toThrow(/in progress/i);
+    expect((await first).groupIndex).toBe(1);
+    expect((await peq.saveCustomSlotDetailed(2, bands)).groupIndex).toBe(2);
+    await race.close();
   });
 
   it.each(["audioPath", "groupBase"] as const)(

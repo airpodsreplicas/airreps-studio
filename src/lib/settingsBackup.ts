@@ -28,6 +28,7 @@ import { isFactoryName } from "./identityGuard";
 import {
   getPeqNvkeyMap,
   preparePeqGroupUpdate,
+  upsertPeqSubsetNvkey,
   type PeqChipFamily,
   type PeqController,
 } from "./peq";
@@ -660,6 +661,16 @@ export async function restoreYfySettingsBackup(
   peq: PeqController,
   options: RestoreBackupOptions = {},
 ): Promise<RestoreBackupResult> {
+  return peq.withPresetWrite(() => restoreSettings(snapshot, yfy, race, peq, options));
+}
+
+async function restoreSettings(
+  snapshot: SettingsBackupSnapshot,
+  yfy: YfyDevice,
+  race: RaceClient,
+  peq: PeqController,
+  options: RestoreBackupOptions,
+): Promise<RestoreBackupResult> {
   let current = await yfy.readSettings();
   if (!current) {
     throw new Error("Could not read current settings from earbuds.");
@@ -731,6 +742,12 @@ export async function restoreYfySettingsBackup(
       );
     } else {
       const map = getPeqNvkeyMap(targetFamily);
+      const pendingRelays = new Map<number, {
+        subsetNvkey: number;
+        groupIndex: number;
+        item: string;
+        error: string;
+      }>();
       for (const entry of snapshot.customPeqSlots) {
         assertConnected();
         const label = `Custom EQ Slot ${entry.slot}`;
@@ -741,26 +758,28 @@ export async function restoreYfySettingsBackup(
           }
           const nvkey = map.customCoefBase + (entry.slot - 1);
           const existingCoef = await race.readNvkey(nvkey, 1200).catch(() => null);
-          const updatedSubset = await preparePeqGroupUpdate(race, map, nvkey);
+          const updatedSubset = await preparePeqGroupUpdate(race, map, nvkey, peer);
           const { subsetNvkey } = updatedSubset;
 
-          if (bytesEqual(existingCoef, coefBytes) && !updatedSubset.added) {
+          const writeCoef = !bytesEqual(existingCoef, coefBytes);
+          const relayCoef = peer && (writeCoef || !bytesEqual(await race.readPeerNvkey(nvkey, peer), coefBytes));
+          if (!writeCoef && !relayCoef && !updatedSubset.added && !updatedSubset.relay) {
             registeredGroups.add(updatedSubset.groupIndex);
             unchanged.push(label);
             continue;
           }
 
-          if (!bytesEqual(existingCoef, coefBytes)) {
+          if (writeCoef) {
             const ok = await race.writeNvkey(nvkey, coefBytes);
             if (!ok) throw new Error(`Earbuds rejected NVKEY 0x${nvkey.toString(16)}`);
-            if (peer) {
-              await race.relayFrame(
-                buildWriteNvkeyFrame(nvkey, coefBytes),
-                peer,
-                RACE_CMD.NVKEY_WRITE,
-                2000,
-              );
-            }
+          }
+          if (peer && relayCoef) {
+            await race.relayFrame(
+              buildWriteNvkeyFrame(nvkey, coefBytes),
+              peer,
+              RACE_CMD.NVKEY_WRITE,
+              2000,
+            );
           }
 
           if (updatedSubset.added) {
@@ -770,13 +789,33 @@ export async function restoreYfySettingsBackup(
                 `Earbuds rejected PEQ group NVKEY 0x${subsetNvkey.toString(16)}`,
               );
             }
-            if (peer) {
+          }
+          if (peer && updatedSubset.relay) {
+            try {
               await race.relayFrame(
                 buildWriteNvkeyFrame(subsetNvkey, updatedSubset.bytes),
                 peer,
                 RACE_CMD.NVKEY_WRITE,
                 2000,
               );
+            } catch (e) {
+              assertConnected();
+              pendingRelays.set(nvkey, {
+                subsetNvkey,
+                groupIndex: updatedSubset.groupIndex,
+                item: label,
+                error: e instanceof Error ? e.message : String(e),
+              });
+              continue;
+            }
+            // Each relay sends the entire table, including any earlier missed entries.
+            for (const [key, pending] of pendingRelays) {
+              if (pending.subsetNvkey !== subsetNvkey) continue;
+              const match = upsertPeqSubsetNvkey(updatedSubset.bytes, key);
+              if (match.added || match.groupIndex !== pending.groupIndex) continue;
+              registeredGroups.add(match.groupIndex);
+              restored.push(pending.item);
+              pendingRelays.delete(key);
             }
           }
 
@@ -789,6 +828,9 @@ export async function restoreYfySettingsBackup(
             error: e instanceof Error ? e.message : String(e),
           });
         }
+      }
+      for (const { item, error } of pendingRelays.values()) {
+        failed.push({ item, error });
       }
     }
   }

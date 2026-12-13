@@ -17,7 +17,7 @@ import {
   createDefaultBands,
   upsertPeqSubsetNvkey,
 } from "./peq";
-import { RaceClient } from "./race";
+import { RaceClient, RACE_CMD } from "./race";
 import {
   SETTINGS_BACKUP_FORMAT,
   captureYfySettingsBackup,
@@ -186,12 +186,18 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
-  it("can activate a newly registered group beyond the reported preset count", async () => {
-    const race = new RaceClient(new DemoTransport("865.8"));
+  it.each([
+    { failFirst: false, secondSlot: false, active: true },
+    { failFirst: true, secondSlot: false, active: false },
+    { failFirst: true, secondSlot: true, active: true },
+  ])("checks restored group activation (relay failure: $failFirst, second slot: $secondSlot)", async ({ failFirst, secondSlot, active }) => {
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
     const yfy = new YfyDevice(race);
     const peq = new PeqController(race, "ab157x");
     const { info } = await yfy.handshakeAndRead();
     await peq.saveCustomSlot(1, createDefaultBands());
+    if (secondSlot) await peq.saveCustomSlot(2, createDefaultBands());
     const backup = await captureYfySettingsBackup(yfy, race, peq, info);
     backup.settings = { eqPresetIndex: 5 };
 
@@ -200,10 +206,57 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     for (let i = 0; i < 4; i++) {
       groups = upsertPeqSubsetNvkey(groups, PEQ_NVKEY_AB157X.coefBase + i).bytes;
     }
-    await race.writeNvkey(PEQ_NVKEY_AB157X.groupBase, groups!);
+    const key = PEQ_NVKEY_AB157X.groupBase;
+    await race.writeNvkey(key, groups!);
+    transport.peerNvkeys.set(key, groups!);
+    if (failFirst) {
+      const relay = race.relayFrame.bind(race);
+      const spy = vi.spyOn(race, "relayFrame").mockImplementation((...args) => {
+        if (args[2] === RACE_CMD.NVKEY_WRITE) {
+          spy.mockRestore();
+          return Promise.reject(new Error("Partner rejected the setting."));
+        }
+        return relay(...args);
+      });
+    }
+    const restore = restoreYfySettingsBackup(backup, yfy, race, peq);
+    await expect(peq.saveCustomSlot(3, createDefaultBands())).rejects.toThrow(/in progress/i);
+    const result = await restore;
+    if (active) {
+      expect(result.failed).toEqual([]);
+      expect(result.restored).toContain("Custom EQ Slot 1");
+      expect(result.restored).toContain("Active EQ Preset");
+      expect(result.settings.eqPresetIndex).toBe(5);
+    } else {
+      expect(result.failed).toContainEqual({
+        item: "Custom EQ Slot 1",
+        error: "Partner rejected the setting.",
+      });
+      expect(result.skipped).toContain("Active EQ Preset");
+      expect(result.settings.eqPresetIndex).not.toBe(5);
+      expect(transport.peerNvkeys.get(key)).toEqual(groups);
+      const retry = await restoreYfySettingsBackup(backup, yfy, race, peq);
+      expect(retry.failed).toEqual([]);
+      expect(retry.restored).toContain("Custom EQ Slot 1");
+      expect(retry.settings.eqPresetIndex).toBe(5);
+    }
+    expect(transport.peerNvkeys.get(key)).toEqual(await race.readNvkey(key));
+    await race.close();
+  });
+
+  it("repairs missing partner coefficients even when the agent slot is unchanged", async () => {
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    await peq.saveCustomSlot(1, createDefaultBands());
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    const key = PEQ_NVKEY_AB157X.customCoefBase;
+    transport.peerNvkeys.delete(key);
     const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
-    expect(result.restored).toContain("Active EQ Preset");
-    expect(result.settings.eqPresetIndex).toBe(5);
+    expect(result.restored).toContain("Custom EQ Slot 1");
+    expect(transport.peerNvkeys.get(key)).toEqual(await race.readNvkey(key));
     await race.close();
   });
 
