@@ -16,11 +16,12 @@ import type { YfySession } from "../session";
 async function makeYfyAdapter(opts?: {
   fotaLocked?: boolean;
   profile?: "865.8" | "865.10";
+  chipFamily?: "ab157x" | "ab1562";
 }) {
   const transport = new DemoTransport(opts?.profile ?? "865.8");
   const race = new RaceClient(transport);
   const yfy = new YfyDevice(race);
-  const peq = new PeqController(race, "ab157x");
+  const peq = new PeqController(race, opts?.chipFamily ?? "ab157x");
   const { info, settings } = await yfy.handshakeAndRead();
 
   let currentSession: YfySession | null = {
@@ -290,6 +291,52 @@ describe("Optional WebMCP agent tool surface", () => {
     expect(parseJsonResult(r2).ok).toBe(true);
     expect(ctx.getSession()?.settings.caseChime).toBe(false);
     expect(ctx.getSession()?.settings.gameMode).toBe(true);
+
+    // Strict validation on apply_eq & sync_bluetooth_name (unknown keys, blank name, oversized shareCode, aborted signal)
+    const badEqKey = await tools
+      .get("airreps_apply_eq")!
+      .execute({ presetId: "flat", extra: 1 });
+    expect(badEqKey.isError).toBe(true);
+    expect(parseJsonResult(badEqKey).code).toBe("INVALID_INPUT");
+
+    const hugeShare = await tools
+      .get("airreps_apply_eq")!
+      .execute({ shareCode: "AIRREPS-EQ1:" + "A".repeat(9000) });
+    expect(hugeShare.isError).toBe(true);
+    expect(parseJsonResult(hugeShare).code).toBe("INVALID_INPUT");
+
+    const blankName = await tools
+      .get("airreps_sync_bluetooth_name")!
+      .execute({ name: "   " });
+    expect(blankName.isError).toBe(true);
+    expect(parseJsonResult(blankName).code).toBe("INVALID_INPUT");
+
+    const ac = new AbortController();
+    ac.abort();
+    const abortedName = await tools
+      .get("airreps_sync_bluetooth_name")!
+      .execute({ name: "Valid Name" }, { signal: ac.signal });
+    expect(abortedName.isError).toBe(true);
+    expect(parseJsonResult(abortedName).code).toBe("NAME_SYNC_FAILED");
+
+    await ctx.close();
+  });
+
+  it("gates Pro DSP NVKEY tools to ab157x and blocks AB1562 TigerBuilder units", async () => {
+    const ctx = await makeYfyAdapter({ chipFamily: "ab1562" });
+    const tools = new Map(
+      buildWebMcpTools(ctx.adapter).map((t) => [t.name, t]),
+    );
+
+    const readRes = await tools.get("airreps_get_dsp_tuning")!.execute({});
+    expect(readRes.isError).toBe(true);
+    expect(parseJsonResult(readRes).code).toBe("UNSUPPORTED_CHIPSET");
+
+    const writeRes = await tools
+      .get("airreps_set_dsp_tuning")!
+      .execute({ chimeVolumeLevel: 9 });
+    expect(writeRes.isError).toBe(true);
+    expect(parseJsonResult(writeRes).code).toBe("UNSUPPORTED_CHIPSET");
 
     await ctx.close();
   });

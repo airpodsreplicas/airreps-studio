@@ -129,10 +129,6 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function asObj(input: unknown): Record<string, unknown> {
-  return isPlainObject(input) ? input : {};
-}
-
 function stripRawYfySettings(s: YfySettings): Omit<YfySettings, "raw"> {
   const { raw: _raw, ...rest } = s;
   return rest;
@@ -353,6 +349,16 @@ const DSP_ALLOWED_KEYS = new Set([
   "persistAncGain",
 ]);
 
+const EQ_ALLOWED_KEYS = new Set([
+  "presetId",
+  "shareCode",
+  "bands",
+  "saveToSlot",
+]);
+
+const NAME_ALLOWED_KEYS = new Set(["name"]);
+const MAX_SHARE_CODE_CHARS = 8192;
+
 /** Build the safe, serialized, human-gated AirReps Studio WebMCP tool definitions. */
 export function buildWebMcpTools(
   adapter: WebMcpHostAdapter,
@@ -500,6 +506,13 @@ export function buildWebMcpTools(
             return errResult(
               "UNSUPPORTED_CHIPSET",
               "Pro DSP NVKEY reads require a TigerBuilder / Airoha (YFY) connection.",
+            );
+          }
+          const chipFamily = await guard.session.peq.resolveChipFamily();
+          if (chipFamily !== "ab157x") {
+            return errResult(
+              "UNSUPPORTED_CHIPSET",
+              `Pro DSP NVKEYs (0xE440/0xE084/0xE1E0) require an AB157x TigerBuilder unit (connected: ${chipFamily}).`,
             );
           }
           const [latency, chime, ancGain] = await Promise.all([
@@ -1170,6 +1183,13 @@ export function buildWebMcpTools(
               "Pro DSP tuning requires a TigerBuilder / Airoha (YFY) connection.",
             );
           }
+          const chipFamily = await guard.session.peq.resolveChipFamily();
+          if (chipFamily !== "ab157x") {
+            return errResult(
+              "UNSUPPORTED_CHIPSET",
+              `Pro DSP NVKEYs (0xE440/0xE084/0xE1E0) require an AB157x TigerBuilder unit (connected: ${chipFamily}).`,
+            );
+          }
           if (!isPlainObject(rawInput)) {
             return errResult("INVALID_INPUT", "Input must be a JSON object.");
           }
@@ -1349,20 +1369,39 @@ export function buildWebMcpTools(
             );
           }
 
-          const input = asObj(rawInput);
+          if (!isPlainObject(rawInput)) {
+            return errResult("INVALID_INPUT", "Input must be a JSON object.");
+          }
+          for (const key of Object.keys(rawInput)) {
+            if (!EQ_ALLOWED_KEYS.has(key)) {
+              return errResult("INVALID_INPUT", `Unknown EQ field "${key}".`);
+            }
+          }
+          const input = rawInput;
           let bands: EqBand[];
           let label = "Custom";
           let saveToSlot: number | undefined;
           try {
             saveToSlot = parseOptionalInt(input, "saveToSlot", 1, 4);
-            if (typeof input.presetId === "string") {
+            if (input.presetId !== undefined) {
+              if (typeof input.presetId !== "string") {
+                throw new Error('"presetId" must be a string.');
+              }
               const preset = CURATED_PRESETS.find((p) => p.id === input.presetId);
               if (!preset) {
                 throw new Error(`Unknown presetId "${input.presetId}".`);
               }
               bands = createDefaultBands(preset.gains);
               label = preset.name;
-            } else if (typeof input.shareCode === "string") {
+            } else if (input.shareCode !== undefined) {
+              if (typeof input.shareCode !== "string") {
+                throw new Error('"shareCode" must be a string.');
+              }
+              if (input.shareCode.length > MAX_SHARE_CODE_CHARS) {
+                throw new Error(
+                  `shareCode is too large (max ${MAX_SHARE_CODE_CHARS} characters).`,
+                );
+              }
               const decoded = decodeEqShareCode(input.shareCode);
               bands = decoded.bands;
               label = decoded.name;
@@ -1490,27 +1529,38 @@ export function buildWebMcpTools(
               "Multi-copy Bluetooth name sync requires a TigerBuilder / Airoha (YFY) connection.",
             );
           }
-          checkAborted(options?.signal);
+          if (!isPlainObject(rawInput)) {
+            return errResult("INVALID_INPUT", "Input must be a JSON object.");
+          }
+          for (const key of Object.keys(rawInput)) {
+            if (!NAME_ALLOWED_KEYS.has(key)) {
+              return errResult("INVALID_INPUT", `Unknown field "${key}".`);
+            }
+          }
 
           const session = guard.session;
           const sessionId = session.id;
-          const input = asObj(rawInput);
-          if (input.name !== undefined && typeof input.name !== "string") {
-            return errResult("INVALID_INPUT", '"name" must be a string.');
-          }
-          const requested =
-            typeof input.name === "string" && input.name.trim().length > 0
-              ? input.name.trim()
-              : session.info.bluetoothName?.trim() ?? "";
-
-          if (!requested) {
-            return errResult(
-              "INVALID_INPUT",
-              "Provide a Bluetooth name (1–32 UTF-8 bytes).",
-            );
+          let requested: string;
+          if ("name" in rawInput && rawInput.name !== undefined) {
+            if (typeof rawInput.name !== "string" || rawInput.name.trim().length === 0) {
+              return errResult(
+                "INVALID_INPUT",
+                '"name" must be a non-empty string (1–32 UTF-8 bytes).',
+              );
+            }
+            requested = rawInput.name.trim();
+          } else {
+            requested = session.info.bluetoothName?.trim() ?? "";
+            if (!requested) {
+              return errResult(
+                "INVALID_INPUT",
+                "Provide a Bluetooth name (1–32 UTF-8 bytes).",
+              );
+            }
           }
 
           try {
+            checkAborted(options?.signal);
             await session.yfy.setBluetoothName(requested);
             if (adapter.getSession()?.id === sessionId) {
               adapter.patchYfyInfo({
