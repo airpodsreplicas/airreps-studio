@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!public/firmware/**"
+    - "!dist/**"
+    - "!package-lock.json"
+  path_instructions:
+    - path: "src/lib/**"
+      instructions: >-
+        Prioritize hardware and brick-prevention safety: verify Bluetooth RACE/YFY/StarFun/HR
+        byte offsets, FOTA SHA-256 and CRC-16 checks, chip-family and model locks
+        (AB157x vs AB1562 vs Huilian SL6801), NVKEY write gating, and read-back verification.
+    - path: "src/**"
+      instructions: >-
+        Check for UI layout regressions (such as missing lg:col-span-* inside 12-column grids),
+        ReDoS/XSS/prototype-pollution risks, FOTA lock enforcement during flashing,
+        and matching EN/ZH translation keys when src/i18n.tsx changes.
+    - path: "**/*"
+      instructions: >-
+        Flag any accidentally committed secrets, credentials, personal emails, real personal names,
+        or local machine paths (/Users/, C:\\Users\\).
+chat:
+  auto_reply: true
