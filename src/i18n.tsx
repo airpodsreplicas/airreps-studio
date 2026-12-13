@@ -588,11 +588,18 @@ const EN = {
   "eq.shareCodeCopied": "Share code copied",
   "eq.sharesAs":
     "Shares as “{name}”, all 10 bands with frequency, gain, Q and on/off.",
-  "eq.importCode": "Import a share code",
+  "eq.importCode": "Import share code or AutoEQ .txt",
   "eq.loadedToast": "Loaded “{name}”",
-  "eq.importModalTitle": "Import EQ share code",
+  "eq.importModalTitle": "Import EQ curve",
   "eq.loadCurve": "Load curve",
-  "eq.pastePrompt": "Paste a code starting with",
+  "eq.pastePrompt": "Paste an",
+  "eq.pastePromptAutoEq": "code or AutoEQ / Squiglink .txt filters:",
+  "eq.uploadTxt": "Upload .txt",
+  "eq.autoeqDetected": "AutoEQ / EqualizerAPO ({count} bands)",
+  "eq.autoeqPreamp": "Preamp {val} (auto-headroom handles clipping on buds)",
+  "eq.autoeqTruncated": "Loaded first 10 filters ({dropped} omitted)",
+  "eq.autoeqSkipped": "Skipped {count} unsupported filter(s)",
+  "eq.fileTooLarge": "File is too large (max 128 KB for EQ text files).",
 
   // Identity Tab
   "identity.passportEyebrow": "Device passport",
@@ -1600,11 +1607,18 @@ const ZH: Record<MessageKey, string> = {
   "eq.shareCodeCopied": "分享码已复制",
   "eq.sharesAs":
     "导出名称「{name}」，包含全部 10 段频点、增益、Q 值与开关状态。",
-  "eq.importCode": "导入 EQ 分享码",
+  "eq.importCode": "导入分享码或 AutoEQ .txt",
   "eq.loadedToast": "已加载「{name}」",
-  "eq.importModalTitle": "导入 EQ 分享码",
+  "eq.importModalTitle": "导入 EQ 曲线",
   "eq.loadCurve": "加载曲线",
-  "eq.pastePrompt": "粘贴以该前缀开头的分享码：",
+  "eq.pastePrompt": "粘贴分享码",
+  "eq.pastePromptAutoEq": "或 AutoEQ / Squiglink 参数均衡 .txt：",
+  "eq.uploadTxt": "导入 .txt",
+  "eq.autoeqDetected": "已识别 AutoEQ / EqualizerAPO（{count} 段）",
+  "eq.autoeqPreamp": "原文件 Preamp {val}（耳机写入时将自动防削波）",
+  "eq.autoeqTruncated": "已加载前 10 段滤波器（其余 {dropped} 段已省略）",
+  "eq.autoeqSkipped": "已跳过 {count} 个不支持的滤波器类型",
+  "eq.fileTooLarge": "文件过大（EQ 文本文件上限为 128 KB）。",
 
   // Identity Tab
   "identity.passportEyebrow": "设备档案",

@@ -99,12 +99,17 @@ export function createDefaultBands(
 
 /** Encode a 10-band EQ curve into a compact shareable code for AirReps Discord. */
 export function encodeEqShareCode(bands: EqBand[], name = "Custom"): string {
-  const compact = bands.map((b) => [
-    Math.round(b.freq),
-    Math.round(b.gain * 10) / 10,
-    Math.round(b.q * 100) / 100,
-    b.enabled ? 1 : 0,
-  ]);
+  const compact = bands.map((b) => {
+    const base: Array<number | string> = [
+      Math.round(b.freq),
+      Math.round(b.gain * 10) / 10,
+      Math.round(b.q * 100) / 100,
+      b.enabled ? 1 : 0,
+    ];
+    if (b.type === "lowshelf") base.push("ls");
+    else if (b.type === "highshelf") base.push("hs");
+    return base;
+  });
   const json = JSON.stringify({ v: 1, n: name.slice(0, 24), b: compact });
   return `AIRREPS-EQ1:${btoa(unescape(encodeURIComponent(json)))}`;
 }
@@ -120,7 +125,11 @@ export function decodeEqShareCode(code: string): {
     throw new Error("Code must start with AIRREPS-EQ1:");
   }
   const raw = decodeURIComponent(escape(atob(trimmed.slice(prefix.length))));
-  const parsed = JSON.parse(raw) as { v: number; n?: string; b: number[][] };
+  const parsed = JSON.parse(raw) as {
+    v: number;
+    n?: string;
+    b: Array<Array<number | string>>;
+  };
   if (
     !Array.isArray(parsed.b) ||
     parsed.b.length === 0 ||
@@ -128,17 +137,252 @@ export function decodeEqShareCode(code: string): {
   ) {
     throw new Error("Invalid EQ band array");
   }
-  const bands: EqBand[] = parsed.b.map((row, idx) => ({
-    freq: Math.max(
-      20,
-      Math.min(20000, Number(row[0]) || DEFAULT_FREQUENCIES[idx] || 1000),
-    ),
-    gain: Math.max(-12, Math.min(12, Number(row[1]) || 0)),
-    q: Math.max(0.3, Math.min(10, Number(row[2]) || 1.41)),
-    type: "peaking",
-    enabled: row[3] !== 0,
-  }));
+  const bands: EqBand[] = parsed.b.map((row, idx) => {
+    const rawType = typeof row[4] === "string" ? row[4].toLowerCase() : "";
+    const type: BandFilterType =
+      rawType === "ls" || rawType === "lowshelf"
+        ? "lowshelf"
+        : rawType === "hs" || rawType === "highshelf"
+          ? "highshelf"
+          : "peaking";
+    return {
+      freq: Math.max(
+        20,
+        Math.min(20000, Number(row[0]) || DEFAULT_FREQUENCIES[idx] || 1000),
+      ),
+      gain: Math.max(-12, Math.min(12, Number(row[1]) || 0)),
+      q: Math.max(0.3, Math.min(10, Number(row[2]) || 1.41)),
+      type,
+      enabled: row[3] !== 0,
+    };
+  });
   return { name: parsed.n || "Imported", bands };
+}
+
+export interface DecodedEqImport {
+  format: "share-code" | "autoeq";
+  name: string;
+  bands: EqBand[];
+  /** Parsed `Preamp:` value in dB when present in an EqualizerAPO / AutoEQ file. */
+  preampDb: number | null;
+  /** Number of valid filters beyond Airoha’s 10-band limit that were omitted. */
+  truncatedCount: number;
+  /** Number of recognized non-PEQ filter lines (e.g. LP/HP/NO/BP) that were skipped. */
+  skippedUnsupported: number;
+}
+
+function parseLocaleFloat(token: string): number {
+  return Number(token.replace(",", "."));
+}
+
+function sanitizeImportedName(raw?: string | null): string {
+  if (!raw) return "";
+  return raw
+    .replace(/\.txt$/i, "")
+    .replace(/_+/g, " ")
+    .replace(/\b(Parametric\s*EQ|Auto\s*Eq|Equalizer\s*APO|PEQ)\b/gi, "")
+    .replace(/\s+-\s+/g, " ")
+    .replace(/^[\s-]+|[\s-]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 24)
+    .trim();
+}
+
+/**
+ * Parse AutoEQ / Squiglink / EqualizerAPO / Peace Parametric EQ `.txt` text into `EqBand[]`.
+ *
+ * Supports standard lines such as:
+ *   `Preamp: -4.2 dB`
+ *   `Filter 1: ON PK Fc 250 Hz Gain -1.0 dB Q 1.41`
+ *   `Filter 2: ON LSC Fc 105 Hz Gain 3.5 dB Q 0.71`
+ *   `Filter 3: ON HSC Fc 8000 Hz Gain -1.5 dB Q 0.70`
+ */
+export function decodeAutoEqText(
+  text: string,
+  fallbackName?: string,
+): DecodedEqImport {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  let preampDb: number | null = null;
+  let commentName = "";
+  let sawGraphicEq = false;
+  let skippedUnsupported = 0;
+
+  const parsed: EqBand[] = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.startsWith("#") || trimmed.startsWith("//")) {
+      if (!commentName) {
+        const candidate = trimmed.replace(/^(?:#+|\/\/)\s*/, "").trim();
+        if (
+          candidate &&
+          !/^[-=*_]+$/.test(candidate) &&
+          !/^https?:\/\//i.test(candidate)
+        ) {
+          commentName = sanitizeImportedName(candidate);
+        }
+      }
+      continue;
+    }
+
+    // Strip inline comments
+    const line = trimmed.replace(/\s*(?:#|\/\/).*$/, "").trim();
+    if (!line) continue;
+
+    if (/^GraphicEQ\s*:/i.test(line)) {
+      sawGraphicEq = true;
+      continue;
+    }
+
+    const preampMatch =
+      /^Preamp\s*:\s*([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))\s*(?:dB)?$/i.exec(line);
+    if (preampMatch) {
+      const val = parseLocaleFloat(preampMatch[1]);
+      if (Number.isFinite(val)) preampDb = Math.round(val * 10) / 10;
+      continue;
+    }
+
+    const filterMatch =
+      /^Filter(?:\s+\d+)?\s*:\s*(ON|OFF)\s+([A-Za-z_]+)(?:\s+(?:\d+(?:[.,]\d+)?|[.,]\d+)\s*dB)?\s*(.*)$/i.exec(
+        line,
+      );
+    if (!filterMatch) continue;
+
+    const enabled = filterMatch[1].toUpperCase() === "ON";
+    const typeToken = filterMatch[2].toUpperCase();
+    const rest = filterMatch[3] ?? "";
+
+    if (typeToken === "NONE") continue;
+
+    let type: BandFilterType;
+    if (typeToken === "PK" || typeToken === "PEQ" || typeToken === "PEAKING") {
+      type = "peaking";
+    } else if (
+      typeToken === "LS" ||
+      typeToken === "LSC" ||
+      typeToken === "LSQ" ||
+      typeToken === "LOWSHELF" ||
+      typeToken === "LOW_SHELF"
+    ) {
+      type = "lowshelf";
+    } else if (
+      typeToken === "HS" ||
+      typeToken === "HSC" ||
+      typeToken === "HSQ" ||
+      typeToken === "HIGHSHELF" ||
+      typeToken === "HIGH_SHELF"
+    ) {
+      type = "highshelf";
+    } else {
+      skippedUnsupported += 1;
+      continue;
+    }
+
+    const fcMatch =
+      /\bFc\s+([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))\s*(k)?(?:Hz)?(?=\s|$)/i.exec(
+        rest,
+      );
+    const gainMatch =
+      /\bGain\s+([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))\s*(?:dB)?(?=\s|$)/i.exec(
+        rest,
+      );
+    const qMatch =
+      /\bQ\s+([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))(?=\s|$)/i.exec(rest);
+    const bwMatch =
+      /\bBW\s+Oct\s+([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))(?=\s|$)/i.exec(rest);
+
+    if (!fcMatch || !gainMatch) continue;
+
+    const rawFreq = parseLocaleFloat(fcMatch[1]);
+    const freq = fcMatch[2] ? rawFreq * 1000 : rawFreq;
+    const gain = parseLocaleFloat(gainMatch[1]);
+    const rawQ = qMatch ? parseLocaleFloat(qMatch[1]) : NaN;
+    const rawBw = bwMatch ? parseLocaleFloat(bwMatch[1]) : NaN;
+    if (!Number.isFinite(freq) || !Number.isFinite(gain)) continue;
+
+    const defaultQ = type === "peaking" ? 1.41 : 0.71;
+    let q = defaultQ;
+    if (Number.isFinite(rawQ) && rawQ > 0) {
+      q = rawQ;
+    } else if (Number.isFinite(rawBw) && rawBw > 0) {
+      const twoPowBw = Math.pow(2, rawBw);
+      const denom = twoPowBw - 1;
+      if (denom > 1e-6) q = Math.sqrt(twoPowBw) / denom;
+    }
+
+    parsed.push({
+      freq: Math.max(20, Math.min(20000, Math.round(freq))),
+      gain: Math.max(-12, Math.min(12, Math.round(gain * 10) / 10)),
+      q: Math.max(0.3, Math.min(10, Math.round(q * 100) / 100)),
+      type,
+      enabled,
+    });
+  }
+
+  if (parsed.length === 0) {
+    if (sawGraphicEq) {
+      throw new Error(
+        "GraphicEQ format isn’t supported — export Parametric EQ (Filter 1: ON PK …) instead.",
+      );
+    }
+    if (skippedUnsupported > 0) {
+      throw new Error(
+        "Only unsupported filter types (e.g. LP/HP/Notch) were found — AirReps supports Peaking (PK) and Low/High Shelf (LS/HS) filters.",
+      );
+    }
+    throw new Error(
+      "Paste an AIRREPS-EQ1: share code or EqualizerAPO / AutoEQ filters (e.g. Filter 1: ON PK Fc 250 Hz Gain -1.0 dB Q 1.41).",
+    );
+  }
+
+  // If more than 10 filters were provided, prefer enabled filters first before truncating to 10.
+  let chosen = parsed;
+  let truncatedCount = 0;
+  if (parsed.length > 10) {
+    const enabledOnly = parsed.filter((b) => b.enabled);
+    const disabledOnly = parsed.filter((b) => !b.enabled);
+    const prioritized = [...enabledOnly, ...disabledOnly];
+    chosen = prioritized.slice(0, 10);
+    truncatedCount = prioritized.length - 10;
+  }
+
+  const name =
+    sanitizeImportedName(fallbackName) || commentName || "AutoEQ Import";
+
+  return {
+    format: "autoeq",
+    name,
+    bands: chosen,
+    preampDb,
+    truncatedCount,
+    skippedUnsupported,
+  };
+}
+
+/**
+ * Auto-detect and decode either an `AIRREPS-EQ1:` share code or an AutoEQ / Squiglink /
+ * EqualizerAPO Parametric EQ `.txt` block.
+ */
+export function decodeEqImport(
+  input: string,
+  fallbackName?: string,
+): DecodedEqImport {
+  const trimmed = input.trim();
+  if (trimmed.startsWith("AIRREPS-EQ1:")) {
+    const decoded = decodeEqShareCode(trimmed);
+    return {
+      format: "share-code",
+      name: decoded.name,
+      bands: decoded.bands,
+      preampDb: null,
+      truncatedCount: 0,
+      skippedUnsupported: 0,
+    };
+  }
+  return decodeAutoEqText(input, fallbackName);
 }
 
 export interface Biquad {

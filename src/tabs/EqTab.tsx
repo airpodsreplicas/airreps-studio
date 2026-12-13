@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ClipboardPaste,
   Copy,
+  FileUp,
   HardDriveDownload,
   RotateCcw,
   Share2,
@@ -15,7 +16,7 @@ import { HuilianEqPresetPicker } from "../components/HuilianExtras";
 import {
   CURATED_PRESETS,
   createDefaultBands,
-  decodeEqShareCode,
+  decodeEqImport,
   encodeEqShareCode,
   type BandFilterType,
   type EqBand,
@@ -533,8 +534,10 @@ export function EqTab() {
       <ImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        onImport={(n, b) => {
-          const full = createDefaultBands().map((def, i) => b[i] ?? { ...def, gain: 0 });
+        onImport={(n, b, format) => {
+          const full = createDefaultBands().map((def, i) =>
+            b[i] ?? { ...def, gain: 0, enabled: format === "autoeq" ? false : def.enabled }
+          );
           setState({ name: n, bands: full });
           setSelected(0);
           setImportOpen(false);
@@ -545,6 +548,8 @@ export function EqTab() {
   );
 }
 
+const MAX_AUTOEQ_FILE_BYTES = 128 * 1024;
+
 function ImportModal({
   open,
   onClose,
@@ -552,21 +557,28 @@ function ImportModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onImport: (name: string, bands: EqBand[]) => void;
+  onImport: (name: string, bands: EqBand[], format: "share-code" | "autoeq") => void;
 }) {
   const { t } = useI18n();
   const [text, setText] = useState("");
+  const [fileName, setFileName] = useState<string | undefined>(undefined);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const decoded = useMemo(() => {
     if (!text.trim()) return null;
     try {
-      return { ok: true as const, ...decodeEqShareCode(text) };
+      return { ok: true as const, ...decodeEqImport(text, fileName) };
     } catch (e) {
       return { ok: false as const, error: errorMessage(e) };
     }
-  }, [text]);
+  }, [text, fileName]);
 
   useEffect(() => {
-    if (open) setText("");
+    if (open) {
+      setText("");
+      setFileName(undefined);
+      setFileError(null);
+    }
   }, [open]);
 
   return (
@@ -582,52 +594,110 @@ function ImportModal({
           <Button
             variant="primary"
             disabled={!decoded?.ok}
-            onClick={() => decoded?.ok && onImport(decoded.name, decoded.bands)}
+            onClick={() => decoded?.ok && onImport(decoded.name, decoded.bands, decoded.format)}
           >
             {t("eq.loadCurve")}
           </Button>
         </>
       }
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor="eq-import" className="text-[13px] font-medium text-ink-2">
-          {t("eq.pastePrompt")} <code className="font-mono">AIRREPS-EQ1:</code>
+          {t("eq.pastePrompt")} <code className="font-mono">AIRREPS-EQ1:</code> {t("eq.pastePromptAutoEq")}
         </label>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={ClipboardPaste}
-          onClick={async () => {
-            try {
-              setText(await navigator.clipboard.readText());
-            } catch {
-              // clipboard read blocked — user can paste manually
-            }
-          }}
-        >
-          {t("common.paste")}
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".txt,text/plain"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              if (file.size > MAX_AUTOEQ_FILE_BYTES) {
+                setFileError(t("eq.fileTooLarge"));
+                return;
+              }
+              setFileError(null);
+              setFileName(file.name);
+              setText(await file.text());
+            }}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={FileUp}
+            onClick={() => fileRef.current?.click()}
+          >
+            {t("eq.uploadTxt")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={ClipboardPaste}
+            onClick={async () => {
+              try {
+                setFileName(undefined);
+                setText(await navigator.clipboard.readText());
+              } catch {
+                // clipboard read blocked — user can paste manually
+              }
+            }}
+          >
+            {t("common.paste")}
+          </Button>
+        </div>
       </div>
       <textarea
         id="eq-import"
         className="input mt-2 font-mono !text-[12px]"
-        rows={4}
+        rows={6}
         spellCheck={false}
         value={text}
         aria-invalid={decoded ? !decoded.ok : undefined}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="AIRREPS-EQ1:eyJ2IjoxLCJuIjoi…"
+        onChange={(e) => {
+          setFileError(null);
+          setFileName(undefined);
+          setText(e.target.value);
+        }}
+        placeholder={"AIRREPS-EQ1:eyJ2IjoxLCJuIjoi…\nFilter 1: ON LSC Fc 105 Hz Gain 2.5 dB Q 0.71\nFilter 2: ON PK Fc 250 Hz Gain -1.0 dB Q 1.41"}
       />
-      {decoded && !decoded.ok && <p className="mt-2 text-[12.5px] text-bad">{decoded.error}</p>}
+      {fileError && <p className="mt-2 text-[12.5px] text-bad">{fileError}</p>}
+      {!fileError && decoded && !decoded.ok && <p className="mt-2 text-[12.5px] text-bad">{decoded.error}</p>}
       {decoded?.ok && (
-        <div className="well mt-4 flex items-center gap-4 px-4 py-3">
-          <MiniCurve bands={decoded.bands} width={150} height={44} />
-          <div className="min-w-0">
-            <div className="truncate text-[14px] font-medium">{decoded.name}</div>
-            <div className="mt-0.5 font-mono text-[11.5px] text-ink-3">
-              {decoded.bands.map((b) => formatDb(b.gain, 1)).join(" ")}
+        <div className="well mt-4 flex flex-col gap-2 px-4 py-3">
+          <div className="flex items-center gap-4">
+            <MiniCurve bands={decoded.bands} width={150} height={44} />
+            <div className="min-w-0">
+              <div className="truncate text-[14px] font-medium">{decoded.name}</div>
+              {decoded.format === "autoeq" && (
+                <div className="mt-0.5 text-[11.5px] text-ink-2">
+                  {t("eq.autoeqDetected", { count: decoded.bands.length })}
+                </div>
+              )}
+              <div className="mt-0.5 font-mono text-[11.5px] text-ink-3">
+                {decoded.bands.map((b) => formatDb(b.gain, 1)).join(" ")}
+              </div>
             </div>
           </div>
+          {(decoded.preampDb !== null ||
+            decoded.truncatedCount > 0 ||
+            decoded.skippedUnsupported > 0) && (
+            <div className="space-y-0.5 border-t border-line pt-2 text-[11.5px] text-ink-3">
+              {decoded.preampDb !== null && (
+                <div>{t("eq.autoeqPreamp", { val: formatDb(decoded.preampDb, 1) })}</div>
+              )}
+              {decoded.truncatedCount > 0 && (
+                <div className="text-warn">
+                  {t("eq.autoeqTruncated", { dropped: decoded.truncatedCount })}
+                </div>
+              )}
+              {decoded.skippedUnsupported > 0 && (
+                <div>{t("eq.autoeqSkipped", { count: decoded.skippedUnsupported })}</div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </Modal>
