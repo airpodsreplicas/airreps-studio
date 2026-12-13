@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { asYfy, useSession } from "../session";
 import { HUILIAN_AUDIO_PRESETS } from "../lib/huilian";
+import type { YfySettings } from "../lib/yfy";
 import { HuilianEqPresetPicker } from "../components/HuilianExtras";
 import {
   CURATED_PRESETS,
@@ -404,14 +405,62 @@ export function EqTab() {
               icon={HardDriveDownload}
               disabled={!connected}
               loading={pending.peqSave}
-              onClick={() =>
-                void act("peqSave", (s) => asYfy(s).peq.saveCustomSlot(slot, bands), {
-                  errorTitle: t("eq.saveFailed"),
-                  success: (ok) => (ok ? t("eq.savedSlot", { slot }) : null),
-                }).then((ok) => {
-                  if (ok === false) toast({ tone: "warning", title: t("eq.rejectedSlot") });
-                })
-              }
+              onClick={() => {
+                const sig = signature;
+                void act(
+                  "peqSave",
+                  async (s) => {
+                    const yfySession = asYfy(s);
+                    const res = await yfySession.peq.saveCustomSlotDetailed(slot, bands, undefined, {
+                      activate: true,
+                    });
+                    if (!res.ok) return { ...res, settings: null as YfySettings | null };
+                    let nextSettings: YfySettings | null = null;
+                    if (res.groupIndex !== null && res.groupIndex >= 1 && res.groupIndex <= 15) {
+                      try {
+                        nextSettings = await yfySession.yfy.setEqPreset(res.groupIndex);
+                      } catch {
+                        // Fall back to read-back if YFY setting 10 rejects custom indices.
+                      }
+                    }
+                    if (!nextSettings) {
+                      try {
+                        nextSettings = await yfySession.yfy.readSettings();
+                      } catch {
+                        // Keep successful NVKEY save even if settings read-back fails.
+                      }
+                    }
+                    return { ...res, settings: nextSettings };
+                  },
+                  {
+                    errorTitle: t("eq.saveFailed"),
+                    success: (res) => {
+                      if (!res.ok) return null;
+                      const activePreset =
+                        res.groupIndex !== null &&
+                        (res.activated || res.settings?.eqPresetIndex === res.groupIndex)
+                          ? res.groupIndex
+                          : null;
+                      return activePreset !== null
+                        ? t("eq.savedSlotActive", { slot, preset: activePreset })
+                        : t("eq.savedSlot", { slot });
+                    },
+                  }
+                ).then((res) => {
+                  if (!res) return;
+                  if (!res.ok) {
+                    toast({ tone: "warning", title: t("eq.rejectedSlot") });
+                    return;
+                  }
+                  if (res.settings) setSettings(res.settings);
+                  if (
+                    res.activated ||
+                    (res.groupIndex !== null && res.settings?.eqPresetIndex === res.groupIndex)
+                  ) {
+                    setLastApplied(sig);
+                  }
+                });
+              }}
             >
               {t("eq.saveToBuds")}
             </Button>
@@ -431,7 +480,11 @@ export function EqTab() {
                 pending={pending.hwEq}
                 onChange={(i) =>
                   void act("hwEq", (s) => asYfy(s).yfy.setEqPreset(i), { errorTitle: t("eq.presetSwitchFailed") }).then(
-                    (next) => next && setSettings(next)
+                    (next) => {
+                      if (!next) return;
+                      setSettings(next);
+                      setLastApplied(null);
+                    }
                   )
                 }
               />

@@ -507,6 +507,14 @@ export interface SaveCustomSlotOptions {
   registerGroup?: boolean;
 }
 
+export interface SaveCustomSlotResult {
+  ok: boolean;
+  /** 1-based PEQ group index registered in `0xE402` / `0xF234` (null when `registerGroup: false` or write failed). */
+  groupIndex: number | null;
+  /** True when `options.activate` succeeded in activating `groupIndex` via `0x0900`. */
+  activated: boolean;
+}
+
 export class PeqController {
   private chipFamily: PeqChipFamily | null;
 
@@ -562,6 +570,25 @@ export class PeqController {
     masterGainDb?: number,
     options?: SaveCustomSlotOptions,
   ): Promise<boolean> {
+    const res = await this.saveCustomSlotDetailed(
+      slot,
+      bands,
+      masterGainDb,
+      options,
+    );
+    return res.ok;
+  }
+
+  /**
+   * Same as `saveCustomSlot()`, but also returns the registered 1-based PEQ
+   * `groupIndex` and whether hardware activation (`0x0900`) succeeded.
+   */
+  async saveCustomSlotDetailed(
+    slot: number,
+    bands: EqBand[],
+    masterGainDb?: number,
+    options?: SaveCustomSlotOptions,
+  ): Promise<SaveCustomSlotResult> {
     if (!Number.isInteger(slot) || slot < 1 || slot > 4) {
       throw new Error("Custom EQ slot must be 1–4");
     }
@@ -571,7 +598,7 @@ export class PeqController {
     const coefPayload = buildSavePeqCoefPayload(bands, masterGainDb);
 
     const ok = await this.race.writeNvkey(nvkey, coefPayload);
-    if (!ok) return false;
+    if (!ok) return { ok: false, groupIndex: null, activated: false };
 
     const peer = await this.race.getPeerDestination();
     if (peer) {
@@ -607,7 +634,7 @@ export class PeqController {
       groupIndex = updated.groupIndex;
       if (updated.added) {
         const subsetOk = await this.race.writeNvkey(subsetNvkey, updated.bytes);
-        if (!subsetOk) return false;
+        if (!subsetOk) return { ok: false, groupIndex: null, activated: false };
         if (peer) {
           await this.race.relayFrame(
             buildWriteNvkeyFrame(subsetNvkey, updated.bytes),
@@ -619,10 +646,15 @@ export class PeqController {
       }
     }
 
+    let activated = false;
     if (options?.activate && groupIndex !== null) {
-      await this.setGroupIndex(groupIndex);
+      try {
+        activated = await this.setGroupIndex(groupIndex);
+      } catch {
+        activated = false;
+      }
     }
-    return true;
+    return { ok: true, groupIndex, activated };
   }
 
   /** Switch active hardware EQ group index (0 = Off, 1..N = presets/custom). */

@@ -572,6 +572,8 @@ const EN = {
   "eq.saveToBuds": "Save to Buds",
   "eq.saveFailed": "Save failed",
   "eq.savedSlot": "Saved permanently to Slot {slot} on both buds",
+  "eq.savedSlotActive":
+    "Saved permanently to Slot {slot} (Preset {preset} active) on both buds",
   "eq.rejectedSlot": "Earbuds rejected the slot write",
   "eq.builtInEqPreset": "Built-in EQ preset",
   "eq.default": "Default",
@@ -1583,6 +1585,7 @@ const ZH: Record<MessageKey, string> = {
   "eq.saveToBuds": "保存到耳机",
   "eq.saveFailed": "保存失败",
   "eq.savedSlot": "已永久保存到双耳槽位 {slot}",
+  "eq.savedSlotActive": "已永久保存到双耳槽位 {slot}（已启用预设 {preset}）",
   "eq.rejectedSlot": "耳机拒绝写入该槽位",
   "eq.builtInEqPreset": "耳机内置 EQ 预设",
   "eq.default": "原厂默认",

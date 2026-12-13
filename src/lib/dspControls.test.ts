@@ -787,4 +787,81 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
 
     await race.close();
   });
+
+  it("saveCustomSlotDetailed returns registered groupIndex and activates it via 0x0900", async () => {
+    const transport = new MockRaceTransport();
+    transport.chipName = "AB1571AM";
+    // Pre-populate 0xE402 with 4 factory presets (0xE410..0xE413), matching Pro 2 V5.3 TB stock layout
+    const factorySubset = new Uint8Array([
+      0x04, 0x00,
+      0x01, 0x00, 0x00, 0x00, 0x10, 0xe4,
+      0x01, 0x00, 0x00, 0x00, 0x11, 0xe4,
+      0x01, 0x00, 0x00, 0x00, 0x12, 0xe4,
+      0x01, 0x00, 0x00, 0x00, 0x13, 0xe4,
+    ]);
+    transport.agentNvkeys.set(0xe402, factorySubset);
+    transport.partnerNvkeys.set(0xe402, new Uint8Array(factorySubset));
+
+    const activatedIndices: number[] = [];
+    transport.customHandler = (frame, emit) => {
+      if (frame.cmd === RACE_CMD.HOSTAUDIO_MMI_SET_ENUM) {
+        activatedIndices.push(frame.payload[2]);
+        emit(
+          buildRaceFrame(
+            frame.cmd,
+            new Uint8Array([0x00, 0x00, 0x00]),
+            RACE_TYPE_RESPONSE,
+          ),
+        );
+        return true;
+      }
+      return false;
+    };
+
+    const race = new RaceClient(transport);
+    const peq = new PeqController(race);
+    const bands = createDefaultBands([2, 1.5, 0.5, -1, -0.5, 0.5, 1.5, 1, 0.5, 1]);
+
+    // First save appends 0xE42C as groupIndex 5 and activates it
+    const first = await peq.saveCustomSlotDetailed(1, bands, undefined, { activate: true });
+    expect(first).toEqual({ ok: true, groupIndex: 5, activated: true });
+    expect(activatedIndices).toEqual([5]);
+
+    // Re-saving Slot 1 keeps groupIndex 5 idempotently (no duplicate subset entry)
+    const second = await peq.saveCustomSlotDetailed(1, bands, undefined, { activate: true });
+    expect(second).toEqual({ ok: true, groupIndex: 5, activated: true });
+    expect(activatedIndices).toEqual([5, 5]);
+    const updatedSubset = transport.agentNvkeys.get(0xe402)!;
+    expect(updatedSubset[0] | (updatedSubset[1] << 8)).toBe(5);
+
+    await race.close();
+  });
+
+  it("saveCustomSlotDetailed keeps ok=true when 0x0900 activation is rejected", async () => {
+    const transport = new MockRaceTransport();
+    transport.chipName = "AB1571AM";
+    transport.customHandler = (frame, emit) => {
+      if (frame.cmd === RACE_CMD.HOSTAUDIO_MMI_SET_ENUM) {
+        emit(
+          buildRaceFrame(
+            frame.cmd,
+            new Uint8Array([0x00, 0x00, 0x01]), // non-zero status
+            RACE_TYPE_RESPONSE,
+          ),
+        );
+        return true;
+      }
+      return false;
+    };
+
+    const race = new RaceClient(transport);
+    const peq = new PeqController(race);
+    const res = await peq.saveCustomSlotDetailed(1, createDefaultBands(), undefined, {
+      activate: true,
+    });
+    expect(res).toEqual({ ok: true, groupIndex: 1, activated: false });
+    expect(transport.agentNvkeys.has(PEQ_NVKEY_AB157X.customCoefBase)).toBe(true);
+
+    await race.close();
+  });
 });
