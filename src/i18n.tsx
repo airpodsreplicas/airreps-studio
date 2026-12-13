@@ -146,7 +146,9 @@ const EN = {
   "connect.beforeYouConnect": "Before you connect",
   "connect.cantFindBuds": "Can’t find your earbuds?",
   "connect.helpBody":
-    "Choose your paired earbuds in the browser prompt. Studio automatically detects TigerBuilder, Huilian and HR. If you have a TigerBuilder pair, you can narrow down the device list — or try BLE GATT (Beta) on macOS if an older AB1562AE unit fails to open RFCOMM channel 1.",
+    "Choose your paired earbuds in the browser prompt. Studio automatically detects TigerBuilder, Huilian and HR. If you have a TigerBuilder pair, you can narrow down the device list.",
+  "connect.helpMac":
+    "On macOS, if an older AB1562AE unit fails to open RFCOMM channel 1, try BLE GATT (Beta) or the macOS Bridge.",
   "connect.filterTbOnly": "Filter TigerBuilder only",
   "connect.bleTipMac":
     "BLE tip (macOS): disconnect your buds in Bluetooth settings (or open the lid in pairing mode) so they show up in Chrome’s BLE picker.",
@@ -1235,7 +1237,9 @@ const ZH: Record<MessageKey, string> = {
   "connect.beforeYouConnect": "连接前准备",
   "connect.cantFindBuds": "找不到耳机？",
   "connect.helpBody":
-    "在浏览器弹窗中选择已配对的耳机，系统会自动识别悦虎 (TigerBuilder)、慧联 (Huilian) 和洛达 HR (BullSuper)。若为悦虎耳机可仅筛选悦虎设备；macOS 上老款 AB1562AE 若无法打开 RFCOMM 通道 1，可改用 BLE GATT (Beta) 或 macOS 蓝牙桥接。",
+    "在浏览器弹窗中选择已配对的耳机，系统会自动识别悦虎 (TigerBuilder)、慧联 (Huilian) 和洛达 HR (BullSuper)。若为悦虎耳机可仅筛选悦虎设备。",
+  "connect.helpMac":
+    "macOS 上老款 AB1562AE 若无法打开 RFCOMM 通道 1，可改用 BLE GATT (Beta) 或 macOS 蓝牙桥接。",
   "connect.filterTbOnly": "仅筛选悦虎 (TigerBuilder)",
   "connect.bleTipMac":
     "macOS BLE 提示：先在系统蓝牙中断开耳机（或开盖进入配对状态），即可在 Chrome BLE 列表中看到设备。",

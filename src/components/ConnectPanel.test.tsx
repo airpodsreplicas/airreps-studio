@@ -1,13 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { I18nProvider } from "../i18n";
+import { I18nProvider, type Locale } from "../i18n";
 import { SessionProvider } from "../session";
 import { ConnectPanel } from "./ConnectPanel";
 
 describe("ConnectPanel on Apple devices", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function renderPanel(maxTouchPoints: number, ble = false) {
+  function renderPanel(maxTouchPoints: number, ble = false, locale: Locale = "en") {
     vi.stubGlobal("window", { isSecureContext: true, location: { search: "" } });
     vi.stubGlobal("navigator", {
       platform: "MacIntel",
@@ -16,7 +16,7 @@ describe("ConnectPanel on Apple devices", () => {
       ...(ble ? { bluetooth: {} } : {}),
     });
     return renderToStaticMarkup(
-      <I18nProvider initialLocale="en">
+      <I18nProvider initialLocale={locale}>
         <SessionProvider>
           <ConnectPanel />
         </SessionProvider>
@@ -33,8 +33,12 @@ describe("ConnectPanel on Apple devices", () => {
   it("offers BLE without Mac instructions in a Bluetooth-enabled iPad browser", () => {
     const html = renderPanel(5, true);
     expect(html).toContain("Connect via BLE (Beta)");
-    expect(html).not.toContain("BLE tip (macOS)");
-    expect(html).not.toContain("Connect via macOS Bridge");
+    expect(html).not.toContain("macOS");
+  });
+
+  it("limits Chinese macOS Bridge guidance to Macs", () => {
+    expect(renderPanel(5, true, "zh")).not.toContain("macOS");
+    expect(renderPanel(0, true, "zh")).toContain("macOS 上老款 AB1562AE");
   });
 
   it("keeps the Bridge available on macOS", () => {

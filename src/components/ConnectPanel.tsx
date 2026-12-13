@@ -450,7 +450,10 @@ export function ConnectPanel() {
               <ChevronDown size={14} />
             </summary>
             <div className="studio-help-body">
-              <p>{t("connect.helpBody")}</p>
+              <p>
+                {t("connect.helpBody")}
+                {isMacOs && ` ${t("connect.helpMac")}`}
+              </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
