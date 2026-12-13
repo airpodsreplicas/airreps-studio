@@ -314,6 +314,49 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
+  it.each(["settings only", "partial backup", "missing partner group", "different coefficients", "extra phase"])(
+    "verifies an existing out-of-count preset without rewriting slots (%s)",
+    async (scenario) => {
+      const transport = new DemoTransport("865.8");
+      const race = new RaceClient(transport);
+      const yfy = new YfyDevice(race);
+      const peq = new PeqController(race, "ab157x");
+      const { info } = await yfy.handshakeAndRead();
+      const { groupBase, coefBase, customCoefBase } = PEQ_NVKEY_AB157X;
+      let groups: Uint8Array | null = null;
+      for (let i = 0; i < 4; i++) groups = upsertPeqSubsetNvkey(groups, coefBase + i).bytes;
+      await race.writeNvkey(groupBase, groups!);
+      transport.peerNvkeys.set(groupBase, groups!);
+      await peq.saveCustomSlot(1, createDefaultBands());
+      const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+      backup.settings = { eqPresetIndex: 5 };
+      delete backup.dsp;
+      if (scenario === "partial backup") delete backup.customPeqSlots;
+      if (scenario === "missing partner group") transport.peerNvkeys.set(groupBase, groups!);
+      if (scenario === "different coefficients") {
+        transport.peerNvkeys.set(customCoefBase, buildSavePeqCoefPayload(createDefaultBands(), -2));
+      }
+      if (scenario === "extra phase") {
+        const original = transport.peerNvkeys.get(groupBase)!;
+        const extended = new Uint8Array([...original, 1, 0, 0x2d, 0xe4]);
+        extended[original.length - 6] = 2;
+        transport.peerNvkeys.set(groupBase, extended);
+      }
+      const write = vi.spyOn(race, "writeNvkey");
+      const result = await restoreYfySettingsBackup(backup, yfy, race, peq, {
+        restoreCustomPeq: scenario === "partial backup",
+        restoreBluetoothName: false,
+      });
+      expect(write).not.toHaveBeenCalled();
+      if (scenario === "settings only" || scenario === "partial backup") {
+        expect(result.settings.eqPresetIndex).toBe(5);
+      } else {
+        expect(result.skipped).toContain("Active EQ Preset");
+      }
+      await race.close();
+    },
+  );
+
   it("reports an unreadable EQ group without replacing it or blocking other settings", async () => {
     const race = new RaceClient(new DemoTransport("865.8"));
     const yfy = new YfyDevice(race);

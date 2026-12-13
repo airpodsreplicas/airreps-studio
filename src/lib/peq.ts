@@ -706,6 +706,24 @@ export function parsePeqAudioPathSubsetKey(
   return fallbackGroupBase;
 }
 
+/** Validate the entire list before using any group. Each phase is a pair of LE uint16s. */
+export function parsePeqGroups(raw: Uint8Array): DataView[] {
+  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  if (raw.length < 2) throw new Error("Incomplete EQ preset list.");
+  const count = view.getUint16(0, true);
+  const groups: DataView[] = [];
+  let pos = 2;
+  for (let i = 0; i < count; i++) {
+    if (pos + 2 > raw.length) throw new Error("Incomplete EQ preset list.");
+    const size = view.getUint16(pos, true) * 4;
+    pos += 2;
+    if (pos + size > raw.length) throw new Error("Incomplete EQ preset list.");
+    groups.push(new DataView(raw.buffer, raw.byteOffset + pos, size));
+    pos += size;
+  }
+  return groups;
+}
+
 /**
  * Ensure `targetCoefNvkey` is registered in the PEQ subset group NVKEY (`0xE402` / `0xF234`),
  * matching `PeqStageReadPeqSubset.java` & `PeqStageUpdatePeqSubset.java`.
@@ -733,30 +751,14 @@ export function upsertPeqSubsetNvkey(
     };
   }
 
-  const dv = new DataView(
-    existing.buffer,
-    existing.byteOffset,
-    existing.byteLength,
-  );
-  const numSets = dv.getUint16(0, true);
-  let matchedIndex: number | undefined;
-  let pos = 2;
-  for (let idx = 0; idx < numSets; idx++) {
-    if (pos + 2 > existing.length) throw new Error("Incomplete EQ preset list.");
-    const numPhases = dv.getUint16(pos, true);
-    pos += 2;
-    for (let p = 0; p < numPhases; p++) {
-      if (pos + 4 > existing.length) throw new Error("Incomplete EQ preset list.");
-      const coefKey = dv.getUint16(pos + 2, true);
-      if (coefKey === (targetCoefNvkey & 0xffff)) {
-        matchedIndex ??= idx + 1;
+  const groups = parsePeqGroups(existing);
+  const numSets = groups.length;
+  for (const [index, group] of groups.entries()) {
+    for (let offset = 0; offset < group.byteLength; offset += 4) {
+      if (group.getUint16(offset + 2, true) === (targetCoefNvkey & 0xffff)) {
+        return { bytes: existing.slice(), groupIndex: index + 1, added: false };
       }
-      pos += 4;
     }
-  }
-
-  if (matchedIndex !== undefined) {
-    return { bytes: existing.slice(), groupIndex: matchedIndex, added: false };
   }
 
   const next = new Uint8Array(existing.length + 6);

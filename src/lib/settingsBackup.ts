@@ -28,6 +28,8 @@ import { isFactoryName } from "./identityGuard";
 import {
   getPeqNvkeyMap,
   MissingEarlierPeqGroupError,
+  parsePeqAudioPathSubsetKey,
+  parsePeqGroups,
   preparePeqGroupUpdate,
   upsertPeqSubsetNvkey,
   type PeqChipFamily,
@@ -648,6 +650,28 @@ export function parseSettingsBackup(rawText: string): SettingsBackupSnapshot {
   };
 }
 
+// A settings-only or partial backup can select a slot without rewriting it.
+// Verify the target registration and coefficients independently on each bud.
+async function readCustomGroup(
+  read: (key: number) => Promise<Uint8Array | null>,
+  family: PeqChipFamily,
+  index: number,
+) {
+  const map = getPeqNvkeyMap(family);
+  const path = await read(map.audioPath);
+  if (!path) return null;
+  const groups = await read(parsePeqAudioPathSubsetKey(path, map.groupBase));
+  if (!groups || groups.length < 2) return null;
+  const group = parsePeqGroups(groups)[index - 1];
+  // Studio custom groups contain one phase with ID zero.
+  if (!group || group.byteLength !== 4 || group.getUint16(0, true) !== 0) return null;
+  const key = group.getUint16(2, true);
+  const slot = key - map.customCoefBase + 1;
+  if (slot < 1 || slot > 4) return null;
+  const bytes = await read(key);
+  return isValidAirohaPeqBlob(bytes) ? { slot, bytes } : null;
+}
+
 /**
  * Diff-based, capability-gated restore of a TigerBuilder / Airoha settings backup.
  *
@@ -1193,7 +1217,21 @@ async function restoreSettings(
     if (refreshedBeforeEq) current = refreshedBeforeEq;
     const eqIdx = s.eqPresetIndex;
     // A newly registered group may not be reflected in the preset count yet.
-    const inRange = eqIdx === 0 || eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx);
+    let inRange = eqIdx === 0 || eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx);
+    if (!inRange && targetFamily === snapshot.device.chipFamily) {
+      const group = await readCustomGroup((key) => race.readNvkey(key), targetFamily, eqIdx)
+        .catch(() => null);
+      // A failed slot restore must not activate the previous contents of that slot.
+      const attempted = options.restoreCustomPeq !== false &&
+        snapshot.customPeqSlots?.some((entry) => entry.slot === group?.slot);
+      if (group && !attempted) {
+        const partner = peer
+          ? await readCustomGroup((key) => race.readPeerNvkey(key, peer), targetFamily, eqIdx)
+              .catch(() => null)
+          : group;
+        inRange = partner?.slot === group.slot && bytesEqual(partner.bytes, group.bytes);
+      }
+    }
     await runSetting(
       "Active EQ Preset",
       inRange,
