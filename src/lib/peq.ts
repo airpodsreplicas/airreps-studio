@@ -127,7 +127,7 @@ export function decodeEqShareCode(code: string): {
   const raw = decodeURIComponent(escape(atob(trimmed.slice(prefix.length))));
   const parsed = JSON.parse(raw) as {
     v: number;
-    n?: string;
+    n?: unknown;
     b: Array<Array<number | string>>;
   };
   if (
@@ -136,6 +136,9 @@ export function decodeEqShareCode(code: string): {
     parsed.b.length > 10
   ) {
     throw new Error("Invalid EQ band array");
+  }
+  if (parsed.n != null && typeof parsed.n !== "string") {
+    throw new Error("Invalid EQ preset name");
   }
   const bands: EqBand[] = parsed.b.map((row, idx) => {
     const rawType = typeof row[4] === "string" ? row[4].toLowerCase() : "";

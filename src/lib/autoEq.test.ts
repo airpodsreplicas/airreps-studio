@@ -95,6 +95,16 @@ Filter 2: ON PK Fc 35000 Hz Gain -24 dB Q 50
     expect(fromAutoEq.bands).toHaveLength(1);
   });
 
+  it("rejects non-text preset names before previewing a share code", () => {
+    const code = (n?: unknown) =>
+      "AIRREPS-EQ1:" + btoa(JSON.stringify({ v: 1, n, b: [[1000, 2, 1, 1]] }));
+
+    expect(() => decodeEqImport(code({}))).toThrow(/preset name/i);
+    expect(() => decodeEqImport(code(42))).toThrow(/preset name/i);
+    expect(decodeEqImport(code()).name).toBe("Imported");
+    expect(decodeEqImport(code("")).name).toBe("Imported");
+  });
+
   it("supports kHz units, leading-dot decimals, BW Oct conversion, and hyphenated model names", () => {
     const sample = `
 Preamp: -.5 dB
