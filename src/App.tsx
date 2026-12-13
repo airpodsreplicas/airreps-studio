@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import {
   Boxes,
   CircleCheck,
@@ -32,6 +32,7 @@ import { LabTab } from "./tabs/LabTab";
 import { cx } from "./util";
 import { BrandMark } from "./components/BrandMark";
 import { LanguageToggle, useI18n, type MessageKey } from "./i18n";
+import { registerWebMcpTools } from "./lib/webmcp";
 
 const TABS: Record<
   TabId,
@@ -311,8 +312,44 @@ function Toasts() {
 }
 
 function Shell() {
-  const { session, setTab, tab, fotaLock } = useSession();
+  const {
+    session,
+    setTab,
+    tab,
+    fotaLock,
+    setSettings,
+    patchHlSettings,
+    patchHrSettings,
+    patchInfo,
+  } = useSession();
   const { t } = useI18n();
+  const mcpStateRef = useRef({
+    session,
+    fotaLock,
+    setSettings,
+    patchHlSettings,
+    patchHrSettings,
+    patchInfo,
+  });
+  mcpStateRef.current = {
+    session,
+    fotaLock,
+    setSettings,
+    patchHlSettings,
+    patchHrSettings,
+    patchInfo,
+  };
+  useEffect(() => {
+    const reg = registerWebMcpTools({
+      getSession: () => mcpStateRef.current.session,
+      isFotaLocked: () => mcpStateRef.current.fotaLock,
+      setYfySettings: (s) => mcpStateRef.current.setSettings(s),
+      patchHlSettings: (p) => mcpStateRef.current.patchHlSettings(p),
+      patchHrSettings: (p) => mcpStateRef.current.patchHrSettings(p),
+      patchYfyInfo: (p) => mcpStateRef.current.patchInfo(p),
+    });
+    return () => reg.cleanup();
+  }, []);
   const home = !session && tab === "controls";
   return (
     <>
