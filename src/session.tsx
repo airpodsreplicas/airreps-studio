@@ -276,8 +276,17 @@ class LeasedTransport implements ByteTransport {
   }
 }
 
+// iPadOS in desktop mode reports MacIntel, but cannot run the macOS Bridge.
+export function isIosHost(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    (/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
+  );
+}
+
 function isMacOsHost(): boolean {
-  if (typeof navigator === "undefined") return false;
+  if (typeof navigator === "undefined" || isIosHost()) return false;
   return /Mac|Macintosh/i.test(navigator.platform || navigator.userAgent || "");
 }
 

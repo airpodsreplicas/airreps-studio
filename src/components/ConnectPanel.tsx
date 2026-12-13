@@ -16,7 +16,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { LOCAL_BRIDGE_INSTALL_CMD } from "../lib/bridge";
-import { useSession } from "../session";
+import { isIosHost, useSession } from "../session";
 import { useI18n, type MessageKey } from "../i18n";
 import { Button } from "./ui";
 import "./ConnectPanel.css";
@@ -102,10 +102,7 @@ export function ConnectPanel() {
   } = useSession();
   const { t } = useI18n();
   const [copiedBridge, setCopiedBridge] = useState(false);
-  const isIos =
-    typeof navigator !== "undefined" &&
-    (/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+  const isIos = isIosHost();
   const busy = connecting !== null;
   const preferBridge = isMacOs && bridgeDetected !== null;
   const preferBle = !preferBridge && !support.supported && bleSupport.supported;
@@ -485,7 +482,7 @@ export function ConnectPanel() {
                   </button>
                 )}
               </div>
-              {bleSupport.supported && (
+              {isMacOs && bleSupport.supported && (
                 <p className="mt-2 text-[12px] text-ink-3">
                   {t("connect.bleTipMac")}
                 </p>
