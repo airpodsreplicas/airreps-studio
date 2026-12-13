@@ -82,8 +82,7 @@ export function SoundCheckCard({ bands, connected = false }: SoundCheckCardProps
   const bench = benchRef.current;
 
   const [snap, setSnap] = useState<BenchSnapshot>(() => bench.getSnapshot());
-  const [muted, setMuted] = useState(false);
-  const lastVolumeRef = useRef(snap.volume);
+  const muted = snap.volume === 0;
   const [spectrum, setSpectrum] = useState<number[]>(() => new Array(SPECTRUM_BARS).fill(0));
   const prevConnectedRef = useRef(connected);
 
@@ -127,27 +126,6 @@ export function SoundCheckCard({ bands, connected = false }: SoundCheckCardProps
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [active, bench]);
-
-  const handleVolumeChange = (pct: number) => {
-    const v = Math.max(0, Math.min(1, pct / 100));
-    if (v > 0) {
-      setMuted(false);
-      lastVolumeRef.current = v;
-    }
-    bench.setVolume(v);
-  };
-
-  const toggleMute = () => {
-    if (muted || snap.volume <= 0.001) {
-      const restore = lastVolumeRef.current > 0.05 ? lastVolumeRef.current : 0.5;
-      setMuted(false);
-      bench.setVolume(restore);
-    } else {
-      lastVolumeRef.current = snap.volume;
-      setMuted(true);
-      bench.setVolume(0);
-    }
-  };
 
   const handleSweepBarClick = (e: MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -211,11 +189,11 @@ export function SoundCheckCard({ bands, connected = false }: SoundCheckCardProps
           <button
             type="button"
             className="icon-btn flex-none"
-            onClick={toggleMute}
-            aria-label={muted || snap.volume === 0 ? "Unmute sound check" : "Mute sound check"}
-            title={muted || snap.volume === 0 ? "Unmute" : "Mute"}
+            onClick={() => bench.toggleMute()}
+            aria-label={muted ? "Unmute sound check" : "Mute sound check"}
+            title={muted ? "Unmute" : "Mute"}
           >
-            {muted || snap.volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
           </button>
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex items-center justify-between gap-2">
@@ -230,7 +208,7 @@ export function SoundCheckCard({ bands, connected = false }: SoundCheckCardProps
               max={100}
               step={1}
               value={Math.round(snap.volume * 100)}
-              onChange={handleVolumeChange}
+              onChange={(pct) => bench.setVolume(pct / 100)}
             />
           </div>
         </div>
