@@ -271,6 +271,15 @@ export function HrFotaCard({
     setParseError(null);
     setFlash({ phase: "idle" });
     setAck(false);
+    const parseDownload = async (bytes: Uint8Array<ArrayBuffer>, filename: string) => {
+      const loaded = await parseFile(
+        new File([bytes], filename, { type: "application/octet-stream" }),
+      );
+      if (!loaded.pkg.sha256Valid) {
+        throw new Error(`${filename} failed SHA-256 verification.`);
+      }
+      return loaded;
+    };
     try {
       const leftFile = res.files.find((f) => f.role === "left");
       const rightFile = res.files.find((f) => f.role === "right");
@@ -284,16 +293,8 @@ export function HrFotaCard({
           setOtaDownloading({ label: "Right bud (.bin)", loaded, total }),
         );
         const [lLoaded, rLoaded] = await Promise.all([
-          parseFile(
-            new File([lBytes], leftFile.filename, {
-              type: "application/octet-stream",
-            }),
-          ),
-          parseFile(
-            new File([rBytes], rightFile.filename, {
-              type: "application/octet-stream",
-            }),
-          ),
+          parseDownload(lBytes, leftFile.filename),
+          parseDownload(rBytes, rightFile.filename),
         ]);
         setMode("dual");
         setLeftBin(lLoaded);
@@ -309,11 +310,7 @@ export function HrFotaCard({
         const bytes = await downloadOtaBinary(primary.proxyPath, (loaded, total) =>
           setOtaDownloading({ label: primary.filename, loaded, total }),
         );
-        const loaded = await parseFile(
-          new File([bytes], primary.filename, {
-            type: "application/octet-stream",
-          }),
-        );
+        const loaded = await parseDownload(bytes, primary.filename);
         setMode("unified");
         setUnifiedBin(loaded);
         toast({

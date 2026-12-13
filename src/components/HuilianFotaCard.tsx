@@ -292,15 +292,16 @@ export function HuilianFotaCard({
       const bytes = await downloadOtaBinary(res.file.proxyPath, (loaded, total) =>
         setOtaDownloading({ loaded, total }),
       );
-      await loadFile(
+      const loaded = await loadFile(
         new File([bytes], res.file.filename, {
           type: "application/octet-stream",
         }),
       );
+      if (!loaded) return;
       toast({
         tone: "success",
         title: `Official StarFun ${res.latestVersion ?? ""} .up loaded`,
-        body: "Parsed & CRC/SHA-256 verified locally.",
+        body: "The package passed local integrity checks.",
       });
     } catch (e) {
       toast({
@@ -327,6 +328,7 @@ export function HuilianFotaCard({
       const bytes = new Uint8Array(await f.arrayBuffer());
       const parsed = await parseHuilianUpPackage(bytes);
       setPkg(parsed);
+      return parsed;
     } catch (e) {
       setParseError(errorMessage(e));
     } finally {
