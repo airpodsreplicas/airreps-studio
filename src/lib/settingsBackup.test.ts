@@ -244,6 +244,59 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
+  it("restores offline groups in registration order even when slot numbers are reversed", async () => {
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    vi.spyOn(race, "getPeerDestination").mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    await peq.saveCustomSlot(2, createDefaultBands());
+    await peq.saveCustomSlot(1, createDefaultBands());
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.failed).toEqual([]);
+    const { groupBase, customCoefBase } = PEQ_NVKEY_AB157X;
+    for (const key of [groupBase, customCoefBase, customCoefBase + 1]) {
+      expect(transport.peerNvkeys.get(key)).toEqual(await race.readNvkey(key));
+    }
+    await race.close();
+  });
+
+  it("recognizes an applied group write after a lost reply and an unchanged slot", async () => {
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    await peq.saveCustomSlot(1, createDefaultBands());
+    await peq.saveCustomSlot(2, createDefaultBands());
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    backup.settings = { eqPresetIndex: 6 };
+    const { groupBase, coefBase, customCoefBase } = PEQ_NVKEY_AB157X;
+    let groups: Uint8Array | null = null;
+    for (const key of [coefBase, coefBase + 1, coefBase + 2, coefBase + 3, customCoefBase + 1]) {
+      groups = upsertPeqSubsetNvkey(groups, key).bytes;
+    }
+    await race.writeNvkey(groupBase, groups!);
+    transport.peerNvkeys.set(groupBase, groups!);
+    const relay = race.relayFrame.bind(race);
+    const spy = vi.spyOn(race, "relayFrame").mockImplementation(async (...args) => {
+      const reply = await relay(...args);
+      if (args[2] === RACE_CMD.NVKEY_WRITE) {
+        spy.mockRestore();
+        throw new Error("Timeout");
+      }
+      return reply;
+    });
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.failed).toEqual([]);
+    expect(result.restored).toContain("Custom EQ Slot 1");
+    expect(result.unchanged).toContain("Custom EQ Slot 2");
+    expect(result.settings.eqPresetIndex).toBe(6);
+    await race.close();
+  });
+
   it("repairs missing partner coefficients even when the agent slot is unchanged", async () => {
     const transport = new DemoTransport("865.8");
     const race = new RaceClient(transport);

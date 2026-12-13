@@ -27,6 +27,7 @@ import {
 import { isFactoryName } from "./identityGuard";
 import {
   getPeqNvkeyMap,
+  MissingEarlierPeqGroupError,
   preparePeqGroupUpdate,
   upsertPeqSubsetNvkey,
   type PeqChipFamily,
@@ -748,7 +749,22 @@ async function restoreSettings(
         item: string;
         error: string;
       }>();
-      for (const entry of snapshot.customPeqSlots) {
+      const confirmRegistrations = (subsetNvkey: number, groups: Uint8Array) => {
+        for (const [key, pending] of pendingRelays) {
+          if (pending.subsetNvkey !== subsetNvkey) continue;
+          const match = upsertPeqSubsetNvkey(groups, key);
+          if (match.added || match.groupIndex !== pending.groupIndex) continue;
+          registeredGroups.add(match.groupIndex);
+          restored.push(pending.item);
+          pendingRelays.delete(key);
+        }
+      };
+      // Backup slot order can differ from registration order. Defer only before
+      // any write, and stop rotating once a full pass makes no progress.
+      const slots = [...snapshot.customPeqSlots];
+      let deferred = 0;
+      while (slots.length) {
+        const entry = slots.shift()!;
         assertConnected();
         const label = `Custom EQ Slot ${entry.slot}`;
         try {
@@ -758,8 +774,11 @@ async function restoreSettings(
           }
           const nvkey = map.customCoefBase + (entry.slot - 1);
           const existingCoef = await race.readNvkey(nvkey, 1200).catch(() => null);
-          const updatedSubset = await preparePeqGroupUpdate(race, map, nvkey, peer);
-          const { subsetNvkey } = updatedSubset;
+          const updatedSubset = await preparePeqGroupUpdate(race, map, nvkey, peer, pendingRelays);
+          deferred = 0;
+          const { subsetNvkey, partner } = updatedSubset;
+          // A lost reply can hide a successful write until the next read.
+          if (partner) confirmRegistrations(subsetNvkey, partner);
 
           const writeCoef = !bytesEqual(existingCoef, coefBytes);
           const relayCoef = peer && (writeCoef || !bytesEqual(await race.readPeerNvkey(nvkey, peer), coefBytes));
@@ -793,7 +812,7 @@ async function restoreSettings(
           if (peer && updatedSubset.relay) {
             try {
               await race.relayFrame(
-                buildWriteNvkeyFrame(subsetNvkey, updatedSubset.bytes),
+                buildWriteNvkeyFrame(subsetNvkey, updatedSubset.relay),
                 peer,
                 RACE_CMD.NVKEY_WRITE,
                 2000,
@@ -808,21 +827,18 @@ async function restoreSettings(
               });
               continue;
             }
-            // Each relay sends the entire table, including any earlier missed entries.
-            for (const [key, pending] of pendingRelays) {
-              if (pending.subsetNvkey !== subsetNvkey) continue;
-              const match = upsertPeqSubsetNvkey(updatedSubset.bytes, key);
-              if (match.added || match.groupIndex !== pending.groupIndex) continue;
-              registeredGroups.add(match.groupIndex);
-              restored.push(pending.item);
-              pendingRelays.delete(key);
-            }
+            confirmRegistrations(subsetNvkey, updatedSubset.relay);
           }
 
           registeredGroups.add(updatedSubset.groupIndex);
           restored.push(label);
         } catch (e) {
           assertConnected();
+          if (e instanceof MissingEarlierPeqGroupError && deferred < slots.length) {
+            slots.push(entry);
+            deferred++;
+            continue;
+          }
           failed.push({
             item: label,
             error: e instanceof Error ? e.message : String(e),

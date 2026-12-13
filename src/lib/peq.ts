@@ -771,12 +771,15 @@ export function upsertPeqSubsetNvkey(
   };
 }
 
+export class MissingEarlierPeqGroupError extends Error {}
+
 /** A successful empty read can initialize a group. A failed read must never replace it. */
 export async function preparePeqGroupUpdate(
   race: RaceClient,
   map: PeqNvkeyMap,
   coefNvkey: number,
   peer: PeerDestination | null,
+  pending?: ReadonlyMap<number, { subsetNvkey: number; groupIndex: number }>,
 ) {
   const path = await race.readNvkey(map.audioPath);
   if (!path) throw new Error("Could not read the EQ audio path.");
@@ -786,22 +789,32 @@ export async function preparePeqGroupUpdate(
     throw new Error("Could not read the EQ preset list.");
   }
   const update = upsertPeqSubsetNvkey(subset, coefNvkey);
-  if (!peer) return { subsetNvkey, ...update, relay: false };
+  if (!peer) return { subsetNvkey, ...update, partner: null, relay: null };
 
   const partner = await race.readPeerNvkey(subsetNvkey, peer);
   if (!partner || partner.length === 1) {
     throw new Error("Could not read the partner EQ preset list.");
   }
-  const match = upsertPeqSubsetNvkey(partner, coefNvkey);
-  // A missed relay can leave the partner one or more entries behind. Only
-  // extend its list when doing so preserves every existing entry in order.
-  const compatible = match.added
-    ? partner.every((byte) => byte === 0) ||
-      (match.groupIndex <= update.groupIndex &&
-        partner.subarray(2).every((byte, i) => byte === update.bytes[i + 2]))
-    : match.groupIndex === update.groupIndex;
-  if (!compatible) throw new Error("The earbuds have conflicting EQ preset lists.");
-  return { subsetNvkey, ...update, relay: match.added };
+  let match = upsertPeqSubsetNvkey(partner, coefNvkey);
+  // Only bridge a gap with slots whose coefficients this restore already confirmed.
+  if (match.added && match.groupIndex < update.groupIndex && pending) {
+    let groups = partner;
+    for (const [key, slot] of pending) {
+      if (slot.subsetNvkey !== subsetNvkey || slot.groupIndex !== match.groupIndex) continue;
+      groups = upsertPeqSubsetNvkey(groups, key).bytes;
+      match = upsertPeqSubsetNvkey(groups, coefNvkey);
+      if (match.groupIndex === update.groupIndex) break;
+    }
+  }
+  if (match.added && match.groupIndex < update.groupIndex) {
+    throw new MissingEarlierPeqGroupError("Save the earlier missing EQ groups on the partner first.");
+  }
+  if (match.groupIndex !== update.groupIndex ||
+      (match.added && !match.bytes.subarray(2).every((byte, i) => byte === update.bytes[i + 2]))) {
+    throw new Error("The earbuds have conflicting EQ preset lists.");
+  }
+  // Append only through the requested slot. Later groups may have no partner coefficients.
+  return { subsetNvkey, ...update, partner, relay: match.added ? match.bytes : null };
 }
 
 export interface SaveCustomSlotOptions {
@@ -953,7 +966,7 @@ export class PeqController {
     }
     if (peer && updated?.relay) {
       await this.race.relayFrame(
-        buildWriteNvkeyFrame(updated.subsetNvkey, updated.bytes),
+        buildWriteNvkeyFrame(updated.subsetNvkey, updated.relay),
         peer,
         RACE_CMD.NVKEY_WRITE,
         2000,

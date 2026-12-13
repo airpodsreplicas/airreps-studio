@@ -774,6 +774,26 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
     await race.close();
   });
 
+  it("does not register other offline slots on the partner during a retry", async () => {
+    const transport = new MockRaceTransport();
+    const race = new RaceClient(transport);
+    const peq = new PeqController(race, "ab157x");
+    const { groupBase, customCoefBase } = PEQ_NVKEY_AB157X;
+    const bands = createDefaultBands();
+    vi.spyOn(race, "getPeerDestination").mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    await peq.saveCustomSlot(1, bands);
+    await peq.saveCustomSlot(2, bands);
+
+    await expect(peq.saveCustomSlot(2, bands)).rejects.toThrow(/earlier/i);
+    expect(transport.partnerNvkeys.has(groupBase)).toBe(false);
+    expect(transport.partnerNvkeys.has(customCoefBase + 1)).toBe(false);
+    await peq.saveCustomSlot(1, bands);
+    expect(transport.partnerNvkeys.get(groupBase)).toEqual(upsertPeqSubsetNvkey(null, customCoefBase).bytes);
+    await peq.saveCustomSlot(2, bands);
+    expect(transport.partnerNvkeys.get(groupBase)).toEqual(transport.agentNvkeys.get(groupBase));
+    await race.close();
+  });
+
   it("prevents two saves from overwriting the same group table", async () => {
     const race = new RaceClient(new MockRaceTransport());
     const peq = new PeqController(race, "ab157x");
