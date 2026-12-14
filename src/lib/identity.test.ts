@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RaceClient, RACE_CMD, buildRaceFrame, fromHex, parseNvkeyPayload } from "./race";
+import { RaceClient, RaceTimeoutError, RACE_CMD, buildRaceFrame, fromHex, parseNvkeyPayload } from "./race";
 import { DemoTransport } from "./transport";
 import { parseYfySettings, YfyDevice, YFY_NVKEY } from "./yfy";
 
@@ -10,6 +10,23 @@ function setup() {
 }
 
 describe("TB identity read-back", () => {
+  it("finishes a paired serial edit when an unrelated read times out between writes", async () => {
+    const { transport, dev, race } = setup();
+    await dev.handshakeAndRead();
+    const write = race.writeNvkey.bind(race);
+    vi.spyOn(race, "writeNvkey").mockImplementation(async (key, bytes) => {
+      const ok = await write(key, bytes);
+      vi.spyOn(race, "waitFor").mockRejectedValueOnce(new RaceTimeoutError("Read timeout"));
+      await race.readNvkey(YFY_NVKEY.FW_VERSION).catch(() => null);
+      return ok;
+    });
+    await expect(dev.setSerial("ABC123")).rejects.toThrow(/may have changed/i);
+    const expected = new TextEncoder().encode("ABC123");
+    expect(race.writeNvkey).toHaveBeenCalledWith(YFY_NVKEY.SERIAL_MAIN, expected);
+    expect(transport.peerNvkeys.get(YFY_NVKEY.SERIAL_MAIN)).toEqual(expected);
+    await race.close();
+  });
+
   it("finds a stale partner name, repairs only that copy and verifies all six", async () => {
     const { transport, dev, race } = setup();
     transport.peerNvkeys.set(YFY_NVKEY.APPLE_NAME, new TextEncoder().encode("cc ultimate"));

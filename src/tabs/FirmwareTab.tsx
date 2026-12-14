@@ -926,6 +926,9 @@ export function FirmwareTab() {
         dualSideData && yfy.info.peer
           ? await (async () => {
               const agentSide = await yfy.race.getAudioChannel(1500);
+              if (!agentSide) {
+                throw new Error("Cannot identify the primary earbud. Reconnect before installing left and right firmware.");
+              }
               const agentBytes =
                 agentSide === "right" ? dualSideData.right : dualSideData.left;
               const partnerBytes =
@@ -938,13 +941,8 @@ export function FirmwareTab() {
                 {
                   signal: ctrl.signal,
                   onProgress: flashOpts.onProgress,
-                  agentLabel: agentSide ? `${agentSide} bud` : "primary bud",
-                  partnerLabel:
-                    agentSide === "right"
-                      ? "left bud"
-                      : agentSide === "left"
-                        ? "right bud"
-                        : "partner bud",
+                  agentLabel: `${agentSide} bud`,
+                  partnerLabel: agentSide === "right" ? "left bud" : "right bud",
                 },
               );
             })()

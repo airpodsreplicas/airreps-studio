@@ -802,6 +802,20 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
     await race.close();
   });
 
+  it("does not infer left from an unknown channel when the fallback read is blocked", async () => {
+    const transport = new MockRaceTransport();
+    const race = new RaceClient(transport);
+    transport.customHandler = (frame, emit) => {
+      if (frame.cmd === RACE_CMD.NVKEY_READ) return true;
+      if (frame.cmd !== RACE_CMD.GET_AUDIO_CHANNEL) return false;
+      emit(buildRaceFrame(frame.cmd, new Uint8Array([0, 0xff]), RACE_TYPE_RESPONSE));
+      return true;
+    };
+    await expect(race.readNvkey(0xf2b5, 10)).rejects.toThrow(/timed out/);
+    expect(await race.getAudioChannel()).toBeNull();
+    await race.close();
+  });
+
   it("ignores a late relay error during readback and prevents a split write on the next save", async () => {
     const transport = new MockRaceTransport();
     const race = new RaceClient(transport);

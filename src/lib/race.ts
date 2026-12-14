@@ -461,8 +461,10 @@ export class RaceClient {
     nvkeyChannel?: string,
   ): Promise<RaceFrame> {
     const run = async (): Promise<RaceFrame> => {
-      // Do not start a write when its verification read is already blocked.
-      if (nvkeyChannel === "write" && this.timedOutNvkeys.size > 0) {
+      const isRelay = (frame[4] | (frame[5] << 8)) === RACE_CMD.RELAY_PASS_TO_DST;
+      // Do not start an edit without verification. A read timeout between the
+      // local write and its relay must not prevent finishing the paired edit.
+      if (nvkeyChannel === "write" && !isRelay && this.timedOutNvkeys.size > 0) {
         throw new Error("Reconnect the earbuds before writing settings after an NVKEY timeout.");
       }
       if (nvkeyChannel && this.timedOutNvkeys.has(nvkeyChannel)) {
@@ -475,9 +477,7 @@ export class RaceClient {
       } catch (error) {
         if (error instanceof RaceTimeoutError) {
           if (nvkeyChannel) this.timedOutNvkeys.add(nvkeyChannel);
-          if ((frame[4] | (frame[5] << 8)) === RACE_CMD.RELAY_PASS_TO_DST) {
-            this.relayTimedOut = true;
-          }
+          if (isRelay) this.relayTimedOut = true;
         }
         throw error;
       }
@@ -671,7 +671,8 @@ export class RaceClient {
         timeoutMs,
       );
       if (resp.payload.length >= 2 && resp.payload[0] === 0) {
-        return resp.payload[1] === 1 ? "right" : "left";
+        if (resp.payload[1] === 1) return "right";
+        if (resp.payload[1] === 0) return "left";
       }
     } catch {
       // Try AB1562 NVKEY 0xF2B5 below

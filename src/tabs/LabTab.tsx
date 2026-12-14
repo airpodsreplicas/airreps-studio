@@ -114,7 +114,10 @@ function NvkeyInspector() {
       return;
     }
     setArmed(false);
-    const ok = await act("nvWrite", (s) => asYfy(s).yfy.writeCustomNvkey(key, editBytes.bytes, relay), {
+    const ok = await act("nvWrite", (s) => {
+      const session = asYfy(s);
+      return session.peq.withPresetWrite(() => session.yfy.writeCustomNvkey(key, editBytes.bytes, relay));
+    }, {
       errorTitle: `Write ${hex16(key)} failed`,
     });
     if (ok === true) {
