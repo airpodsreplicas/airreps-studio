@@ -233,14 +233,20 @@ function FirmwareAdvisories({
   );
 }
 
+/** A bundled firmware download answered with an HTTP error; the caller words the message. */
+class FirmwareHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`Couldn’t load the firmware (HTTP ${status}).`);
+  }
+}
+
 /** Download a bundled firmware with streaming progress (same-origin, no external host). */
 async function fetchWithProgress(
   url: string,
   onProgress: (loaded: number, total: number) => void,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const res = await fetch(url, { cache: "no-cache" });
-  if (!res.ok)
-    throw new Error(`Couldn’t load the firmware (HTTP ${res.status}).`);
+  if (!res.ok) throw new FirmwareHttpError(res.status);
   const total = Number(res.headers.get("content-length")) || 0;
   if (!res.body) {
     const buf = new Uint8Array(await res.arrayBuffer());
@@ -324,8 +330,8 @@ export function FirmwareTab() {
   const flashRef = useRef<HTMLDivElement>(null);
   const onChimeError = useCallback(
     (msg: string) =>
-      toast({ tone: "warning", title: "Couldn’t play that chime", body: msg }),
-    [toast],
+      toast({ tone: "warning", title: t("firmware.toastChimeFailed"), body: msg }),
+    [toast, t],
   );
   const chimes = useChimePlayer(onChimeError);
 
@@ -447,19 +453,19 @@ export function FirmwareTab() {
         const leftFile = res.files.find((f) => f.role === "left");
         const rightFile = res.files.find((f) => f.role === "right");
         if (!leftFile || !rightFile) {
-          throw new Error("Official FlyCC dual-file response is missing Left or Right binary.");
+          throw new Error(t("firmware.errOfficialMissingSide"));
         }
-        setOtaDownloading({ label: "Left bud (.bin)", loaded: 0, total: 0 });
+        setOtaDownloading({ label: t("firmware.dlLeftBud"), loaded: 0, total: 0 });
         const leftBytes = await downloadOtaBinary(leftFile.proxyPath, (loaded, total) =>
-          setOtaDownloading({ label: "Left bud (.bin)", loaded, total }),
+          setOtaDownloading({ label: t("firmware.dlLeftBud"), loaded, total }),
         );
-        setOtaDownloading({ label: "Right bud (.bin)", loaded: 0, total: 0 });
+        setOtaDownloading({ label: t("firmware.dlRightBud"), loaded: 0, total: 0 });
         const rightBytes = await downloadOtaBinary(rightFile.proxyPath, (loaded, total) =>
-          setOtaDownloading({ label: "Right bud (.bin)", loaded, total }),
+          setOtaDownloading({ label: t("firmware.dlRightBud"), loaded, total }),
         );
         const rightParsed = await parseFotaPackage(rightBytes);
         if (!rightParsed.sha256Valid) {
-          throw new Error("Right-bud official firmware failed SHA-256 verification.");
+          throw new Error(t("firmware.errOfficialRightSha"));
         }
         const parsed = await loadBytes(
           new File([leftBytes], leftFile.filename, { type: "application/octet-stream" }),
@@ -476,11 +482,13 @@ export function FirmwareTab() {
           toast({
             tone: parsed.sha256Valid ? "success" : "error",
             title: parsed.sha256Valid
-              ? `Official ${res.latestVersion ?? res.project} L + R loaded`
-              : "Verification failed",
+              ? t("firmware.toastOfficialPairLoaded", {
+                  version: res.latestVersion ?? res.project,
+                })
+              : t("firmware.toastVerificationFailed"),
             body: parsed.sha256Valid
-              ? "Both Left and Right FlyCC binaries passed SHA-256 verification."
-              : "Downloaded firmware failed SHA-256 check.",
+              ? t("firmware.toastOfficialPairBody")
+              : t("firmware.toastDownloadShaFailed"),
           });
         }
       } else {
@@ -498,13 +506,15 @@ export function FirmwareTab() {
           toast({
             tone: parsed.sha256Valid ? "success" : "error",
             title: parsed.sha256Valid
-              ? `Official ${res.latestVersion ?? res.project} loaded`
-              : "Verification failed",
+              ? t("firmware.toastOfficialLoaded", {
+                  version: res.latestVersion ?? res.project,
+                })
+              : t("firmware.toastVerificationFailed"),
             body: parsed.sha256Valid
               ? res.mode === "single-rofs" && res.files.some((f) => f.role === "filesystem")
-                ? "Primary OS firmware verified and ready for single-unit flashing."
-                : "Official FlyCC firmware passed SHA-256 verification."
-              : "Downloaded firmware failed SHA-256 check.",
+                ? t("firmware.toastOfficialSingleBody")
+                : t("firmware.toastOfficialBody")
+              : t("firmware.toastDownloadShaFailed"),
           });
         }
       }
@@ -519,7 +529,7 @@ export function FirmwareTab() {
     } catch (e) {
       toast({
         tone: "error",
-        title: "Official download failed",
+        title: t("firmware.toastOfficialDownloadFailed"),
         body: errorMessage(e),
       });
     } finally {
@@ -546,7 +556,7 @@ export function FirmwareTab() {
     if (ok) {
       setCopiedHash(label);
       window.setTimeout(() => setCopiedHash((prev) => (prev === label ? null : prev)), 1800);
-      toast({ tone: "success", title: `${label} SHA-256 copied` });
+      toast({ tone: "success", title: t("firmware.toastHashCopied", { label }) });
     }
   };
 
@@ -554,12 +564,11 @@ export function FirmwareTab() {
     if (flash.phase === "staged" && flashSessionRef.current !== sessionId) {
       setFlash({
         phase: "error",
-        message:
-          "The earbuds disconnected before the update was committed. Nothing was committed — your current firmware still runs. Reconnect and start the update again.",
+        message: t("firmware.statusDisconnectedBeforeCommit"),
         progress: flash.progress,
       });
     }
-  }, [sessionId, flash]);
+  }, [sessionId, flash, t]);
 
   const loadBytes = async (
     f: File,
@@ -602,12 +611,18 @@ export function FirmwareTab() {
     if (!isEntryCompatible(entry)) {
       toast({
         tone: "error",
-        title: "Incompatible firmware blocked",
+        title: t("firmware.toastIncompatibleTitle"),
         body: entry.hrDeviceType
-          ? `This HR patch strictly targets ${entry.hrDeviceType}, not ${connectedFilterLabel ?? "your earbuds"}.`
+          ? t("firmware.toastIncompatibleHr", {
+              target: entry.hrDeviceType,
+              connected: connectedFilterLabel ?? t("firmware.yourEarbuds"),
+            })
           : entry.huilianProductMode
-            ? `This Huilian build strictly targets ${entry.huilianProductMode}, not ${connectedFilterLabel ?? "your earbuds"}.`
-            : "This firmware targets a different model or chipset.",
+            ? t("firmware.toastIncompatibleHuilian", {
+                target: entry.huilianProductMode,
+                connected: connectedFilterLabel ?? t("firmware.yourEarbuds"),
+              })
+            : t("firmware.toastIncompatibleOther"),
       });
       return;
     }
@@ -639,9 +654,7 @@ export function FirmwareTab() {
           rightParsed.headerSha256.toLowerCase() ===
             entry.rightSha256.toLowerCase();
         if (!rightParsed.sha256Valid || !rightShaMatch) {
-          throw new Error(
-            "Right-bud catalog binary failed SHA-256 verification. Don’t flash it.",
-          );
+          throw new Error(t("firmware.errCatalogRightSha"));
         }
         const parsed = await loadBytes(
           new File([leftBytes], leftName, { type: "application/octet-stream" }),
@@ -664,13 +677,15 @@ export function FirmwareTab() {
             parsed.sha256Valid && leftShaMatch
               ? {
                   tone: "success",
-                  title: `${entry.version} L + R loaded & verified`,
-                  body: "Both Left and Right SHA-256 hashes match the AirReps catalog.",
+                  title: t("firmware.toastPairLoadedVerified", {
+                    version: entry.version,
+                  }),
+                  body: t("firmware.toastPairCatalogBody"),
                 }
               : {
                   tone: "error",
-                  title: "Verification failed",
-                  body: "Left-bud download doesn’t match the catalog hash. Don’t flash it.",
+                  title: t("firmware.toastVerificationFailed"),
+                  body: t("firmware.toastLeftMismatch"),
                 },
           );
         }
@@ -706,15 +721,17 @@ export function FirmwareTab() {
             shaMatch && modeMatch
               ? {
                   tone: "success",
-                  title: `${entry.version} loaded & verified`,
+                  title: t("firmware.toastLoadedVerified", {
+                    version: entry.version,
+                  }),
                   body: huilian
-                    ? "SHA-256, CRC-16 & product_mode verified — loaded into the Huilian flasher above."
-                    : "SHA-256, CRC-16 & product_mode verified. Connect your Huilian earbuds to flash.",
+                    ? t("firmware.toastHuilianLoadedBody")
+                    : t("firmware.toastHuilianLoadedOffline"),
                 }
               : {
                   tone: "error",
-                  title: "Verification failed",
-                  body: "This Huilian .up download doesn’t match the catalog hash or product_mode. Don’t flash it.",
+                  title: t("firmware.toastVerificationFailed"),
+                  body: t("firmware.toastHuilianMismatch"),
                 },
           );
         } else if (hr) {
@@ -734,13 +751,15 @@ export function FirmwareTab() {
             parsed.sha256Valid && shaMatch
               ? {
                   tone: "success",
-                  title: `${entry.version} loaded & verified`,
-                  body: "SHA-256 & HR board profile verified — loaded into the HR flasher below.",
+                  title: t("firmware.toastLoadedVerified", {
+                    version: entry.version,
+                  }),
+                  body: t("firmware.toastHrLoadedBody"),
                 }
               : {
                   tone: "error",
-                  title: "Verification failed",
-                  body: "This download doesn’t match the catalog hash. Don’t flash it.",
+                  title: t("firmware.toastVerificationFailed"),
+                  body: t("firmware.toastCatalogMismatch"),
                 },
           );
         } else {
@@ -757,13 +776,15 @@ export function FirmwareTab() {
               parsed.sha256Valid && shaMatch
                 ? {
                     tone: "success",
-                    title: `${entry.version} loaded & verified`,
-                    body: "SHA-256 matches the AirReps catalog.",
+                    title: t("firmware.toastLoadedVerified", {
+                      version: entry.version,
+                    }),
+                    body: t("firmware.toastCatalogMatchBody"),
                   }
                 : {
                     tone: "error",
-                    title: "Verification failed",
-                    body: "This download doesn’t match the catalog hash. Don’t flash it.",
+                    title: t("firmware.toastVerificationFailed"),
+                    body: t("firmware.toastCatalogMismatch"),
                   },
             );
           }
@@ -780,8 +801,11 @@ export function FirmwareTab() {
     } catch (e) {
       toast({
         tone: "error",
-        title: "Couldn’t load firmware",
-        body: errorMessage(e),
+        title: t("firmware.toastLoadFailed"),
+        body:
+          e instanceof FirmwareHttpError
+            ? t("firmware.errLoadHttp", { status: e.status })
+            : errorMessage(e),
       });
     } finally {
       setFetching(null);
@@ -822,15 +846,15 @@ export function FirmwareTab() {
   const batteryBuds: Array<{ label: string; value: number | null }> = !info
     ? []
     : isMaxHeadset
-      ? [{ label: "Headset", value: info.batteryAgent ?? info.batteryLeft }]
+      ? [{ label: t("common.headset"), value: info.batteryAgent ?? info.batteryLeft }]
       : batteryLR
         ? [
-            { label: "Left", value: info.batteryLeft },
-            { label: "Right", value: info.batteryRight },
+            { label: t("common.left"), value: info.batteryLeft },
+            { label: t("common.right"), value: info.batteryRight },
           ]
         : [
-            { label: "Primary", value: info.batteryAgent },
-            { label: "Partner", value: info.batteryPartner },
+            { label: t("common.primary"), value: info.batteryAgent },
+            { label: t("common.partner"), value: info.batteryPartner },
           ];
   const atThreshold = (v: number | null) => v !== null && v >= MIN_BATTERY;
   const batteryOk =
@@ -853,23 +877,43 @@ export function FirmwareTab() {
         })
       : null;
   const batteryLevels = batteryBuds
-    .map((bud) => `${bud.label} ${bud.value === null ? "unknown" : `${bud.value}%`}`)
+    .map((bud) =>
+      t("firmware.batteryLevel", {
+        label: bud.label,
+        value: bud.value === null ? t("common.unknown") : `${bud.value}%`,
+      }),
+    )
     .join(" · ");
   const batteryDetail: ReactNode = !session ? (
-    "Connect first."
+    t("firmware.connectFirst")
   ) : !info ? (
-    "Needs a TigerBuilder (FlyCC) connection."
+    t("firmware.needsTbConnection")
   ) : batteryOk ? (
-    `${batteryLevels}${batteryReadAt ? ` · read ${batteryReadAt}` : ""}`
+    batteryReadAt ? (
+      t("firmware.batteryReadAt", { levels: batteryLevels, time: batteryReadAt })
+    ) : (
+      batteryLevels
+    )
   ) : (
     <>
       {!batteryRead || batteryMissing.length === batteryBuds.length
-        ? "No battery reading from the earbuds yet. Both buds need one before flashing."
+        ? t("firmware.batteryNoReading")
         : batteryMissing.length > 0
-          ? `${batteryLevels}. ${batteryMissing.map((bud) => bud.label).join(" and ")} didn’t report a level, so it can’t pass. Take both buds out of the case.`
+          ? t("firmware.batteryMissingDetail", {
+              levels: batteryLevels,
+              buds: batteryMissing
+                .map((bud) => bud.label)
+                .join(t("firmware.listAnd")),
+            })
           : batteryLow.length > 0
-            ? `${batteryLevels}. Charge ${batteryLow.map((bud) => bud.label.toLowerCase()).join(" and ")} to at least ${MIN_BATTERY}%.`
-            : `${batteryLevels}. Both buds need a verified reading before flashing.`}{" "}
+            ? t("firmware.batteryLowDetail", {
+                levels: batteryLevels,
+                buds: batteryLow
+                  .map((bud) => bud.label.toLowerCase())
+                  .join(t("firmware.listAnd")),
+                min: MIN_BATTERY,
+              })
+            : t("firmware.batteryNeedVerified", { levels: batteryLevels })}{" "}
       {!locked && (
         <button
           type="button"
@@ -877,7 +921,7 @@ export function FirmwareTab() {
           disabled={pending.battery}
           onClick={() => void refreshBattery()}
         >
-          {pending.battery ? "Reading…" : "Refresh battery"}
+          {pending.battery ? t("common.reading") : t("firmware.refreshBattery")}
         </button>
       )}
     </>
@@ -998,7 +1042,7 @@ export function FirmwareTab() {
     flashSessionRef.current = yfy.id;
     setFlash({
       phase: "flashing",
-      progress: { stage: "preflight", percent: 0, message: "Starting…" },
+      progress: { stage: "preflight", percent: 0, message: t("firmware.statusStarting") },
     });
     let last: FotaProgress | null = null;
     // 865.10 installs reset the Bluetooth name (and some builds the serial);
@@ -1094,36 +1138,41 @@ export function FirmwareTab() {
           stage: "committing",
           percent: 98,
           message: isMaxHeadset
-            ? "Verified on headset — committing and rebooting automatically…"
-            : "Verified on both buds — committing and rebooting automatically…",
+            ? t("firmware.statusCommittingHeadset")
+            : t("firmware.statusCommittingBoth"),
         },
       });
       await commit();
       const rofsOnly = isRofsOnlyFotaPackage(pkg);
-      const rofsSuffix = rofsOnly
-        ? " Note: ROFS-only chime packs leave the reported OS firmware version (0x1C07) unchanged — check the ROFS hash (0x0431) or listen for the new chimes."
-        : "";
+      const rofsSuffix = rofsOnly ? ` ${t("firmware.statusRofsNote")}` : "";
       setFlash({
         phase: "done",
         after: { headset: isMaxHeadset, chimePackOnly: rofsOnly },
         progress: {
           stage: "complete",
           percent: 100,
-          message: isMaxHeadset
-            ? `${rofsOnly ? "ROFS chime pack" : "Firmware"} installed and rebooting. Wait ~15 seconds for the headset to reconnect.${rofsSuffix}`
-            : `${rofsOnly ? "ROFS chime pack" : "Firmware"} installed and rebooting. Wait ~15 seconds for the earbuds to reconnect.${rofsSuffix}`,
+          message:
+            t(
+              isMaxHeadset
+                ? rofsOnly
+                  ? "firmware.statusDoneChimeHeadset"
+                  : "firmware.statusDoneFirmwareHeadset"
+                : rofsOnly
+                  ? "firmware.statusDoneChimeBuds"
+                  : "firmware.statusDoneFirmwareBuds",
+            ) + rofsSuffix,
         },
       });
       toast({
         tone: "success",
-        title: rofsOnly ? "Chime pack installed" : "Firmware installed",
-        body: isMaxHeadset
-          ? rofsOnly
-            ? "ROFS verified and rebooting. The OS version string stays unchanged."
-            : "Headset verified and rebooting into the new firmware."
-          : rofsOnly
-            ? "ROFS verified and rebooting. The OS version string stays unchanged."
-            : "Both buds verified and rebooting into the new firmware.",
+        title: rofsOnly
+          ? t("firmware.toastChimeInstalled")
+          : t("firmware.toastFirmwareInstalled"),
+        body: rofsOnly
+          ? t("firmware.toastRofsBody")
+          : isMaxHeadset
+            ? t("firmware.toastHeadsetBody")
+            : t("firmware.toastBudsBody"),
       });
     } catch (e) {
       const cancelled = ctrl.signal.aborted;
@@ -1131,7 +1180,7 @@ export function FirmwareTab() {
       setFlash({
         phase: "error",
         message: cancelled
-          ? "Update cancelled. Nothing was committed; your current firmware still runs."
+          ? t("firmware.statusCancelled")
           : errorMessage(e),
         progress: last,
       });
@@ -1154,14 +1203,16 @@ export function FirmwareTab() {
           stage: "complete",
           percent: 100,
           message: rofsOnly
-            ? "ROFS chime pack committed. Put both buds in the case and close the lid for 5 seconds. The reported OS firmware version (0x1C07) intentionally stays unchanged."
-            : "Firmware committed. Put both buds in the case and close the lid for 5 seconds.",
+            ? t("firmware.statusCommittedChime")
+            : t("firmware.statusCommitted"),
         },
       });
       toast({
         tone: "success",
-        title: rofsOnly ? "Chime pack committed" : "Firmware committed",
-        body: "The earbuds will reboot.",
+        title: rofsOnly
+          ? t("firmware.toastChimeCommitted")
+          : t("firmware.toastFirmwareCommitted"),
+        body: t("firmware.toastWillReboot"),
       });
     } catch (e) {
       setFlash({
@@ -1175,7 +1226,7 @@ export function FirmwareTab() {
   const cancelStaged = async () => {
     await sendCancel(0);
     setFlash({ phase: "idle" });
-    toast({ tone: "info", title: "Staged update discarded" });
+    toast({ tone: "info", title: t("firmware.toastStagedDiscarded") });
   };
 
   const progress = flash.phase === "idle" ? null : flash.progress;
@@ -1298,49 +1349,49 @@ export function FirmwareTab() {
               <dl className="kv mt-5">
                 {huilian ? (
                   <>
-                    <dt>Chip</dt>
+                    <dt>{t("firmware.chip")}</dt>
                     <dd>{huilian.info.chipModel}</dd>
-                    <dt>Product</dt>
+                    <dt>{t("firmware.product")}</dt>
                     <dd>{huilian.info.productModel}</dd>
-                    <dt>Protocol</dt>
+                    <dt>{t("firmware.protocol")}</dt>
                     <dd>StarFun 0xC0 · SPP 0x1101</dd>
                   </>
                 ) : hr ? (
                   <>
-                    <dt>Chip</dt>
+                    <dt>{t("firmware.chip")}</dt>
                     <dd>{hr.info.chipModel}</dd>
                     {hr.info.hardwareVersion && (
                       <>
-                        <dt>Hardware</dt>
+                        <dt>{t("firmware.hardware")}</dt>
                         <dd>{hr.info.hardwareVersion}</dd>
                       </>
                     )}
                     {hr.info.otaVersion && (
                       <>
-                        <dt>OTA version</dt>
+                        <dt>{t("firmware.otaVersion")}</dt>
                         <dd>{hr.info.otaVersion}</dd>
                       </>
                     )}
-                    <dt>Protocol</dt>
+                    <dt>{t("firmware.protocol")}</dt>
                     <dd>BullSuper AT · SPP 0x1101</dd>
                   </>
                 ) : (
                   <>
-                    <dt>Project</dt>
+                    <dt>{t("firmware.project")}</dt>
                     <dd>{urls?.project ?? "—"}</dd>
-                    <dt>Chip</dt>
+                    <dt>{t("firmware.chip")}</dt>
                     <dd>{urls?.chip ?? "—"}</dd>
-                    <dt>SDK</dt>
+                    <dt>{t("firmware.sdk")}</dt>
                     <dd>{info?.sdkVersion ?? "—"}</dd>
                     {info && info.buildInfo.length > 0 && (
                       <>
-                        <dt>Build</dt>
+                        <dt>{t("firmware.build")}</dt>
                         <dd>{info.buildInfo.join(" · ")}</dd>
                       </>
                     )}
                     {urls && (
                       <>
-                        <dt>FlyCC feed</dt>
+                        <dt>{t("firmware.flyccFeed")}</dt>
                         <dd className="!text-[11.5px] text-ink-2">
                           {urls.manifestUrl}
                         </dd>
@@ -1551,7 +1602,7 @@ export function FirmwareTab() {
                               >
                                 {verifyResult.partnerMatchesAgent ? (
                                   <>
-                                    <Check size={11} /> Both buds match
+                                    <Check size={11} /> {t("firmware.bothBudsMatch")}
                                   </>
                                 ) : (
                                   <>
@@ -1591,7 +1642,7 @@ export function FirmwareTab() {
                       {(verifyResult.cm4Sha256 || verifyResult.rofsSha256) && (
                         <details className="rounded-xl border border-line bg-well px-3 py-2 text-[12px]">
                           <summary className="cursor-pointer select-none font-medium text-ink-2">
-                            Partition SHA-256 digests
+                            {t("firmware.partitionDigests")}
                           </summary>
                           <div className="mt-2 space-y-1.5 font-mono text-[11.5px]">
                             {verifyResult.cm4Sha256 && (
@@ -1863,7 +1914,7 @@ export function FirmwareTab() {
                                     })
                                   }
                                 >
-                                  Use custom uploader
+                                  {t("firmware.useCustomUploader")}
                                 </Button>
                               )}
                             </div>
@@ -1940,7 +1991,7 @@ export function FirmwareTab() {
                                       if (await copyText(fw.sha256!))
                                         toast({
                                           tone: "info",
-                                          title: "SHA-256 copied",
+                                          title: t("firmware.toastShaCopied"),
                                         });
                                     }}
                                   >
@@ -2000,7 +2051,7 @@ export function FirmwareTab() {
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-teal hover:underline"
               >
-                Open PRs <ExternalLink size={12} />
+                {t("firmware.openPrs")} <ExternalLink size={12} />
               </a>
             </span>
           </div>
@@ -2079,7 +2130,7 @@ export function FirmwareTab() {
                             void loadFile(f);
                           }}
                         >
-                          Use small demo package
+                          {t("firmware.useDemoPkg")}
                         </Button>
                       )}
                     </div>
@@ -2124,12 +2175,12 @@ export function FirmwareTab() {
                         {formatBytes(file.size)}
                         {catalogEntry && (
                           <span className="badge badge-teal !font-sans">
-                            From AirReps catalog
+                            {t("firmware.fromCatalog")}
                           </span>
                         )}
                         {dualSideData && (
                           <span className="badge badge-teal !font-sans">
-                            Dual L + R paired
+                            {t("firmware.dualLrPaired")}
                           </span>
                         )}
                       </div>
@@ -2147,7 +2198,7 @@ export function FirmwareTab() {
 
                   {parsing && (
                     <div className="mt-4 text-[13px] text-ink-3">
-                      Hashing and parsing…
+                      {t("firmware.hashingParsing")}
                     </div>
                   )}
                   {parseError && (
@@ -2178,12 +2229,12 @@ export function FirmwareTab() {
                             <ShieldAlert size={15} />
                           )}
                           {!pkg.sha256Valid
-                            ? "SHA-256 mismatch: file is corrupt or modified"
+                            ? t("firmware.shaMismatch")
                             : !catalogOk
-                              ? "Doesn’t match the catalog SHA-256"
+                              ? t("firmware.shaCatalogMismatch")
                               : catalogEntry?.sha256
-                                ? "SHA-256 verified · matches the AirReps catalog"
-                                : "SHA-256 verified"}
+                                ? t("firmware.shaVerifiedCatalog")
+                                : t("firmware.shaVerified")}
                         </div>
                         <div className="mt-1.5 grid gap-0.5 font-mono text-[11px] break-all text-ink-3">
                           <span>
@@ -2199,9 +2250,9 @@ export function FirmwareTab() {
                         </div>
                       </div>
                       <dl className="kv mt-4">
-                        <dt>Version</dt>
+                        <dt>{t("firmware.version")}</dt>
                         <dd>{pkg.version ?? "—"}</dd>
-                        <dt>Target chip</dt>
+                        <dt>{t("firmware.targetChip")}</dt>
                         <dd
                           className={
                             (session ? chipOk : pkg.isAirohaFotaCompatible)
@@ -2211,15 +2262,15 @@ export function FirmwareTab() {
                         >
                           {pkg.targetChip ?? "unknown"}
                         </dd>
-                        <dt>Board</dt>
+                        <dt>{t("firmware.board")}</dt>
                         <dd>{pkg.targetBoard ?? "—"}</dd>
-                        <dt>Compression</dt>
+                        <dt>{t("firmware.compression")}</dt>
                         <dd>
                           {pkg.compressionType < 0
                             ? "—"
                             : `type ${pkg.compressionType}`}
                         </dd>
-                        <dt>Region hashes</dt>
+                        <dt>{t("firmware.regionHashes")}</dt>
                         <dd>{pkg.regionShaCount}</dd>
                       </dl>
                       {pkg.movers.length > 0 && (
@@ -2228,10 +2279,10 @@ export function FirmwareTab() {
                             <thead>
                               <tr className="text-left text-ink-3">
                                 <th className="pb-1.5 font-normal">#</th>
-                                <th className="pb-1.5 font-normal">Source</th>
-                                <th className="pb-1.5 font-normal">Length</th>
+                                <th className="pb-1.5 font-normal">{t("firmware.colSource")}</th>
+                                <th className="pb-1.5 font-normal">{t("firmware.colLength")}</th>
                                 <th className="pb-1.5 font-normal">
-                                  Destination
+                                  {t("firmware.colDestination")}
                                 </th>
                               </tr>
                             </thead>
@@ -2254,10 +2305,7 @@ export function FirmwareTab() {
                             size={16}
                             className="mt-0.5 flex-none"
                           />
-                          <span>
-                            This package flags an NVDM layout change. Your
-                            earbud settings may reset after flashing.
-                          </span>
+                          <span>{t("firmware.nvdmWarning")}</span>
                         </div>
                       )}
                     </>
@@ -2275,19 +2323,19 @@ export function FirmwareTab() {
                   waiting={!session}
                   title={
                     isMaxHeadset
-                      ? "Single-unit headset ready (AirPods Max)"
-                      : "Both buds out of the case & linked"
+                      ? t("firmware.checkMaxReady")
+                      : t("firmware.checkBothBudsLinked")
                   }
                   detail={
                     !session
-                      ? "Connect first."
+                      ? t("firmware.connectFirst")
                       : !yfy
-                        ? "Needs a TigerBuilder (FlyCC) connection."
+                        ? t("firmware.needsTbConnection")
                         : isMaxHeadset
-                          ? "Single-unit Airoha FOTA mode active."
+                          ? t("firmware.singleUnitActive")
                           : linked
-                            ? "Partner relay is up."
-                            : "Partner bud isn’t answering."
+                            ? t("firmware.partnerRelayUp")
+                            : t("firmware.partnerNotAnswering")
                   }
                 />
                 <CheckItem
@@ -2295,8 +2343,8 @@ export function FirmwareTab() {
                   waiting={!session}
                   title={
                     isMaxHeadset
-                      ? `Battery ≥ ${MIN_BATTERY}%`
-                      : `Battery ≥ ${MIN_BATTERY}% on both buds`
+                      ? t("firmware.checkBatteryMax", { min: MIN_BATTERY })
+                      : t("firmware.checkBatteryBoth", { min: MIN_BATTERY })
                   }
                   detail={batteryDetail}
                 />
@@ -2305,15 +2353,15 @@ export function FirmwareTab() {
                   waiting={!pkg}
                   title={
                     isDeviceAb1562
-                      ? "Target chip matches (AB1562)"
+                      ? t("firmware.checkChipAb1562")
                       : isMaxHeadset
-                        ? "Target chip matches (Airoha FOTA)"
-                        : "Target chip matches (AB1571)"
+                        ? t("firmware.checkChipMax")
+                        : t("firmware.checkChipAb1571")
                   }
                   detail={
                     pkg
-                      ? (pkg.targetChip ?? "No chip tag in package")
-                      : "Choose a package."
+                      ? (pkg.targetChip ?? t("firmware.noChipTag"))
+                      : t("firmware.choosePackage")
                   }
                 />
                 <CheckItem
@@ -2370,10 +2418,10 @@ export function FirmwareTab() {
                   waiting={!pkg}
                   title={
                     catalogEntry?.sha256
-                      ? "SHA-256 verified against catalog"
-                      : "SHA-256 verified"
+                      ? t("firmware.checkShaCatalog")
+                      : t("firmware.checkSha")
                   }
-                  detail={pkg ? undefined : "Choose a package."}
+                  detail={pkg ? undefined : t("firmware.choosePackage")}
                 />
               </ul>
 
@@ -2546,10 +2594,7 @@ export function FirmwareTab() {
                 <div className="mt-4 grid gap-2">
                   <div className="notice notice-ok">
                     <CircleCheck size={16} className="mt-0.5 flex-none" />
-                    <span>
-                      Staged and verified on both buds. Commit to swap it in and
-                      reboot.
-                    </span>
+                    <span>{t("firmware.stagedNotice")}</span>
                   </div>
                   <div className="flex gap-2">
                     <Button
@@ -2557,7 +2602,7 @@ export function FirmwareTab() {
                       className="flex-1"
                       onClick={() => void cancelStaged()}
                     >
-                      Discard
+                      {t("firmware.discard")}
                     </Button>
                     <Button
                       variant="primary"
@@ -2565,7 +2610,7 @@ export function FirmwareTab() {
                       icon={HardDriveDownload}
                       onClick={() => void commitNow()}
                     >
-                      Commit & Reboot
+                      {t("firmware.commitReboot")}
                     </Button>
                   </div>
                 </div>

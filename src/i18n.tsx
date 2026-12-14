@@ -1253,6 +1253,128 @@ const EN = {
   "postFlash.repair":
     "When to forget and re-pair: if your phone or computer does not reconnect, still shows the old name, or a feature is missing, forget the device in its Bluetooth settings and pair it again. Anything you had switched on for it on the phone goes back to its default after that, so switch it on again.",
 
+  // Firmware tab toasts and flash status (TigerBuilder flash card and catalog loader)
+  "firmware.toastChimeFailed": "Couldn’t play that chime",
+  "firmware.toastVerificationFailed": "Verification failed",
+  "firmware.dlLeftBud": "Left bud (.bin)",
+  "firmware.dlRightBud": "Right bud (.bin)",
+  "firmware.errOfficialMissingSide":
+    "The official download is missing the left or the right file.",
+  "firmware.errOfficialRightSha":
+    "Right-bud official firmware failed SHA-256 verification.",
+  "firmware.toastOfficialPairLoaded": "Official {version} L + R loaded",
+  "firmware.toastOfficialPairBody":
+    "Both Left and Right FlyCC binaries passed SHA-256 verification.",
+  "firmware.toastOfficialLoaded": "Official {version} loaded",
+  "firmware.toastOfficialSingleBody":
+    "Primary OS firmware verified and ready for single-unit flashing.",
+  "firmware.toastOfficialBody":
+    "Official FlyCC firmware passed SHA-256 verification.",
+  "firmware.toastDownloadShaFailed": "Downloaded firmware failed SHA-256 check.",
+  "firmware.toastOfficialDownloadFailed": "Official download failed",
+  "firmware.toastHashCopied": "{label} SHA-256 copied",
+  "firmware.toastShaCopied": "SHA-256 copied",
+  "firmware.toastIncompatibleTitle": "Incompatible firmware blocked",
+  "firmware.toastIncompatibleHr":
+    "This HR patch strictly targets {target}, not {connected}.",
+  "firmware.toastIncompatibleHuilian":
+    "This Huilian build strictly targets {target}, not {connected}.",
+  "firmware.toastIncompatibleOther":
+    "This firmware targets a different model or chipset.",
+  "firmware.yourEarbuds": "your earbuds",
+  "firmware.errCatalogRightSha":
+    "Right-bud catalog binary failed SHA-256 verification. Don’t flash it.",
+  "firmware.toastPairLoadedVerified": "{version} L + R loaded & verified",
+  "firmware.toastPairCatalogBody":
+    "Both Left and Right SHA-256 hashes match the AirReps catalog.",
+  "firmware.toastLeftMismatch":
+    "Left-bud download doesn’t match the catalog hash. Don’t flash it.",
+  "firmware.toastLoadedVerified": "{version} loaded & verified",
+  "firmware.toastHuilianLoadedBody":
+    "SHA-256, CRC-16 & product_mode verified — loaded into the Huilian flasher above.",
+  "firmware.toastHuilianLoadedOffline":
+    "SHA-256, CRC-16 & product_mode verified. Connect your Huilian earbuds to flash.",
+  "firmware.toastHuilianMismatch":
+    "This Huilian .up download doesn’t match the catalog hash or product_mode. Don’t flash it.",
+  "firmware.toastHrLoadedBody":
+    "SHA-256 & HR board profile verified — loaded into the HR flasher below.",
+  "firmware.toastCatalogMatchBody": "SHA-256 matches the AirReps catalog.",
+  "firmware.toastCatalogMismatch":
+    "This download doesn’t match the catalog hash. Don’t flash it.",
+  "firmware.toastLoadFailed": "Couldn’t load firmware",
+  "firmware.errLoadHttp": "Couldn’t load the firmware (HTTP {status}).",
+  "firmware.statusStarting": "Starting…",
+  "firmware.statusDisconnectedBeforeCommit":
+    "The earbuds disconnected before the update was committed. Nothing was committed — your current firmware still runs. Reconnect and start the update again.",
+  "firmware.statusCommittingHeadset":
+    "Verified on headset — committing and rebooting automatically…",
+  "firmware.statusCommittingBoth":
+    "Verified on both buds — committing and rebooting automatically…",
+  "firmware.statusDoneFirmwareHeadset":
+    "Firmware installed and rebooting. Wait ~15 seconds for the headset to reconnect.",
+  "firmware.statusDoneFirmwareBuds":
+    "Firmware installed and rebooting. Wait ~15 seconds for the earbuds to reconnect.",
+  "firmware.statusDoneChimeHeadset":
+    "ROFS chime pack installed and rebooting. Wait ~15 seconds for the headset to reconnect.",
+  "firmware.statusDoneChimeBuds":
+    "ROFS chime pack installed and rebooting. Wait ~15 seconds for the earbuds to reconnect.",
+  "firmware.statusRofsNote":
+    "Note: ROFS-only chime packs leave the reported OS firmware version (0x1C07) unchanged — check the ROFS hash (0x0431) or listen for the new chimes.",
+  "firmware.statusCancelled":
+    "Update cancelled. Nothing was committed; your current firmware still runs.",
+  "firmware.statusCommitted":
+    "Firmware committed. Put both buds in the case and close the lid for 5 seconds.",
+  "firmware.statusCommittedChime":
+    "ROFS chime pack committed. Put both buds in the case and close the lid for 5 seconds. The reported OS firmware version (0x1C07) intentionally stays unchanged.",
+  "firmware.toastFirmwareInstalled": "Firmware installed",
+  "firmware.toastChimeInstalled": "Chime pack installed",
+  "firmware.toastRofsBody":
+    "ROFS verified and rebooting. The OS version string stays unchanged.",
+  "firmware.toastHeadsetBody":
+    "Headset verified and rebooting into the new firmware.",
+  "firmware.toastBudsBody":
+    "Both buds verified and rebooting into the new firmware.",
+  "firmware.toastFirmwareCommitted": "Firmware committed",
+  "firmware.toastChimeCommitted": "Chime pack committed",
+  "firmware.toastWillReboot": "The earbuds will reboot.",
+  "firmware.toastStagedDiscarded": "Staged update discarded",
+  "firmware.batteryLevel": "{label} {value}",
+  "firmware.batteryReadAt": "{levels} · read {time}",
+  "firmware.batteryMissingDetail":
+    "{levels}. {buds} didn’t report a level, so it can’t pass. Take both buds out of the case.",
+  "firmware.batteryLowDetail": "{levels}. Charge {buds} to at least {min}%.",
+  "firmware.batteryNeedVerified":
+    "{levels}. Both buds need a verified reading before flashing.",
+  "firmware.listAnd": " and ",
+
+  // Huilian custom EQ flash panel and preset picker (Equalizer tab)
+  "hlEq.preGainFailed": "Pre-gain update failed",
+  "hlEq.readSavedFailed": "Could not read saved EQ",
+  "hlEq.readCurveToast": "Read {n}-band curve from earbud flash",
+  "hlEq.readCurveBody": "Pre-gain {gain} dB · {bytes} bytes",
+  "hlEq.saveFlashFailed": "Save to earbud flash failed",
+  "hlEq.saveFlashDone":
+    "Saved custom EQ to earbud flash ({bytes} B in {packets} packets)",
+  "hlEq.preGainTitle": "Pre-Gain · param 0xDD",
+  "hlEq.preGainAria": "Custom EQ pre-gain",
+  "hlEq.flashEyebrow": "Earbud Flash EQ · commands 0x93, 0x94, 0xA4",
+  "hlEq.checkingSaved": "Checking saved curve…",
+  "hlEq.savedInFlash": "Saved in flash:",
+  "hlEq.bands": "{n} bands",
+  "hlEq.preGainWord": "Pre-gain",
+  "hlEq.noCurve": "No custom curve stored in flash yet.",
+  "hlEq.saveToFlash": "Save to Flash",
+  "hlEq.flashHelp":
+    "Writes the 10-band curve above into the earbuds’ SLEQ flash storage so it survives reboots and activates the Custom preset.",
+  "hlEq.presetEyebrow": "Earbud EQ preset · commands 0x90 & 0xA0",
+  "hlEq.presetLabel": "Earbud EQ preset",
+  "hlEq.presetFallback": "Preset {id}",
+  "hlEq.presetSwitchFailed": "Preset switch failed",
+  "hlEq.customActive":
+    "Custom is active: the 10-band curve above is what you hear.",
+  "hlEq.pickCustom":
+    "Pick Custom to make the 10-band curve above the active EQ.",
+
   // Pre-flash settings backup & restore
   "backup.eyebrow": "Pre-flash safety · JSON snapshot",
   "backup.title": "Settings Backup & Restore",
@@ -2470,6 +2592,113 @@ const ZH: Record<MessageKey, string> = {
   "postFlash.huilianReconnect": "重新连接 Studio，并确认两只耳机的版本号。",
   "postFlash.repair":
     "何时需要忽略设备并重新配对：如果手机或电脑无法重新连接、仍显示旧名称，或某项功能不见了，请在其蓝牙设置中忽略此设备，然后重新配对。重新配对后，之前在手机上为它开启的选项会恢复默认，请重新开启。",
+
+  // Firmware tab toasts and flash status (TigerBuilder flash card and catalog loader)
+  "firmware.toastChimeFailed": "无法播放该提示音",
+  "firmware.toastVerificationFailed": "校验失败",
+  "firmware.dlLeftBud": "左耳 (.bin)",
+  "firmware.dlRightBud": "右耳 (.bin)",
+  "firmware.errOfficialMissingSide": "官方下载缺少左耳或右耳文件。",
+  "firmware.errOfficialRightSha": "右耳官方固件未通过 SHA-256 校验。",
+  "firmware.toastOfficialPairLoaded": "已加载官方 {version} 左右固件",
+  "firmware.toastOfficialPairBody":
+    "左耳和右耳的 FlyCC 固件均已通过 SHA-256 校验。",
+  "firmware.toastOfficialLoaded": "已加载官方 {version}",
+  "firmware.toastOfficialSingleBody": "主系统固件已校验，可进行单机刷写。",
+  "firmware.toastOfficialBody": "官方 FlyCC 固件已通过 SHA-256 校验。",
+  "firmware.toastDownloadShaFailed": "下载的固件未通过 SHA-256 校验。",
+  "firmware.toastOfficialDownloadFailed": "官方固件下载失败",
+  "firmware.toastHashCopied": "已复制 {label} 的 SHA-256",
+  "firmware.toastShaCopied": "已复制 SHA-256",
+  "firmware.toastIncompatibleTitle": "已拦截不兼容的固件",
+  "firmware.toastIncompatibleHr":
+    "此 HR 补丁只适用于 {target}，不适用于{connected}。",
+  "firmware.toastIncompatibleHuilian":
+    "此慧联固件只适用于 {target}，不适用于{connected}。",
+  "firmware.toastIncompatibleOther": "此固件适用于其他机型或芯片方案。",
+  "firmware.yourEarbuds": "你的耳机",
+  "firmware.errCatalogRightSha":
+    "固件库中的右耳固件未通过 SHA-256 校验，请勿刷入。",
+  "firmware.toastPairLoadedVerified": "{version} 左右固件已加载并校验",
+  "firmware.toastPairCatalogBody":
+    "左耳和右耳的 SHA-256 均与 AirReps 固件库一致。",
+  "firmware.toastLeftMismatch":
+    "下载的左耳固件与固件库中的哈希不一致，请勿刷入。",
+  "firmware.toastLoadedVerified": "{version} 已加载并校验",
+  "firmware.toastHuilianLoadedBody":
+    "SHA-256、CRC-16 和 product_mode 均已校验，已载入上方的慧联刷机卡片。",
+  "firmware.toastHuilianLoadedOffline":
+    "SHA-256、CRC-16 和 product_mode 均已校验。请连接慧联耳机后刷入。",
+  "firmware.toastHuilianMismatch":
+    "下载的慧联 .up 固件与固件库中的哈希或 product_mode 不一致，请勿刷入。",
+  "firmware.toastHrLoadedBody":
+    "SHA-256 和 HR 板型均已校验，已载入下方的 HR 刷机卡片。",
+  "firmware.toastCatalogMatchBody": "SHA-256 与 AirReps 固件库一致。",
+  "firmware.toastCatalogMismatch":
+    "下载的固件与固件库中的哈希不一致，请勿刷入。",
+  "firmware.toastLoadFailed": "固件加载失败",
+  "firmware.errLoadHttp": "无法加载固件（HTTP {status}）。",
+  "firmware.statusStarting": "正在开始…",
+  "firmware.statusDisconnectedBeforeCommit":
+    "耳机在更新生效前断开了连接。没有写入任何更改，当前固件仍在运行。请重新连接后再次开始更新。",
+  "firmware.statusCommittingHeadset":
+    "头戴式耳机校验通过，正在自动生效并重启…",
+  "firmware.statusCommittingBoth": "双耳校验通过，正在自动生效并重启…",
+  "firmware.statusDoneFirmwareHeadset":
+    "固件已安装，正在重启。请等待约 15 秒，待头戴式耳机重新连接。",
+  "firmware.statusDoneFirmwareBuds":
+    "固件已安装，正在重启。请等待约 15 秒，待耳机重新连接。",
+  "firmware.statusDoneChimeHeadset":
+    "ROFS 提示音包已安装，正在重启。请等待约 15 秒，待头戴式耳机重新连接。",
+  "firmware.statusDoneChimeBuds":
+    "ROFS 提示音包已安装，正在重启。请等待约 15 秒，待耳机重新连接。",
+  "firmware.statusRofsNote":
+    "注意：仅含 ROFS 的提示音包不会改变耳机报告的系统固件版本 (0x1C07)，请核对 ROFS 哈希 (0x0431) 或通过听新的提示音来确认。",
+  "firmware.statusCancelled": "更新已取消。没有写入任何更改，当前固件仍在运行。",
+  "firmware.statusCommitted": "固件已生效。请将双耳放回充电仓并合盖 5 秒。",
+  "firmware.statusCommittedChime":
+    "ROFS 提示音包已生效。请将双耳放回充电仓并合盖 5 秒。耳机报告的系统固件版本 (0x1C07) 不会改变，这是正常现象。",
+  "firmware.toastFirmwareInstalled": "固件已安装",
+  "firmware.toastChimeInstalled": "提示音包已安装",
+  "firmware.toastRofsBody": "ROFS 已校验，正在重启。系统版本号保持不变。",
+  "firmware.toastHeadsetBody": "头戴式耳机已校验，正在重启进入新固件。",
+  "firmware.toastBudsBody": "双耳已校验，正在重启进入新固件。",
+  "firmware.toastFirmwareCommitted": "固件已生效",
+  "firmware.toastChimeCommitted": "提示音包已生效",
+  "firmware.toastWillReboot": "耳机即将重启。",
+  "firmware.toastStagedDiscarded": "已放弃暂存的更新",
+  "firmware.batteryLevel": "{label} {value}",
+  "firmware.batteryReadAt": "{levels} · 读取于 {time}",
+  "firmware.batteryMissingDetail":
+    "{levels}。{buds}没有报告电量，无法通过检查。请把双耳都从充电仓中取出。",
+  "firmware.batteryLowDetail": "{levels}。请将{buds}充电至至少 {min}%。",
+  "firmware.batteryNeedVerified": "{levels}。刷机前双耳都需要有确认过的电量读数。",
+  "firmware.listAnd": "和",
+
+  // Huilian custom EQ flash panel and preset picker (Equalizer tab)
+  "hlEq.preGainFailed": "前级增益更新失败",
+  "hlEq.readSavedFailed": "无法读取已保存的 EQ",
+  "hlEq.readCurveToast": "已从耳机闪存读取 {n} 段曲线",
+  "hlEq.readCurveBody": "前级增益 {gain} dB · {bytes} 字节",
+  "hlEq.saveFlashFailed": "保存到耳机闪存失败",
+  "hlEq.saveFlashDone": "自定义 EQ 已保存到耳机闪存（{bytes} B，共 {packets} 个数据包）",
+  "hlEq.preGainTitle": "前级增益 · 参数 0xDD",
+  "hlEq.preGainAria": "自定义 EQ 前级增益",
+  "hlEq.flashEyebrow": "耳机闪存 EQ · 指令 0x93、0x94、0xA4",
+  "hlEq.checkingSaved": "正在检查已保存的曲线…",
+  "hlEq.savedInFlash": "闪存中已保存：",
+  "hlEq.bands": "{n} 段",
+  "hlEq.preGainWord": "前级增益",
+  "hlEq.noCurve": "闪存中还没有保存自定义曲线。",
+  "hlEq.saveToFlash": "保存到闪存",
+  "hlEq.flashHelp":
+    "把上方的 10 段曲线写入耳机的 SLEQ 闪存，重启后依然保留，并启用「自定义」预设。",
+  "hlEq.presetEyebrow": "耳机 EQ 预设 · 指令 0x90 和 0xA0",
+  "hlEq.presetLabel": "耳机 EQ 预设",
+  "hlEq.presetFallback": "预设 {id}",
+  "hlEq.presetSwitchFailed": "切换预设失败",
+  "hlEq.customActive": "当前为「自定义」：你听到的就是上方的 10 段曲线。",
+  "hlEq.pickCustom": "选择「自定义」，即可让上方的 10 段曲线成为当前生效的 EQ。",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "刷机前备份 · JSON 快照",
