@@ -504,7 +504,7 @@ function YfyIdentity({ session }: { session: YfySession }) {
         </div>
       </Card>
 
-      <div className="grid content-start gap-6">
+      <div className="grid grid-cols-1 content-start gap-6">
         <PassportCard session={session} />
         <NameCard
           current={currentName}
@@ -585,7 +585,7 @@ function HuilianIdentity({ session }: { session: HuilianSession }) {
         </div>
       </Card>
 
-      <div className="grid content-start gap-6">
+      <div className="grid grid-cols-1 content-start gap-6">
         <PassportCard session={session} />
         <NameCard
           current={info.bluetoothName || null}
@@ -871,7 +871,7 @@ function HrIdentity({ session }: { session: HrSession }) {
         </div>
       </Card>
 
-      <div className="grid content-start gap-6">
+      <div className="grid grid-cols-1 content-start gap-6">
         <PassportCard session={session} />
         <NameCard
           current={info.bluetoothName || null}
