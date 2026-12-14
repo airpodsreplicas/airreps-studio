@@ -58,15 +58,16 @@ OBJDUMP = str(TOOLCHAIN / "xtensa-esp32-elf-objdump")
 
 def run_host_unit_tests() -> None:
     print("================ 1. HOST C UNIT TESTS ================")
-    bin_out = WORK_DIR / "test_1562ae_host"
-    subprocess.run([
-        "cc", "-Wall", "-Wextra", "-Werror", "-O2", "-DMP_HOST_TEST",
-        f"-I{SCRIPT_DIR}",
-        str(SCRIPT_DIR / "magicpairing_1562ae.c"),
-        str(SCRIPT_DIR / "test_1562ae_host.c"),
-        "-o", str(bin_out),
-    ], check=True)
-    res = subprocess.run([str(bin_out)], capture_output=True, text=True, check=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        bin_out = Path(tmp) / "test_1562ae_host"
+        subprocess.run([
+            "cc", "-Wall", "-Wextra", "-Werror", "-O2", "-DMP_HOST_TEST",
+            f"-I{SCRIPT_DIR}",
+            str(SCRIPT_DIR / "magicpairing_1562ae.c"),
+            str(SCRIPT_DIR / "test_1562ae_host.c"),
+            "-o", str(bin_out),
+        ], check=True)
+        res = subprocess.run([str(bin_out)], capture_output=True, text=True, check=True)
     for line in res.stdout.strip().splitlines():
         print("  " + line)
     require("ALL 12 AB1562AE MAGICPAIRING HOST UNIT TESTS PASSED!" in res.stdout, "Host unit tests did not pass!")

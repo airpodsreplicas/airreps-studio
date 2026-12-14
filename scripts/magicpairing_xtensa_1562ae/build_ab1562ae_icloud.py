@@ -662,11 +662,16 @@ def main() -> None:
     args = parser.parse_args()
 
     global WORK_DIR
+    destination = (args.out_dir or Path(tempfile.gettempdir())).resolve()
+    for site_dir in (REPO_ROOT / "public", REPO_ROOT / "dist"):
+        # Compare case-insensitively even before the site directories exist.
+        if Path(str(destination).casefold()).is_relative_to(str(site_dir.resolve()).casefold()):
+            parser.error(f"Keep experimental builds outside {site_dir}")
     if args.out_dir is None:
-        args.out_dir = Path(tempfile.mkdtemp(prefix="xtensa-1562ae-")).resolve()
+        args.out_dir = Path(tempfile.mkdtemp(prefix="xtensa-1562ae-", dir=destination))
     else:
-        args.out_dir = args.out_dir.resolve()
-        args.out_dir.mkdir(parents=True, exist_ok=False)
+        args.out_dir = destination
+        args.out_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
     WORK_DIR = args.out_dir / "work"
     WORK_DIR.mkdir()
     chimes_48k = load_chimes_48k(args.chimes_dir)
