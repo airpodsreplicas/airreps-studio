@@ -970,7 +970,9 @@ const EN = {
     "NVKEYs are an Airoha RACE feature. {chip} earbuds don’t expose them.",
   "lab.qkSerial": "Serial",
   "lab.qkFwVersion": "FW version",
-  "lab.qkEmpEnable": "EMP enable",
+  "lab.qkAacCodec": "AAC codec",
+  "lab.f204Notice":
+    "0xF204 is the AAC codec switch. It is not the multipoint (two-device) setting. Turning it off drops the earbuds to the SBC codec, which sounds worse, until it is turned back on. Reading it is safe. Note the current value before you change it: every write here needs the two-step confirmation on the Write button.",
   "lab.qkBtName": "BT name",
   "lab.qkModel": "Model",
   "lab.emptyBytes": "(empty: 0 bytes)",
@@ -1123,6 +1125,35 @@ const EN = {
   "hrFota.chooseSingleBin": "Choose an HR .bin file.",
   "hrFota.pkgsPassed":
     "SHA-256 verified · TigerBuilder cross-flash guard passed.",
+  // Flash safety gates (HR flash card)
+  "hrFota.batteryUnknownBlocks":
+    "Battery level not read. Flashing stays blocked until both buds report it.",
+  "hrFota.checkBoard": "Package is for this board",
+  "hrFota.boardWaiting": "Load the firmware package first.",
+  "hrFota.boardViaCatalog": "Catalog build for {board}, matched by SHA-256.",
+  "hrFota.boardViaVendor": "Chosen by the vendor's update server for {board}.",
+  "hrFota.boardViaDemo": "Demo package on the simulated earbuds.",
+  "hrFota.boardTwoBoards":
+    "The two files are catalog builds for different boards. Load a matching pair.",
+  "hrFota.boardNotHr":
+    "This file is a catalog build for a different product, not HR firmware. It cannot be flashed here.",
+  "hrFota.boardNeedsConfirm":
+    "Not confirmed for this board. Read the warning below.",
+  "hrFota.boardConfirmedByYou":
+    "Not verified by Studio. You confirmed by typing {token}.",
+  "hrFota.boardConfirmTitle": "Studio cannot confirm this file fits your earbuds",
+  "hrFota.boardOtherBoard":
+    "This is the catalog build for board {pkgBoard}, but your earbuds report {board}. These are different boards.",
+  "hrFota.boardOtherBoardUnknown":
+    "This is the catalog build for board {pkgBoard}, and your earbuds did not report which board they are.",
+  "hrFota.boardUnlisted":
+    "This file is not a catalog build for your board ({board}), and Studio cannot read which board an HR file was built for.",
+  "hrFota.boardNothingKnown":
+    "Your earbuds did not report a board and this file is not a catalog build, so nothing links the two.",
+  "hrFota.boardConfirmRisk":
+    "Firmware for another board can leave the earbuds unable to start. Continue only if you know this exact file is for this exact model, for example when recovering earbuds that a failed update left without a readable version.",
+  "hrFota.boardConfirmPrompt": "To continue anyway, type {token}",
+  "hrFota.boardConfirmInputLabel": "Board confirmation",
   "hrFota.ackBody":
     "I understand that flashing HR firmware is at my own risk. Studio will back up my name, serials & icon/EQ first, and I’ll keep both buds out of the case until reboot finishes.",
   "hrFota.step3": "3 · Flash",
@@ -1195,6 +1226,22 @@ const EN = {
   "firmware.badgeCommunityMod": "Community mod",
   "firmware.badgeMod": "Mod",
   "firmware.badgeBeta": "Experimental Beta",
+  // Catalog advisories (what to know before choosing a build)
+  "firmware.advisoryIcloudBeta":
+    "Not confirmed on real hardware. A sibling build of this iCloud Connect module for two other models (AirPods Max V3 H25 and Pro 2 V5.2 S505) was withdrawn after it caused lasting problems on one user’s headset: the ANC button and head detection stopped working, and flashing the stock firmware back did not restore them.",
+  "firmware.advisoryEmulationOnly":
+    "Verified in an emulator only. Not yet confirmed on real earbuds.",
+  "firmware.advisoryArcadeChimes":
+    "Built before the chime fixes and not rebuilt since: its chimes start without a lead-in and play about 7 dB louder than stock.",
+  "firmware.advisoryPatchedFallback":
+    "The fallback if ULTRA misbehaves: popup unlock and name fix only, without the iCloud Connect pairing module.",
+  "firmware.advisoryChimesAndNameOnly":
+    "Contains new chimes and the default-name fix, nothing else. It does not include iCloud Connect: “ULTRA” in the version only marks a community build.",
+  "firmware.advisoryChimesOnly":
+    "Contains new chimes, nothing else. It does not include iCloud Connect: “ULTRA” in the version only marks a community build.",
+  "firmware.advisoryNameFixOnly":
+    "Contains the default-name fix, nothing else. It does not include iCloud Connect or new chimes: “ULTRA” in the version only marks a community build.",
+  "firmware.advisoryBeforeFlash": "Before you flash this build",
   "firmware.whatsNew": "What’s new in this build",
   "firmware.auditionChimes": "Audition chimes",
   "firmware.details": "Details",
@@ -1281,6 +1328,186 @@ const EN = {
     "Staged and verified on both buds. Commit to swap it in and reboot.",
   "firmware.discard": "Discard",
   "firmware.commitReboot": "Commit & Reboot",
+
+  // Flash safety gates (TigerBuilder flash card)
+  "firmware.checkProjectConfirmed": "Model / project confirmed",
+  "firmware.projectNeedsDevice":
+    "Connect the earbuds so their model can be compared with the package.",
+  "firmware.projectMatchDetail": "Package and earbuds are both {project}.",
+  "firmware.projectUnknownDevice":
+    "The earbuds did not report their model, so this {project} package cannot be matched to them. See the recovery step below.",
+  "firmware.recoveryActive":
+    "Recovery override: flashing as {project} on your typed confirmation. The earbuds did not report a model.",
+  "firmware.recoveryTitle": "The earbuds did not report their model",
+  "firmware.recoveryBody":
+    "Studio only flashes a package onto the model it was built for, and these earbuds did not say which model they are. That can happen after an interrupted or wrong update. This package is for {project}{model}. Models that share a chip accept each other’s packages, and the wrong one usually cannot be undone from this app.",
+  "firmware.recoveryPrompt":
+    "Only continue if you are recovering this exact model. Type {project} to confirm:",
+  "firmware.recoveryInputLabel": "Model code of the earbuds you are recovering",
+  "firmware.checkSideLayout": "Left / right images match the device",
+  "firmware.sideLayoutPair":
+    "Left and right images are loaded and each goes to its own side.",
+  "firmware.sideLayoutSingle": "One image that is not tied to a side.",
+  "firmware.gateSideSpecificLeft":
+    "This file is for the left bud only. Writing it to both buds would give the right bud the wrong image. Load the left and right pair from the catalog or the official download instead.",
+  "firmware.gateSideSpecificRight":
+    "This file is for the right bud only. Writing it to both buds would give the left bud the wrong image. Load the left and right pair from the catalog or the official download instead.",
+  "firmware.gateDualCupNeedsPair":
+    "This headset has a separate chip in each ear cup, and the two cups take different images. A single image would update only one cup. Load the left and right pair from the catalog or the official download.",
+  "firmware.gateDualCupNeedsPartner":
+    "The second ear cup is not answering. Both cups must be linked so each one receives its own image.",
+  "firmware.gatePairNeedsPartner":
+    "A left and right pair is loaded, but the other side is not answering. Both sides must be linked so each one receives its own image.",
+  "firmware.gateWithheldBuild":
+    "This build has not been confirmed on real hardware yet, so it is not available to flash from this app. Load the official package or the chime pack for your model instead.",
+
+  // After a flash (post-flash checklist on the three flash cards)
+  "postFlash.title": "After the update: what to expect",
+  "postFlash.yfyReconnect":
+    "The earbuds restart on their own. Give them about 15 seconds, then connect to Studio again.",
+  "postFlash.yfyReconnectHeadset":
+    "The headset restarts on its own. Give it about 15 seconds, then connect to Studio again.",
+  "postFlash.yfyCheckVersion": "Check that this tab shows the build you flashed.",
+  "postFlash.yfyChimePack":
+    "A chime pack does not change the version number, so the version shown here stays the same. Listen for the new chimes to confirm it.",
+  "postFlash.yfyCase":
+    "If the two earbuds do not come back together, put both in the case and close the lid for 5 seconds.",
+  "postFlash.yfyIdentity":
+    "The update can reset the Bluetooth name and serial to their defaults. If that happened, open the {tab} tab after reconnecting: if Studio could save yours before the update, it offers a one-click {restore} there. If no offer appears, enter them again on that tab.",
+  "postFlash.yfySettings":
+    "Settings such as gestures, chime volume and custom EQ can reset too. Bring them back with “{backup}” below if you exported a backup, or set them again on the {tab} tab.",
+  "postFlash.hrReconnect":
+    "Both earbuds restart on their own. Connect to Studio again and check the version.",
+  "postFlash.hrRestore":
+    "If the Bluetooth name, serial numbers, case icon or EQ switch were reset, press {restore} in the “{banner}” banner at the top of this card.",
+  "postFlash.huilianCase":
+    "When both earbuds are updated, put them in the case and close the lid for 5 seconds.",
+  "postFlash.huilianReconnect":
+    "Connect to Studio again and check the version on both earbuds.",
+  "postFlash.repair":
+    "When to forget and re-pair: if your phone or computer does not reconnect, still shows the old name, or a feature is missing, forget the device in its Bluetooth settings and pair it again. Anything you had switched on for it on the phone goes back to its default after that, so switch it on again.",
+
+  // Firmware tab toasts and flash status (TigerBuilder flash card and catalog loader)
+  "firmware.toastChimeFailed": "Couldn’t play that chime",
+  "firmware.toastVerificationFailed": "Verification failed",
+  "firmware.dlLeftBud": "Left bud (.bin)",
+  "firmware.dlRightBud": "Right bud (.bin)",
+  "firmware.errOfficialMissingSide":
+    "The official download is missing the left or the right file.",
+  "firmware.errOfficialRightSha":
+    "Right-bud official firmware failed SHA-256 verification.",
+  "firmware.toastOfficialPairLoaded": "Official {version} L + R loaded",
+  "firmware.toastOfficialPairBody":
+    "Both Left and Right FlyCC binaries passed SHA-256 verification.",
+  "firmware.toastOfficialLoaded": "Official {version} loaded",
+  "firmware.toastOfficialSingleBody":
+    "Primary OS firmware verified and ready for single-unit flashing.",
+  "firmware.toastOfficialBody":
+    "Official FlyCC firmware passed SHA-256 verification.",
+  "firmware.toastDownloadShaFailed": "Downloaded firmware failed SHA-256 check.",
+  "firmware.toastOfficialDownloadFailed": "Official download failed",
+  "firmware.toastHashCopied": "{label} SHA-256 copied",
+  "firmware.toastShaCopied": "SHA-256 copied",
+  "firmware.toastIncompatibleTitle": "Incompatible firmware blocked",
+  "firmware.toastIncompatibleHr":
+    "This HR patch strictly targets {target}, not {connected}.",
+  "firmware.toastIncompatibleHuilian":
+    "This Huilian build strictly targets {target}, not {connected}.",
+  "firmware.toastIncompatibleOther":
+    "This firmware targets a different model or chipset.",
+  "firmware.yourEarbuds": "your earbuds",
+  "firmware.errCatalogRightSha":
+    "Right-bud catalog binary failed SHA-256 verification. Don’t flash it.",
+  "firmware.toastPairLoadedVerified": "{version} L + R loaded & verified",
+  "firmware.toastPairCatalogBody":
+    "Both Left and Right SHA-256 hashes match the AirReps catalog.",
+  "firmware.toastLeftMismatch":
+    "Left-bud download doesn’t match the catalog hash. Don’t flash it.",
+  "firmware.toastLoadedVerified": "{version} loaded & verified",
+  "firmware.toastHuilianLoadedBody":
+    "SHA-256, CRC-16 & product_mode verified — loaded into the Huilian flasher above.",
+  "firmware.toastHuilianLoadedOffline":
+    "SHA-256, CRC-16 & product_mode verified. Connect your Huilian earbuds to flash.",
+  "firmware.toastHuilianMismatch":
+    "This Huilian .up download doesn’t match the catalog hash or product_mode. Don’t flash it.",
+  "firmware.toastHrLoadedBody":
+    "SHA-256 & HR board profile verified — loaded into the HR flasher below.",
+  "firmware.toastCatalogMatchBody": "SHA-256 matches the AirReps catalog.",
+  "firmware.toastCatalogMismatch":
+    "This download doesn’t match the catalog hash. Don’t flash it.",
+  "firmware.toastLoadFailed": "Couldn’t load firmware",
+  "firmware.errLoadHttp": "Couldn’t load the firmware (HTTP {status}).",
+  "firmware.statusStarting": "Starting…",
+  "firmware.statusDisconnectedBeforeCommit":
+    "The earbuds disconnected before the update was committed. Nothing was committed — your current firmware still runs. Reconnect and start the update again.",
+  "firmware.statusCommittingHeadset":
+    "Verified on headset — committing and rebooting automatically…",
+  "firmware.statusCommittingBoth":
+    "Verified on both buds — committing and rebooting automatically…",
+  "firmware.statusDoneFirmwareHeadset":
+    "Firmware installed and rebooting. Wait ~15 seconds for the headset to reconnect.",
+  "firmware.statusDoneFirmwareBuds":
+    "Firmware installed and rebooting. Wait ~15 seconds for the earbuds to reconnect.",
+  "firmware.statusDoneChimeHeadset":
+    "ROFS chime pack installed and rebooting. Wait ~15 seconds for the headset to reconnect.",
+  "firmware.statusDoneChimeBuds":
+    "ROFS chime pack installed and rebooting. Wait ~15 seconds for the earbuds to reconnect.",
+  "firmware.statusRofsNote":
+    "Note: ROFS-only chime packs leave the reported OS firmware version (0x1C07) unchanged — check the ROFS hash (0x0431) or listen for the new chimes.",
+  "firmware.statusCancelled":
+    "Update cancelled. Nothing was committed; your current firmware still runs.",
+  "firmware.statusCommitted":
+    "Firmware committed. Put both buds in the case and close the lid for 5 seconds.",
+  "firmware.statusCommittedChime":
+    "ROFS chime pack committed. Put both buds in the case and close the lid for 5 seconds. The reported OS firmware version (0x1C07) intentionally stays unchanged.",
+  "firmware.toastFirmwareInstalled": "Firmware installed",
+  "firmware.toastChimeInstalled": "Chime pack installed",
+  "firmware.toastRofsBody":
+    "ROFS verified and rebooting. The OS version string stays unchanged.",
+  "firmware.toastHeadsetBody":
+    "Headset verified and rebooting into the new firmware.",
+  "firmware.toastBudsBody":
+    "Both buds verified and rebooting into the new firmware.",
+  "firmware.toastFirmwareCommitted": "Firmware committed",
+  "firmware.toastChimeCommitted": "Chime pack committed",
+  "firmware.toastWillReboot": "The earbuds will reboot.",
+  "firmware.toastStagedDiscarded": "Staged update discarded",
+  "firmware.batteryLevel": "{label} {value}",
+  "firmware.batteryReadAt": "{levels} · read {time}",
+  "firmware.batteryMissingDetail":
+    "{levels}. {buds} didn’t report a level, so it can’t pass. Take both buds out of the case.",
+  "firmware.batteryLowDetail": "{levels}. Charge {buds} to at least {min}%.",
+  "firmware.batteryNeedVerified":
+    "{levels}. Both buds need a verified reading before flashing.",
+  "firmware.listAnd": " and ",
+
+  // Huilian custom EQ flash panel and preset picker (Equalizer tab)
+  "hlEq.preGainFailed": "Pre-gain update failed",
+  "hlEq.readSavedFailed": "Could not read saved EQ",
+  "hlEq.readCurveToast": "Read {n}-band curve from earbud flash",
+  "hlEq.readCurveBody": "Pre-gain {gain} dB · {bytes} bytes",
+  "hlEq.saveFlashFailed": "Save to earbud flash failed",
+  "hlEq.saveFlashDone":
+    "Saved custom EQ to earbud flash ({bytes} B in {packets} packets)",
+  "hlEq.preGainTitle": "Pre-Gain · param 0xDD",
+  "hlEq.preGainAria": "Custom EQ pre-gain",
+  "hlEq.flashEyebrow": "Earbud Flash EQ · commands 0x93, 0x94, 0xA4",
+  "hlEq.checkingSaved": "Checking saved curve…",
+  "hlEq.savedInFlash": "Saved in flash:",
+  "hlEq.bands": "{n} bands",
+  "hlEq.preGainWord": "Pre-gain",
+  "hlEq.noCurve": "No custom curve stored in flash yet.",
+  "hlEq.saveToFlash": "Save to Flash",
+  "hlEq.flashHelp":
+    "Writes the 10-band curve above into the earbuds’ SLEQ flash storage so it survives reboots and activates the Custom preset.",
+  "hlEq.presetEyebrow": "Earbud EQ preset · commands 0x90 & 0xA0",
+  "hlEq.presetLabel": "Earbud EQ preset",
+  "hlEq.presetFallback": "Preset {id}",
+  "hlEq.presetSwitchFailed": "Preset switch failed",
+  "hlEq.customActive":
+    "Custom is active: the 10-band curve above is what you hear.",
+  "hlEq.pickCustom":
+    "Pick Custom to make the 10-band curve above the active EQ.",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "Pre-flash safety · JSON snapshot",
@@ -2228,7 +2455,9 @@ const ZH: Record<MessageKey, string> = {
     "NVKEY 为洛达 RACE 专属机制，{chip} 耳机不开放此接口。",
   "lab.qkSerial": "序列号",
   "lab.qkFwVersion": "固件版本",
-  "lab.qkEmpEnable": "一拖二开关",
+  "lab.qkAacCodec": "AAC 编码",
+  "lab.f204Notice":
+    "0xF204 是 AAC 编码开关，不是一拖二（多点连接）设置。关闭后耳机会退回到 SBC 编码，音质会变差，直到重新开启。读取是安全的。修改前请先记下当前值：这里的每次写入都需要在“写入”按钮上进行两步确认。",
   "lab.qkBtName": "蓝牙名称",
   "lab.qkModel": "型号",
   "lab.emptyBytes": "（空：0 字节）",
@@ -2376,6 +2605,33 @@ const ZH: Record<MessageKey, string> = {
   "hrFota.chooseBothBins": "请同时选择左耳与右耳 .bin 文件。",
   "hrFota.chooseSingleBin": "请选择 HR .bin 固件文件。",
   "hrFota.pkgsPassed": "SHA-256 校验通过 · 防跨方案（悦虎）误刷保护已通过。",
+  // Flash safety gates (HR flash card)
+  "hrFota.batteryUnknownBlocks":
+    "未读取到电量。双耳都报告电量之前无法刷机。",
+  "hrFota.checkBoard": "固件包与当前主板匹配",
+  "hrFota.boardWaiting": "请先载入固件包。",
+  "hrFota.boardViaCatalog": "固件库中 {board} 的版本，SHA-256 一致。",
+  "hrFota.boardViaVendor": "由厂商升级服务器为 {board} 选定。",
+  "hrFota.boardViaDemo": "模拟耳机上的演示固件包。",
+  "hrFota.boardTwoBoards":
+    "两个文件是固件库中不同主板的版本，请载入配套的一对。",
+  "hrFota.boardNotHr":
+    "此文件是固件库中其他产品的版本，不是 HR 固件，不能在这里刷入。",
+  "hrFota.boardNeedsConfirm": "尚未确认适用于当前主板，请阅读下方警告。",
+  "hrFota.boardConfirmedByYou": "Studio 未能验证。你已输入 {token} 确认。",
+  "hrFota.boardConfirmTitle": "Studio 无法确认此文件适用于你的耳机",
+  "hrFota.boardOtherBoard":
+    "这是固件库中主板 {pkgBoard} 的版本，但你的耳机报告的是 {board}，两者是不同的主板。",
+  "hrFota.boardOtherBoardUnknown":
+    "这是固件库中主板 {pkgBoard} 的版本，而你的耳机没有报告自己的主板型号。",
+  "hrFota.boardUnlisted":
+    "此文件不是固件库中适用于你的主板（{board}）的版本，Studio 也无法读出 HR 文件是为哪块主板编译的。",
+  "hrFota.boardNothingKnown":
+    "耳机没有报告主板型号，此文件也不在固件库中，无法确认两者对应。",
+  "hrFota.boardConfirmRisk":
+    "刷入其他主板的固件可能导致耳机无法开机。只有在你确定这个文件就是这款机型的固件时才继续，例如救回因升级失败而读不出版本的耳机。",
+  "hrFota.boardConfirmPrompt": "如仍要继续，请输入 {token}",
+  "hrFota.boardConfirmInputLabel": "主板确认",
   "hrFota.ackBody":
     "我已了解刷入 HR 固件的风险。刷机前系统会自动备份名称、序列号与 EQ 设置，刷机完成重启前我将保持双耳在仓外。",
   "hrFota.step3": "3 · 刷入固件",
@@ -2447,6 +2703,21 @@ const ZH: Record<MessageKey, string> = {
   "firmware.badgeCommunityMod": "社区优化版",
   "firmware.badgeMod": "改包",
   "firmware.badgeBeta": "实验性测试版",
+  // Catalog advisories (what to know before choosing a build)
+  "firmware.advisoryIcloudBeta":
+    "尚未在真机上确认。同一 iCloud Connect 模块面向另外两款机型（AirPods Max V3 H25 与 Pro 2 V5.2 S505）的版本已撤回：它让一位用户的头戴式耳机出现了无法恢复的问题，降噪按键和佩戴检测失效，刷回原厂固件后也没有恢复。",
+  "firmware.advisoryEmulationOnly": "仅在模拟器中验证过，尚未在真机上确认。",
+  "firmware.advisoryArcadeChimes":
+    "此版本早于提示音修复，之后没有重新构建：提示音开头没有前置静音，音量比原厂约高 7 dB。",
+  "firmware.advisoryPatchedFallback":
+    "ULTRA 出现问题时的备用版本：只有弹窗解锁和名称修复，不含 iCloud Connect 配对模块。",
+  "firmware.advisoryChimesAndNameOnly":
+    "只包含新的提示音和默认名称修复，没有其他改动。不包含 iCloud Connect：版本号里的“ULTRA”只表示这是社区版本。",
+  "firmware.advisoryChimesOnly":
+    "只包含新的提示音，没有其他改动。不包含 iCloud Connect：版本号里的“ULTRA”只表示这是社区版本。",
+  "firmware.advisoryNameFixOnly":
+    "只包含默认名称修复，没有其他改动。不包含 iCloud Connect，也不含新的提示音：版本号里的“ULTRA”只表示这是社区版本。",
+  "firmware.advisoryBeforeFlash": "刷入此版本前请注意",
   "firmware.whatsNew": "本版更新内容",
   "firmware.auditionChimes": "试听提示音",
   "firmware.details": "查看详情",
@@ -2528,6 +2799,167 @@ const ZH: Record<MessageKey, string> = {
   "firmware.stagedNotice": "双耳均已写入并校验通过，点击下方按钮立即生效并重启。",
   "firmware.discard": "放弃更新",
   "firmware.commitReboot": "生效并重启",
+
+  // Flash safety gates (TigerBuilder flash card)
+  "firmware.checkProjectConfirmed": "机型 / 项目代号已确认",
+  "firmware.projectNeedsDevice": "请先连接耳机，以便将其机型与固件包比对。",
+  "firmware.projectMatchDetail": "固件包与耳机均为 {project}。",
+  "firmware.projectUnknownDevice":
+    "耳机没有报告自身机型，无法确认这个 {project} 固件包与它匹配。请查看下方的恢复步骤。",
+  "firmware.recoveryActive":
+    "恢复模式：已根据你输入的确认按 {project} 刷写。耳机没有报告机型。",
+  "firmware.recoveryTitle": "耳机没有报告自身机型",
+  "firmware.recoveryBody":
+    "Studio 只会把固件包刷入它对应的机型，而这副耳机没有报告自己是哪个机型。更新中断或刷错固件后可能出现这种情况。此固件包适用于 {project}{model}。使用同款芯片的机型会接受彼此的固件包，一旦刷错，通常无法在本应用内撤销。",
+  "firmware.recoveryPrompt":
+    "只有在你要恢复的正是这一机型时才继续。请输入 {project} 以确认：",
+  "firmware.recoveryInputLabel": "要恢复的耳机的机型代号",
+  "firmware.checkSideLayout": "左 / 右固件与设备匹配",
+  "firmware.sideLayoutPair": "已加载左右两份固件，将分别写入各自一侧。",
+  "firmware.sideLayoutSingle": "单份固件，不区分左右。",
+  "firmware.gateSideSpecificLeft":
+    "此文件只适用于左耳。若同时写入双耳，右耳会被刷入错误的固件。请改为从固件库或官方下载加载成对的左右固件。",
+  "firmware.gateSideSpecificRight":
+    "此文件只适用于右耳。若同时写入双耳，左耳会被刷入错误的固件。请改为从固件库或官方下载加载成对的左右固件。",
+  "firmware.gateDualCupNeedsPair":
+    "这款头戴式耳机的两个耳罩各有一颗独立芯片，使用不同的固件。单份固件只会更新其中一个耳罩。请从固件库或官方下载加载成对的左右固件。",
+  "firmware.gateDualCupNeedsPartner":
+    "另一侧耳罩没有响应。两侧必须都已互联，才能各自写入对应的固件。",
+  "firmware.gatePairNeedsPartner":
+    "已加载成对的左右固件，但另一侧没有响应。两侧必须都已互联，才能各自写入对应的固件。",
+  "firmware.gateWithheldBuild":
+    "此版本尚未在真机上确认，因此不能通过本应用刷入。请改用对应机型的官方固件或提示音包。",
+
+  // After a flash (post-flash checklist on the three flash cards)
+  "postFlash.title": "更新完成后：接下来会发生什么",
+  "postFlash.yfyReconnect":
+    "耳机会自动重启。等待约 15 秒后重新连接 Studio。",
+  "postFlash.yfyReconnectHeadset":
+    "头戴式耳机会自动重启。等待约 15 秒后重新连接 Studio。",
+  "postFlash.yfyCheckVersion": "确认本页显示的是刚刷入的版本。",
+  "postFlash.yfyChimePack":
+    "提示音包不会改变版本号，本页显示的版本保持不变。请通过听新的提示音来确认。",
+  "postFlash.yfyCase":
+    "如果两只耳机没有一起恢复连接，请把它们都放回充电仓并合盖 5 秒。",
+  "postFlash.yfyIdentity":
+    "更新可能会把蓝牙名称和序列号重置为默认值。如果出现这种情况，请在重新连接后打开「{tab}」页：如果 Studio 在更新前成功保存了原来的值，那里会提供一键{restore}；没有出现该选项时，请在该页重新填写。",
+  "postFlash.yfySettings":
+    "手势、提示音音量、自定义 EQ 等设置也可能被重置。如果之前导出过备份，可用下方的「{backup}」恢复，否则请在「{tab}」页重新设置。",
+  "postFlash.hrReconnect": "两只耳机会自动重启。请重新连接 Studio 并确认版本号。",
+  "postFlash.hrRestore":
+    "如果蓝牙名称、序列号、充电仓图标或 EQ 开关被重置，请在本卡片顶部的「{banner}」提示中点击「{restore}」。",
+  "postFlash.huilianCase":
+    "两只耳机都更新完成后，请把它们放回充电仓并合盖 5 秒。",
+  "postFlash.huilianReconnect": "重新连接 Studio，并确认两只耳机的版本号。",
+  "postFlash.repair":
+    "何时需要忽略设备并重新配对：如果手机或电脑无法重新连接、仍显示旧名称，或某项功能不见了，请在其蓝牙设置中忽略此设备，然后重新配对。重新配对后，之前在手机上为它开启的选项会恢复默认，请重新开启。",
+
+  // Firmware tab toasts and flash status (TigerBuilder flash card and catalog loader)
+  "firmware.toastChimeFailed": "无法播放该提示音",
+  "firmware.toastVerificationFailed": "校验失败",
+  "firmware.dlLeftBud": "左耳 (.bin)",
+  "firmware.dlRightBud": "右耳 (.bin)",
+  "firmware.errOfficialMissingSide": "官方下载缺少左耳或右耳文件。",
+  "firmware.errOfficialRightSha": "右耳官方固件未通过 SHA-256 校验。",
+  "firmware.toastOfficialPairLoaded": "已加载官方 {version} 左右固件",
+  "firmware.toastOfficialPairBody":
+    "左耳和右耳的 FlyCC 固件均已通过 SHA-256 校验。",
+  "firmware.toastOfficialLoaded": "已加载官方 {version}",
+  "firmware.toastOfficialSingleBody": "主系统固件已校验，可进行单机刷写。",
+  "firmware.toastOfficialBody": "官方 FlyCC 固件已通过 SHA-256 校验。",
+  "firmware.toastDownloadShaFailed": "下载的固件未通过 SHA-256 校验。",
+  "firmware.toastOfficialDownloadFailed": "官方固件下载失败",
+  "firmware.toastHashCopied": "已复制 {label} 的 SHA-256",
+  "firmware.toastShaCopied": "已复制 SHA-256",
+  "firmware.toastIncompatibleTitle": "已拦截不兼容的固件",
+  "firmware.toastIncompatibleHr":
+    "此 HR 补丁只适用于 {target}，不适用于{connected}。",
+  "firmware.toastIncompatibleHuilian":
+    "此慧联固件只适用于 {target}，不适用于{connected}。",
+  "firmware.toastIncompatibleOther": "此固件适用于其他机型或芯片方案。",
+  "firmware.yourEarbuds": "你的耳机",
+  "firmware.errCatalogRightSha":
+    "固件库中的右耳固件未通过 SHA-256 校验，请勿刷入。",
+  "firmware.toastPairLoadedVerified": "{version} 左右固件已加载并校验",
+  "firmware.toastPairCatalogBody":
+    "左耳和右耳的 SHA-256 均与 AirReps 固件库一致。",
+  "firmware.toastLeftMismatch":
+    "下载的左耳固件与固件库中的哈希不一致，请勿刷入。",
+  "firmware.toastLoadedVerified": "{version} 已加载并校验",
+  "firmware.toastHuilianLoadedBody":
+    "SHA-256、CRC-16 和 product_mode 均已校验，已载入上方的慧联刷机卡片。",
+  "firmware.toastHuilianLoadedOffline":
+    "SHA-256、CRC-16 和 product_mode 均已校验。请连接慧联耳机后刷入。",
+  "firmware.toastHuilianMismatch":
+    "下载的慧联 .up 固件与固件库中的哈希或 product_mode 不一致，请勿刷入。",
+  "firmware.toastHrLoadedBody":
+    "SHA-256 和 HR 板型均已校验，已载入下方的 HR 刷机卡片。",
+  "firmware.toastCatalogMatchBody": "SHA-256 与 AirReps 固件库一致。",
+  "firmware.toastCatalogMismatch":
+    "下载的固件与固件库中的哈希不一致，请勿刷入。",
+  "firmware.toastLoadFailed": "固件加载失败",
+  "firmware.errLoadHttp": "无法加载固件（HTTP {status}）。",
+  "firmware.statusStarting": "正在开始…",
+  "firmware.statusDisconnectedBeforeCommit":
+    "耳机在更新生效前断开了连接。没有写入任何更改，当前固件仍在运行。请重新连接后再次开始更新。",
+  "firmware.statusCommittingHeadset":
+    "头戴式耳机校验通过，正在自动生效并重启…",
+  "firmware.statusCommittingBoth": "双耳校验通过，正在自动生效并重启…",
+  "firmware.statusDoneFirmwareHeadset":
+    "固件已安装，正在重启。请等待约 15 秒，待头戴式耳机重新连接。",
+  "firmware.statusDoneFirmwareBuds":
+    "固件已安装，正在重启。请等待约 15 秒，待耳机重新连接。",
+  "firmware.statusDoneChimeHeadset":
+    "ROFS 提示音包已安装，正在重启。请等待约 15 秒，待头戴式耳机重新连接。",
+  "firmware.statusDoneChimeBuds":
+    "ROFS 提示音包已安装，正在重启。请等待约 15 秒，待耳机重新连接。",
+  "firmware.statusRofsNote":
+    "注意：仅含 ROFS 的提示音包不会改变耳机报告的系统固件版本 (0x1C07)，请核对 ROFS 哈希 (0x0431) 或通过听新的提示音来确认。",
+  "firmware.statusCancelled": "更新已取消。没有写入任何更改，当前固件仍在运行。",
+  "firmware.statusCommitted": "固件已生效。请将双耳放回充电仓并合盖 5 秒。",
+  "firmware.statusCommittedChime":
+    "ROFS 提示音包已生效。请将双耳放回充电仓并合盖 5 秒。耳机报告的系统固件版本 (0x1C07) 不会改变，这是正常现象。",
+  "firmware.toastFirmwareInstalled": "固件已安装",
+  "firmware.toastChimeInstalled": "提示音包已安装",
+  "firmware.toastRofsBody": "ROFS 已校验，正在重启。系统版本号保持不变。",
+  "firmware.toastHeadsetBody": "头戴式耳机已校验，正在重启进入新固件。",
+  "firmware.toastBudsBody": "双耳已校验，正在重启进入新固件。",
+  "firmware.toastFirmwareCommitted": "固件已生效",
+  "firmware.toastChimeCommitted": "提示音包已生效",
+  "firmware.toastWillReboot": "耳机即将重启。",
+  "firmware.toastStagedDiscarded": "已放弃暂存的更新",
+  "firmware.batteryLevel": "{label} {value}",
+  "firmware.batteryReadAt": "{levels} · 读取于 {time}",
+  "firmware.batteryMissingDetail":
+    "{levels}。{buds}没有报告电量，无法通过检查。请把双耳都从充电仓中取出。",
+  "firmware.batteryLowDetail": "{levels}。请将{buds}充电至至少 {min}%。",
+  "firmware.batteryNeedVerified": "{levels}。刷机前双耳都需要有确认过的电量读数。",
+  "firmware.listAnd": "和",
+
+  // Huilian custom EQ flash panel and preset picker (Equalizer tab)
+  "hlEq.preGainFailed": "前级增益更新失败",
+  "hlEq.readSavedFailed": "无法读取已保存的 EQ",
+  "hlEq.readCurveToast": "已从耳机闪存读取 {n} 段曲线",
+  "hlEq.readCurveBody": "前级增益 {gain} dB · {bytes} 字节",
+  "hlEq.saveFlashFailed": "保存到耳机闪存失败",
+  "hlEq.saveFlashDone": "自定义 EQ 已保存到耳机闪存（{bytes} B，共 {packets} 个数据包）",
+  "hlEq.preGainTitle": "前级增益 · 参数 0xDD",
+  "hlEq.preGainAria": "自定义 EQ 前级增益",
+  "hlEq.flashEyebrow": "耳机闪存 EQ · 指令 0x93、0x94、0xA4",
+  "hlEq.checkingSaved": "正在检查已保存的曲线…",
+  "hlEq.savedInFlash": "闪存中已保存：",
+  "hlEq.bands": "{n} 段",
+  "hlEq.preGainWord": "前级增益",
+  "hlEq.noCurve": "闪存中还没有保存自定义曲线。",
+  "hlEq.saveToFlash": "保存到闪存",
+  "hlEq.flashHelp":
+    "把上方的 10 段曲线写入耳机的 SLEQ 闪存，重启后依然保留，并启用「自定义」预设。",
+  "hlEq.presetEyebrow": "耳机 EQ 预设 · 指令 0x90 和 0xA0",
+  "hlEq.presetLabel": "耳机 EQ 预设",
+  "hlEq.presetFallback": "预设 {id}",
+  "hlEq.presetSwitchFailed": "切换预设失败",
+  "hlEq.customActive": "当前为「自定义」：你听到的就是上方的 10 段曲线。",
+  "hlEq.pickCustom": "选择「自定义」，即可让上方的 10 段曲线成为当前生效的 EQ。",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "刷机前备份 · JSON 快照",

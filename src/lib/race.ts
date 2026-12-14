@@ -360,12 +360,78 @@ type Waiter = {
   timer: ReturnType<typeof setTimeout>;
 };
 
+/**
+ * How long after an NVKEY read gave up its reply may still arrive. A read that went
+ * unanswered stays on the books for this long, then is taken to be lost for good.
+ */
+export const NVKEY_LATE_REPLY_MS = 8000;
+
+/** One NVKEY read request that has not been answered yet. */
+type NvkeyPendingRead = { expiresAt: number };
+
+/**
+ * Reads still owed a reply on one path to the earbuds: the connected bud itself, or one
+ * partner reached through the relay. Oldest first.
+ */
+type NvkeyChannel = { pending: NvkeyPendingRead[] };
+
+/** The single NVKEY read currently waiting for its reply. */
+type NvkeyLiveRead = {
+  channel: NvkeyChannel;
+  relayed: boolean;
+  /** `answered` is the request this reply is attributed to. */
+  onReply: (answered: NvkeyPendingRead, frame: RaceFrame) => void;
+  onRelayRejected: (frame: RaceFrame) => void;
+  fail: (err: Error) => void;
+};
+
+const NVKEY_DIRECT_CHANNEL = "direct";
+
+function nvkeyRelayChannel(peer: PeerDestination): string {
+  return `relay:${peer.type & 0xff}:${peer.id & 0xff}`;
+}
+
+/**
+ * Which channel an incoming frame is an NVKEY read reply on, or null when it is not one.
+ * The reply is `[len LE16][data]` and does not say which key it is for, which is why
+ * replies are assigned by order (see `RaceClient.readNvkeyOnChannel`).
+ */
+function nvkeyReplyChannel(frame: RaceFrame): string | null {
+  if (frame.cmd === RACE_CMD.NVKEY_READ) {
+    return frame.type === RACE_TYPE_RESPONSE ? NVKEY_DIRECT_CHANNEL : null;
+  }
+  if (frame.cmd !== RACE_CMD.RELAY_PASS_TO_DST) return null;
+  const p = frame.payload;
+  if (
+    frame.type === RACE_TYPE_INDICATION &&
+    p.length >= 8 &&
+    p[2] === RACE_HEAD &&
+    p[3] === RACE_TYPE_RESPONSE &&
+    (p[4] | (p[5] << 8)) === p.length - 6 &&
+    (p[6] | (p[7] << 8)) === RACE_CMD.NVKEY_READ
+  ) {
+    return nvkeyRelayChannel({ type: p[0], id: p[1] });
+  }
+  return null;
+}
+
+function isRelayRejection(frame: RaceFrame): boolean {
+  return (
+    frame.cmd === RACE_CMD.RELAY_PASS_TO_DST &&
+    frame.type === RACE_TYPE_RESPONSE &&
+    frame.payload.length === 1 &&
+    frame.payload[0] !== 0
+  );
+}
+
 export class RaceClient {
   private readonly parser = new RaceStreamParser();
   private readonly waiters: Waiter[] = [];
   private readonly frameListeners = new Set<(frame: RaceFrame) => void>();
   private readonly logListeners = new Set<(entry: PacketLogEntry) => void>();
   private reqChain: Promise<unknown> = Promise.resolve();
+  private readonly nvkeyChannels = new Map<string, NvkeyChannel>();
+  private nvkeyLive: NvkeyLiveRead | null = null;
   private unsubData: (() => void) | null = null;
   private unsubDisc: (() => void) | null = null;
 
@@ -375,6 +441,7 @@ export class RaceClient {
       for (const frame of frames) {
         this.emitLog("rx", frame.cmd, frame.type, frame.raw);
         for (const cb of this.frameListeners) cb(frame);
+        if (this.takeNvkeyReply(frame)) continue;
         for (let i = 0; i < this.waiters.length; i++) {
           const w = this.waiters[i];
           if (w.match(frame)) {
@@ -423,6 +490,142 @@ export class RaceClient {
       clearTimeout(w.timer);
       w.reject(err);
     }
+    // The link is gone: nothing sent on it can be answered any more.
+    this.nvkeyLive?.fail(err);
+    this.nvkeyChannels.clear();
+  }
+
+  private nvkeyChannel(key: string): NvkeyChannel {
+    let ch = this.nvkeyChannels.get(key);
+    if (!ch) {
+      ch = { pending: [] };
+      this.nvkeyChannels.set(key, ch);
+    }
+    return ch;
+  }
+
+  /**
+   * Route an incoming NVKEY read reply. Returns true when the frame was accounted for
+   * here and must not reach the generic waiters.
+   *
+   * A reply is attributed to the oldest read still owed one on its channel: the earbuds
+   * answer in the order they were asked. If that read has already given up, the reply is
+   * late and is dropped, so it can never be handed to a later read of a different key.
+   */
+  private takeNvkeyReply(frame: RaceFrame): boolean {
+    const live = this.nvkeyLive;
+    if (live?.relayed && isRelayRejection(frame)) {
+      live.onRelayRejected(frame);
+      return true;
+    }
+    const key = nvkeyReplyChannel(frame);
+    if (!key) return false;
+    const ch = this.nvkeyChannels.get(key);
+    if (!ch) return false;
+    const now = Date.now();
+    while (ch.pending.length > 0 && ch.pending[0].expiresAt <= now) {
+      ch.pending.shift();
+    }
+    const answered = ch.pending.shift();
+    // Nobody on this channel is owed a reply: not ours to take.
+    if (!answered) return false;
+    if (live && live.channel === ch) live.onReply(answered, frame);
+    return true;
+  }
+
+  /**
+   * Send an NVKEY read and return the reply that is really its own.
+   *
+   * The reply does not name its key, so a reply to an earlier read that timed out could
+   * otherwise be taken as the answer to this one. Reads are serialised and counted per
+   * channel instead. If earlier reads are still owed a reply when this one starts, the
+   * next replies may be theirs: each such reply is dropped and the read is sent again,
+   * until a reply arrives that can only belong to this read. An unanswered read is
+   * forgotten after `NVKEY_LATE_REPLY_MS`, so one lost reply never blocks later reads.
+   * A relay rejection ends a relayed read at once and is returned as the frame.
+   */
+  private readNvkeyOnChannel(
+    key: string,
+    frame: Uint8Array,
+    timeoutMs: number,
+  ): Promise<RaceFrame> {
+    return this.enqueue(async () => {
+      const channel = this.nvkeyChannel(key);
+      const relayed = key !== NVKEY_DIRECT_CHANNEL;
+      const mine = new Set<NvkeyPendingRead>();
+      for (;;) {
+        const now = Date.now();
+        while (
+          channel.pending.length > 0 &&
+          channel.pending[0].expiresAt <= now
+        ) {
+          channel.pending.shift();
+        }
+        // Owed a reply for as long as the write is still on its way out: the window in
+        // which a late reply is expected only starts once the request has really left.
+        // A write that stalls past the read's own timeout would otherwise let its reply
+        // outlive the entry and be handed to a later read.
+        const sent: NvkeyPendingRead = { expiresAt: Number.POSITIVE_INFINITY };
+        const forget = () => {
+          const i = channel.pending.indexOf(sent);
+          if (i >= 0) channel.pending.splice(i, 1);
+        };
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const reply = await new Promise<RaceFrame | null>((resolve, reject) => {
+            timer = setTimeout(
+              () =>
+                reject(new Error(`RACE response timed out after ${timeoutMs}ms`)),
+              timeoutMs,
+            );
+            let askAgain = false;
+            this.nvkeyLive = {
+              channel,
+              relayed,
+              onReply: (answered, f) => {
+                if (mine.has(answered)) {
+                  resolve(f);
+                } else if (!askAgain) {
+                  // Owed to an earlier read. Decide to ask again only after the rest of
+                  // this chunk has been handled: our own reply may be right behind it.
+                  askAgain = true;
+                  queueMicrotask(() => resolve(null));
+                }
+              },
+              onRelayRejected: (f) => {
+                // The connected bud refused to forward it: no reply will follow.
+                forget();
+                resolve(f);
+              },
+              fail: reject,
+            };
+            mine.add(sent);
+            channel.pending.push(sent);
+            this.sendRaw(frame).then(
+              () => {
+                sent.expiresAt = Date.now() + timeoutMs + NVKEY_LATE_REPLY_MS;
+              },
+              (e) => {
+                forget(); // never left, so nothing is owed for it
+                reject(e);
+              },
+            );
+          });
+          if (reply) return reply;
+          // That reply was owed to an earlier read. Ask again.
+        } finally {
+          clearTimeout(timer);
+          this.nvkeyLive = null;
+        }
+      }
+    });
+  }
+
+  /** Run `run` after every request queued before it has finished. */
+  private enqueue<T>(run: () => Promise<T>): Promise<T> {
+    const next = this.reqChain.then(run, run);
+    this.reqChain = next.catch(() => {});
+    return next;
   }
 
   async sendRaw(frame: Uint8Array): Promise<void> {
@@ -451,20 +654,17 @@ export class RaceClient {
     match: (frame: RaceFrame) => boolean,
     timeoutMs = 2000,
   ): Promise<RaceFrame> {
-    const run = async (): Promise<RaceFrame> => {
+    return this.enqueue(async (): Promise<RaceFrame> => {
       const pending = this.waitFor(match, timeoutMs);
       await this.sendRaw(frame);
       return pending;
-    };
-    const next = this.reqChain.then(run, run);
-    this.reqChain = next.catch(() => {});
-    return next;
+    });
   }
 
   async readNvkey(nvkey: number, timeoutMs = 1500): Promise<Uint8Array | null> {
-    const resp = await this.request(
+    const resp = await this.readNvkeyOnChannel(
+      NVKEY_DIRECT_CHANNEL,
       buildReadNvkeyFrame(nvkey),
-      (f) => f.cmd === RACE_CMD.NVKEY_READ && f.type === RACE_TYPE_RESPONSE,
       timeoutMs,
     );
     return parseNvkeyPayload(resp.payload);
@@ -513,20 +713,35 @@ export class RaceClient {
       await this.sendRaw(wrapped);
       return null;
     }
-    const resp = await this.request(
-      wrapped,
-      (f) => {
-        if (f.cmd !== RACE_CMD.RELAY_PASS_TO_DST) return false;
-        const p = f.payload;
-        if (f.type === RACE_TYPE_RESPONSE) return p.length === 1 && p[0] !== 0;
-        return f.type === RACE_TYPE_INDICATION && p.length >= 8 &&
-          p[0] === peer.type && p[1] === peer.id &&
-          p[2] === RACE_HEAD && p[3] === RACE_TYPE_RESPONSE &&
-          (p[4] | (p[5] << 8)) === p.length - 6 &&
-          (p[6] | (p[7] << 8)) === expectedInnerCmd;
-      },
-      timeoutMs,
-    );
+    const resp =
+      expectedInnerCmd === RACE_CMD.NVKEY_READ
+        ? // Read replies carry no key: assign them by order on this partner's channel.
+          await this.readNvkeyOnChannel(
+            nvkeyRelayChannel(peer),
+            wrapped,
+            timeoutMs,
+          )
+        : await this.request(
+            wrapped,
+            (f) => {
+              if (f.cmd !== RACE_CMD.RELAY_PASS_TO_DST) return false;
+              const p = f.payload;
+              if (f.type === RACE_TYPE_RESPONSE) {
+                return p.length === 1 && p[0] !== 0;
+              }
+              return (
+                f.type === RACE_TYPE_INDICATION &&
+                p.length >= 8 &&
+                p[0] === peer.type &&
+                p[1] === peer.id &&
+                p[2] === RACE_HEAD &&
+                p[3] === RACE_TYPE_RESPONSE &&
+                (p[4] | (p[5] << 8)) === p.length - 6 &&
+                (p[6] | (p[7] << 8)) === expectedInnerCmd
+              );
+            },
+            timeoutMs,
+          );
     if (resp.type === RACE_TYPE_RESPONSE) throw new Error("Partner relay rejected.");
     if (expectedInnerCmd === RACE_CMD.NVKEY_WRITE && resp.payload[8] !== 0) {
       throw new Error("Partner rejected the setting.");
@@ -667,6 +882,27 @@ export class RaceClient {
     matchInner?: (innerFrame: RaceFrame) => boolean,
   ): Promise<RaceFrame> {
     const wrapped = buildRelayFrame(inner, peer);
+    // NVKEY reads go through the ordered read channel like `readPeerNvkey`, so a late
+    // reply is never matched here either.
+    const viaReadChannel =
+      expectedInnerCmd === RACE_CMD.NVKEY_READ &&
+      !matchInner &&
+      (expectedInnerType === undefined ||
+        expectedInnerType === RACE_TYPE_RESPONSE);
+    if (viaReadChannel) {
+      const reply = await this.readNvkeyOnChannel(
+        nvkeyRelayChannel(peer),
+        wrapped,
+        timeoutMs,
+      );
+      if (reply.type === RACE_TYPE_RESPONSE) {
+        throw new Error(
+          `Partner relay rejected (status 0x${(reply.payload[0] ?? 0xff).toString(16)}).`,
+        );
+      }
+      const raw = reply.payload.slice(2);
+      return { type: raw[1], cmd: RACE_CMD.NVKEY_READ, payload: raw.slice(6), raw };
+    }
     const resp = await this.request(
       wrapped,
       (f) => {

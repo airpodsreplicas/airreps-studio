@@ -1,22 +1,31 @@
 /** Offline full-image rehearsal. No Bluetooth transport, no hardware writes.
- * Run from web with vite-node scripts/verify-staging.ts -- path/to/package.bin
+ * Run from web with vite-node scripts/verify-staging.ts -- path/to/package.bin [demo profile]
  */
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { flashTwsFota } from "../src/lib/fota";
 import { RaceClient } from "../src/lib/race";
 import { DemoTransport } from "../src/lib/transport";
+import { YfyDevice } from "../src/lib/yfy";
 
-const path = process.argv.slice(2).find((arg) => arg !== "--");
+const [path, profile = "865.10"] = process.argv.slice(2).filter((arg) => arg !== "--");
 if (!path) throw new Error("Provide a firmware package path.");
 const image = readFileSync(path);
-const device = new DemoTransport("865.10");
+// The simulated earbuds must be the model the package is for (e.g. 705.59 for an S705 file).
+const device = new DemoTransport(profile as ConstructorParameters<typeof DemoTransport>[0]);
 const race = new RaceClient(device);
 
 try {
-  const { pkg, commit } = await flashTwsFota(race, new Uint8Array(image), 80, 81, {
-    onProgress: () => {},
-  });
+  // Read the simulated earbuds the way the app does: the flasher refuses a device whose
+  // model or battery level is unknown, so the rehearsal has to pass the same gates.
+  const { info } = await new YfyDevice(race).handshakeAndRead();
+  const { pkg, commit } = await flashTwsFota(
+    race,
+    new Uint8Array(image),
+    info.batteryAgent,
+    info.batteryPartner,
+    { expectedDeviceVersion: info.firmwareVersion, onProgress: () => {} },
+  );
   // Reconstruct from the simulator's independent sector maps, including blank pages.
   for (const [index, sectors] of device.flash.entries()) {
     const chunks: Uint8Array[] = [];

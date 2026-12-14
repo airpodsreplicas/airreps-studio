@@ -860,6 +860,38 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
     ]);
   });
 
+  it("does not append to truncated EQ routing data", () => {
+    expect(() => parsePeqAudioPathSubsetKey(new Uint8Array([1, 0, 0, 0]), 0xe402))
+      .toThrow(/incomplete EQ audio path/i);
+    expect(() => upsertPeqSubsetNvkey(new Uint8Array([1, 0, 1, 0]), 0xe42c))
+      .toThrow(/incomplete EQ preset list/i);
+  });
+
+  it.each(["audioPath", "groupBase"] as const)(
+    "leaves existing EQ slots intact when the %s read times out",
+    async (key) => {
+      const transport = new MockRaceTransport();
+      const race = new RaceClient(transport);
+      const peq = new PeqController(race, "ab157x");
+      const bands = createDefaultBands();
+      await peq.saveCustomSlot(1, bands);
+      const before = transport.agentNvkeys.get(PEQ_NVKEY_AB157X.groupBase)!.slice();
+      const read = race.readNvkey.bind(race);
+      vi.spyOn(race, "readNvkey").mockImplementation((id) =>
+        id === PEQ_NVKEY_AB157X[key] ? Promise.reject(new Error("Timeout")) : read(id),
+      );
+      const write = vi.spyOn(race, "writeNvkey");
+
+      await expect(peq.saveCustomSlot(2, bands)).rejects.toThrow(
+        /Could not read the EQ (audio path|preset list) \(Timeout\)\. Nothing was saved/,
+      );
+      expect(write).not.toHaveBeenCalled();
+      expect(transport.agentNvkeys.get(PEQ_NVKEY_AB157X.groupBase)).toEqual(before);
+      expect(transport.partnerNvkeys.get(PEQ_NVKEY_AB157X.groupBase)).toEqual(before);
+      await race.close();
+    },
+  );
+
   it("saves AB157x custom PEQ to 0xE42C..0xE42F + registers 0xE402 on Agent & Partner", async () => {
     const transport = new MockRaceTransport();
     transport.chipName = "AB1571AM";

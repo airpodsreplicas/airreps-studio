@@ -52,4 +52,23 @@ describe("firmware catalog during an update", () => {
     const checkboxes = html.match(/<input type="checkbox"[^>]*>/g);
     expect(checkboxes?.at(-1)).toContain('disabled=""');
   });
+
+  it("shows an unread HR battery level as a blocker, not as a pass", () => {
+    state.fotaLock = false;
+    const render = (info: Record<string, unknown>) => {
+      state.session = { chipset: "hr", info };
+      return renderToStaticMarkup(
+        <I18nProvider initialLocale="en">
+          <HrFotaCard />
+        </I18nProvider>,
+      );
+    };
+    const blocked = "Flashing stays blocked until both buds report it.";
+    expect(render({})).toContain(blocked);
+    // One bud reporting is still not enough.
+    expect(render({ batteryLeft: 80 })).toContain(blocked);
+    const both = render({ batteryLeft: 80, batteryRight: 75 });
+    expect(both).not.toContain(blocked);
+    expect(both).toContain("L 80% · R 75%");
+  });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   NVKEY_A2DP_LATENCY,
   NVKEY_ANC_STATUS,
@@ -15,6 +15,7 @@ import {
   PeqController,
   buildSavePeqCoefPayload,
   createDefaultBands,
+  upsertPeqSubsetNvkey,
 } from "./peq";
 import { RaceClient } from "./race";
 import {
@@ -182,6 +183,86 @@ describe("Pre-flash settings backup & post-flash restore", () => {
       (await race.readNvkey(PEQ_NVKEY_AB157X.customCoefBase, 1200))?.length ?? 0,
     ).toBe(0);
 
+    await race.close();
+  });
+
+  it("can activate a newly registered group beyond the reported preset count", async () => {
+    const race = new RaceClient(new DemoTransport("865.8"));
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    await peq.saveCustomSlot(1, createDefaultBands());
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    backup.settings = { eqPresetIndex: 5 };
+
+    // Four factory groups, with the fifth group added during restore.
+    let groups: Uint8Array | null = null;
+    for (let i = 0; i < 4; i++) {
+      groups = upsertPeqSubsetNvkey(groups, PEQ_NVKEY_AB157X.coefBase + i).bytes;
+    }
+    await race.writeNvkey(PEQ_NVKEY_AB157X.groupBase, groups!);
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.restored).toContain("Active EQ Preset");
+    expect(result.settings.eqPresetIndex).toBe(5);
+    await race.close();
+  });
+
+  it("selects a group that is already registered when the custom slots are not restored", async () => {
+    const race = new RaceClient(new DemoTransport("865.8"));
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    // Four factory groups plus a custom one registered before this restore.
+    let groups: Uint8Array | null = null;
+    for (let i = 0; i < 4; i++) {
+      groups = upsertPeqSubsetNvkey(groups, PEQ_NVKEY_AB157X.coefBase + i).bytes;
+    }
+    groups = upsertPeqSubsetNvkey(groups, PEQ_NVKEY_AB157X.customCoefBase).bytes;
+    await race.writeNvkey(PEQ_NVKEY_AB157X.groupBase, groups);
+    const write = vi.spyOn(race, "writeNvkey");
+
+    backup.settings = { eqPresetIndex: 5 };
+    const known = await restoreYfySettingsBackup(backup, yfy, race, peq, {
+      restoreCustomPeq: false,
+    });
+    expect(known.restored).toContain("Active EQ Preset");
+    expect(known.settings.eqPresetIndex).toBe(5);
+
+    // A group the earbuds' list does not hold stays refused.
+    backup.settings = { eqPresetIndex: 6 };
+    const unknown = await restoreYfySettingsBackup(backup, yfy, race, peq, {
+      restoreCustomPeq: false,
+    });
+    expect(unknown.skipped).toContain("Active EQ Preset");
+    expect(unknown.settings.eqPresetIndex).toBe(5);
+    expect(write).not.toHaveBeenCalledWith(PEQ_NVKEY_AB157X.groupBase, expect.anything());
+    await race.close();
+  });
+
+  it("reports an unreadable EQ group without replacing it or blocking other settings", async () => {
+    const race = new RaceClient(new DemoTransport("865.8"));
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    await peq.saveCustomSlot(1, createDefaultBands());
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    backup.settings = { caseChime: false, eqPresetIndex: 15 };
+    const activate = vi.spyOn(peq, "setGroupIndex");
+    const select = vi.spyOn(yfy, "setEqPreset");
+    const read = race.readNvkey.bind(race);
+    vi.spyOn(race, "readNvkey").mockImplementation((id) =>
+      id === PEQ_NVKEY_AB157X.groupBase ? Promise.resolve(null) : read(id),
+    );
+    const write = vi.spyOn(race, "writeNvkey");
+
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.failed).toContainEqual(expect.objectContaining({ item: "Custom EQ Slot 1" }));
+    expect(result.restored).toContain("Case Chime");
+    expect(write).not.toHaveBeenCalledWith(PEQ_NVKEY_AB157X.groupBase, expect.anything());
+    expect(activate).not.toHaveBeenCalled();
+    expect(select).not.toHaveBeenCalled();
+    expect(result.skipped).toContain("Active EQ Preset");
     await race.close();
   });
 
