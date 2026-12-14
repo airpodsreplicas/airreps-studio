@@ -116,16 +116,7 @@ const EN = {
   "connect.connectBridge": "Connect via macOS Bridge",
   "connect.bridgeDetectedReady":
     "macOS Bridge v{version} running · Ready to connect",
-  "connect.macHint":
-    "On macOS, try BLE (Beta) first (for Airoha AB1562AE & Huilian 0xFFF0), or use the lightweight macOS Bridge for Pro 2 V5.2 TB (#1) and V5.4 Huilian (#6).",
-  "connect.macPickerHintTitle": "Didn’t see your earbuds in Chrome’s picker?",
-  "connect.macPickerHintBody":
-    "On macOS, Chrome’s Bluetooth Serial picker often hides paired replicas (especially after sleep, or on AB1562AE / Huilian). Keep both buds out of the case and try Connect via macOS Bridge or BLE (Beta) below — or quit and reopen Chrome once if they were just paired.",
-  "connect.bleHint":
-    "BLE (Beta) fallback for Airoha AB1562AE and Huilian 0xFFF0 earbuds. Open the case in pairing mode so Chrome’s BLE picker can see them.",
   "connect.bridgeTitle": "Start the AirReps macOS Bridge",
-  "connect.bridgeDesc":
-    "macOS blocks browsers from overriding Huilian’s RFCOMM channel (#6) or attaching to already-connected AB1562AE BLE earbuds (#1). Run this one-liner in Terminal (runs locally on 127.0.0.1 only), then click Connect:",
   "connect.copiedCmd": "Copied command",
   "connect.copyCmd": "Copy command",
   "connect.retryBridge": "Retry macOS Bridge",
@@ -159,6 +150,148 @@ const EN = {
   "connect.step2Body": "Keep both buds awake and linked together.",
   "connect.step3Title": "Close the companion app",
   "connect.step3Body": "Quit FlyCC, StarFun or BullSuper on your phone.",
+
+  // Connect guidance: platform- and transport-specific next steps chosen by
+  // lib/connectGuidance.ts, plus the Huilian custom-EQ capability gate (eq.hlCustom*).
+  // Kept together in one block on purpose.
+  "guide.pickerTitle": "Earbuds not in the list?",
+  "guide.whatToTry": "What to try",
+  "guide.otherOptions": "Other things to try",
+  "guide.details": "Technical details",
+  "guide.tryAgain": "Try again",
+  "guide.connectSerial": "Connect earbuds (serial)",
+  "guide.stepBudsOut":
+    "Take both earbuds out of the case so they stay awake and linked to each other.",
+  "guide.stepCloseApps":
+    "Close FlyCC / StarFun / BullSuper on your phone, or switch the phone’s Bluetooth off for a moment. Only one app can talk to the earbuds at a time.",
+  "guide.genericSummary":
+    "The connection attempt failed before Studio could talk to the earbuds. Nothing was changed on them.",
+  "guide.handshakeSummary":
+    "The connection opened, but the earbuds did not answer as TigerBuilder, Huilian or HR, so nothing was changed on them.",
+  "guide.handshakeWrongDevice":
+    "Check that you picked your earbuds and not another Bluetooth device.",
+  "guide.unsupportedSummary": "This browser cannot connect to earbuds.",
+  "guide.useChromeEdge":
+    "Open Studio in Chrome or Edge on a computer or an Android phone.",
+  // macOS: every browser-side failure leads to the Bridge
+  "guide.macPickerTitle": "Earbuds not in the list? Use the macOS Bridge",
+  "guide.macPickerSummary":
+    "On a Mac, Chrome’s list often leaves out paired replicas, and macOS stops the browser from opening the right Bluetooth channel on Huilian and older TigerBuilder (AB1562AE) earbuds. The Bridge is a small helper that runs on this Mac and gets around both.",
+  "guide.macPortSummary":
+    "macOS would not let the browser open the earbuds’ Bluetooth channel. This is a known macOS limit with Huilian and older TigerBuilder (AB1562AE) earbuds. The Bridge, a small helper that runs on this Mac, gets around it.",
+  "guide.macHandshakeSummary":
+    "The port opened but the earbuds never answered, so nothing was changed on them. On a Mac this usually means macOS gave the browser the wrong Bluetooth channel. The Bridge, a small helper that runs on this Mac, opens the right one.",
+  "guide.macBleSummary":
+    "Bluetooth LE did not find or reach the earbuds. On a Mac the Bridge is more reliable: it is a small helper that talks to earbuds already connected to macOS.",
+  "guide.macGenericSummary":
+    "On a Mac, the most reliable way to connect is the Bridge, a small helper that runs on this Mac.",
+  "guide.macBtPermission":
+    "If the list says Bluetooth is off or not allowed, open System Settings → Privacy & Security → Bluetooth, switch your browser on, then quit and reopen the browser.",
+  "guide.macBleAlt":
+    "No Terminal? Try Connect via BLE (Beta): first disconnect the earbuds in macOS Bluetooth settings (or open the lid in pairing mode) so they show up in the Bluetooth LE list. It works with TigerBuilder and Huilian, not HR.",
+  "guide.bridgeWhy":
+    "macOS stops browsers from opening the right Bluetooth channel on Huilian and older TigerBuilder (AB1562AE) earbuds. The Bridge is a small helper that runs only on this Mac (127.0.0.1) and passes the Bluetooth data to this page.",
+  "guide.bridgeReady":
+    "The macOS Bridge (v{version}) is already running on this Mac. Connect through it.",
+  "guide.bridgeStep1":
+    "Connect the earbuds in macOS Bluetooth settings and take both buds out of the case.",
+  "guide.bridgeStep2":
+    "Open Terminal (press ⌘ Space, type Terminal, press Return) and paste this command:",
+  "guide.bridgeStep3":
+    "Leave that Terminal window open. If macOS asks whether Terminal may use Bluetooth, choose Allow.",
+  "guide.bridgeStep4":
+    "Come back to this page and press Connect via macOS Bridge.",
+  "guide.bridgeNoDevicesSummary":
+    "The Bridge is running, but it found no earbuds connected to this Mac.",
+  "guide.bridgeNoDevicesStep":
+    "Open System Settings → Bluetooth and connect the earbuds there. They must show as Connected.",
+  "guide.bridgeFailedSummary":
+    "The Bridge could not open a working connection to the earbuds. Nothing was changed on them.",
+  "guide.bridgeRestartStep":
+    "In the Terminal window press Ctrl+C to stop the Bridge, run the command again, then retry.",
+  // Windows / Linux over Web Serial
+  "guide.winPickerSummary":
+    "This list only shows earbuds that Windows has paired and connected. Nothing was changed on your earbuds.",
+  "guide.winPair":
+    "Open Windows Settings → Bluetooth & devices and pair the earbuds there. Wait until they show as Connected, with both buds out of the case.",
+  "guide.winRepair":
+    "Still empty (“No compatible devices found”)? In Windows Bluetooth settings choose Remove device, pair the earbuds again, then close and reopen the browser.",
+  "guide.linuxPickerSummary":
+    "This list only shows earbuds that are paired and connected in this computer’s Bluetooth settings. Nothing was changed on your earbuds.",
+  "guide.linuxPair":
+    "Pair the earbuds in your system’s Bluetooth settings and wait until they show as Connected, with both buds out of the case.",
+  "guide.linuxRepair":
+    "Still empty? Remove the earbuds in your Bluetooth settings, pair them again, then close and reopen the browser.",
+  "guide.pickEntry":
+    "Back here, press Connect earbuds and pick the entry with your earbuds’ Bluetooth name. If the same name is listed twice, the entries are two different channels: TigerBuilder earbuds use the one ending in 0099-aabbccddeeff, Huilian and HR earbuds use the other one.",
+  "guide.bleAlt":
+    "Or use Connect via BLE (Beta). It works with TigerBuilder and Huilian earbuds (not HR) and does not need the serial port.",
+  "guide.portOpenSummary":
+    "The browser found the earbuds but could not open their Bluetooth serial port. Nothing was changed on them.",
+  "guide.portBusy":
+    "Close anything else that may be using the earbuds: other Studio tabs or browsers on this computer, and FlyCC / StarFun / BullSuper on your phone.",
+  // Bluetooth LE (Web Bluetooth)
+  "guide.blePickerSummary":
+    "The Bluetooth LE list shows every device nearby. Entries called “Unknown or unsupported device” are devices that do not broadcast a name, so there is no telling which is which.",
+  "guide.bleStepName":
+    "Look for your earbuds’ own Bluetooth name. The list keeps scanning while it is open, so give it a few seconds.",
+  "guide.bleStepPairingMode":
+    "Not there? Put the earbuds in pairing mode (both buds in the case, lid open) and open the list again. If they still do not appear, disconnect them in this device’s Bluetooth settings and try once more.",
+  "guide.bleStepChipsets":
+    "BLE (Beta) works with TigerBuilder and Huilian earbuds. HR (BullSuper) earbuds need Connect earbuds on a computer.",
+  "guide.serialAlt":
+    "Connect earbuds (serial) is faster and more reliable once the earbuds are paired with this computer.",
+  "guide.androidPerms":
+    "Turn on Bluetooth and Location, and allow the browser to find nearby devices when Android asks.",
+  "guide.androidBuds":
+    "Take both earbuds out of the case and close FlyCC / StarFun on this phone.",
+  "guide.iosBluefy":
+    "On iPhone and iPad only the Bluefy browser can use Bluetooth. Safari and Chrome cannot.",
+  "guide.bleUnavailableSummary":
+    "The browser could not use Bluetooth, so no device list was shown.",
+  "guide.btOn": "Make sure Bluetooth is switched on.",
+  "guide.btPermission":
+    "Allow the browser to use Bluetooth in this device’s settings (on Android: the Nearby devices permission), and check the browser’s site settings for this page.",
+  "guide.bleConnectSummary":
+    "The earbuds were selected, but the Bluetooth LE connection did not complete. Nothing was changed on them.",
+  "guide.bleKeepClose":
+    "Keep the earbuds awake and close to this device, then try again.",
+  "guide.bleNoServiceSummary":
+    "The device you picked does not offer the TigerBuilder or Huilian control service. It may be a different Bluetooth device, or HR (BullSuper) earbuds.",
+  // Brave: Web Bluetooth is disabled by default
+  "guide.braveTitle": "Brave has Web Bluetooth switched off",
+  "guide.braveSummary":
+    "Brave ships with the Web Bluetooth API disabled, so the device list cannot open. Your earbuds are fine. To switch it on:",
+  "guide.braveProactiveSummary":
+    "Brave ships with the Web Bluetooth API disabled, and this page cannot use Bluetooth right now. Switch it on before you connect:",
+  "guide.braveStep1":
+    "Open a new tab and go to {flag} (Brave does not let pages link to it, so use Copy address).",
+  "guide.braveStep2": "Set “Web Bluetooth API” to Enabled, then press Relaunch.",
+  "guide.braveStep3": "Come back to this page and connect again.",
+  "guide.braveAltSerial":
+    "Or skip all this: Connect earbuds (serial) works in Brave as it is.",
+  "guide.braveAltBridge":
+    "Or use Connect via macOS Bridge, which does not need Web Bluetooth.",
+  "guide.braveAltOther":
+    "Or open Studio in Chrome or Edge, where Web Bluetooth is on by default.",
+  "guide.braveCopy": "Copy address",
+  "guide.braveCopied": "Address copied",
+  "guide.bleOffTitle": "Web Bluetooth is switched off in this browser",
+  "guide.bleOffSummary":
+    "This browser has the Web Bluetooth API disabled, so the device list cannot open. Your earbuds are fine.",
+  // Huilian custom-EQ capability gate (Equalizer tab)
+  "eq.presetsOnly": "Presets only",
+  "eq.eyebrowHlPresetsOnly": "10-band curve editor · not sent to these earbuds",
+  "eq.hlCustomChecking": "Checking whether these earbuds support custom EQ…",
+  "eq.hlCustomUnsupportedTitle": "This model does not support custom EQ",
+  "eq.hlCustomUnsupportedBody":
+    "These earbuds did not report a custom EQ, so Studio will not send the 10-band curve to them. Use the built-in presets below. The curve editor still works for share codes and Sound Check.",
+  "eq.hlCustomNoAnswerTitle": "The earbuds did not accept the custom EQ",
+  "eq.hlCustomNoAnswerBody":
+    "They stopped answering the custom EQ command, so live preview is paused instead of failing on every change. This model may only support the built-in presets below.",
+  "eq.hlCustomRecheck": "Check again",
+  "eq.hlCustomCapsLost":
+    "The earbuds did not answer when Studio asked which custom EQ settings they accept. Save to Flash needs that list.",
 
   // Device Hero
   "hero.demoSimulated": "Demo · simulated earbuds",
@@ -840,7 +973,9 @@ const EN = {
     "NVKEYs are an Airoha RACE feature. {chip} earbuds don’t expose them.",
   "lab.qkSerial": "Serial",
   "lab.qkFwVersion": "FW version",
-  "lab.qkEmpEnable": "EMP enable",
+  "lab.qkAacCodec": "AAC codec",
+  "lab.f204Notice":
+    "0xF204 is the AAC codec switch. It is not the multipoint (two-device) setting. Turning it off drops the earbuds to the SBC codec, which sounds worse, until it is turned back on. Reading it is safe. Note the current value before you change it: every write here needs the two-step confirmation on the Write button.",
   "lab.qkBtName": "BT name",
   "lab.qkModel": "Model",
   "lab.emptyBytes": "(empty: 0 bytes)",
@@ -993,6 +1128,35 @@ const EN = {
   "hrFota.chooseSingleBin": "Choose an HR .bin file.",
   "hrFota.pkgsPassed":
     "SHA-256 verified · TigerBuilder cross-flash guard passed.",
+  // Flash safety gates (HR flash card)
+  "hrFota.batteryUnknownBlocks":
+    "Battery level not read. Flashing stays blocked until both buds report it.",
+  "hrFota.checkBoard": "Package is for this board",
+  "hrFota.boardWaiting": "Load the firmware package first.",
+  "hrFota.boardViaCatalog": "Catalog build for {board}, matched by SHA-256.",
+  "hrFota.boardViaVendor": "Chosen by the vendor's update server for {board}.",
+  "hrFota.boardViaDemo": "Demo package on the simulated earbuds.",
+  "hrFota.boardTwoBoards":
+    "The two files are catalog builds for different boards. Load a matching pair.",
+  "hrFota.boardNotHr":
+    "This file is a catalog build for a different product, not HR firmware. It cannot be flashed here.",
+  "hrFota.boardNeedsConfirm":
+    "Not confirmed for this board. Read the warning below.",
+  "hrFota.boardConfirmedByYou":
+    "Not verified by Studio. You confirmed by typing {token}.",
+  "hrFota.boardConfirmTitle": "Studio cannot confirm this file fits your earbuds",
+  "hrFota.boardOtherBoard":
+    "This is the catalog build for board {pkgBoard}, but your earbuds report {board}. These are different boards.",
+  "hrFota.boardOtherBoardUnknown":
+    "This is the catalog build for board {pkgBoard}, and your earbuds did not report which board they are.",
+  "hrFota.boardUnlisted":
+    "This file is not a catalog build for your board ({board}), and Studio cannot read which board an HR file was built for.",
+  "hrFota.boardNothingKnown":
+    "Your earbuds did not report a board and this file is not a catalog build, so nothing links the two.",
+  "hrFota.boardConfirmRisk":
+    "Firmware for another board can leave the earbuds unable to start. Continue only if you know this exact file is for this exact model, for example when recovering earbuds that a failed update left without a readable version.",
+  "hrFota.boardConfirmPrompt": "To continue anyway, type {token}",
+  "hrFota.boardConfirmInputLabel": "Board confirmation",
   "hrFota.ackBody":
     "I understand that flashing HR firmware is at my own risk. Studio will back up my name, serials & icon/EQ first, and I’ll keep both buds out of the case until reboot finishes.",
   "hrFota.step3": "3 · Flash",
@@ -1065,6 +1229,22 @@ const EN = {
   "firmware.badgeCommunityMod": "Community mod",
   "firmware.badgeMod": "Mod",
   "firmware.badgeBeta": "Experimental Beta",
+  // Catalog advisories (what to know before choosing a build)
+  "firmware.advisoryIcloudBeta":
+    "Not confirmed on real hardware. A sibling build of this iCloud Connect module for two other models (AirPods Max V3 H25 and Pro 2 V5.2 S505) was withdrawn after it caused lasting problems on one user’s headset: the ANC button and head detection stopped working, and flashing the stock firmware back did not restore them.",
+  "firmware.advisoryEmulationOnly":
+    "Verified in an emulator only. Not yet confirmed on real earbuds.",
+  "firmware.advisoryArcadeChimes":
+    "Built before the chime fixes and not rebuilt since: its chimes start without a lead-in and play about 7 dB louder than stock.",
+  "firmware.advisoryPatchedFallback":
+    "The fallback if ULTRA misbehaves: popup unlock and name fix only, without the iCloud Connect pairing module.",
+  "firmware.advisoryChimesAndNameOnly":
+    "Contains new chimes and the default-name fix, nothing else. It does not include iCloud Connect: “ULTRA” in the version only marks a community build.",
+  "firmware.advisoryChimesOnly":
+    "Contains new chimes, nothing else. It does not include iCloud Connect: “ULTRA” in the version only marks a community build.",
+  "firmware.advisoryNameFixOnly":
+    "Contains the default-name fix, nothing else. It does not include iCloud Connect or new chimes: “ULTRA” in the version only marks a community build.",
+  "firmware.advisoryBeforeFlash": "Before you flash this build",
   "firmware.whatsNew": "What’s new in this build",
   "firmware.auditionChimes": "Audition chimes",
   "firmware.details": "Details",
@@ -1151,6 +1331,186 @@ const EN = {
     "Staged and verified on both buds. Commit to swap it in and reboot.",
   "firmware.discard": "Discard",
   "firmware.commitReboot": "Commit & Reboot",
+
+  // Flash safety gates (TigerBuilder flash card)
+  "firmware.checkProjectConfirmed": "Model / project confirmed",
+  "firmware.projectNeedsDevice":
+    "Connect the earbuds so their model can be compared with the package.",
+  "firmware.projectMatchDetail": "Package and earbuds are both {project}.",
+  "firmware.projectUnknownDevice":
+    "The earbuds did not report their model, so this {project} package cannot be matched to them. See the recovery step below.",
+  "firmware.recoveryActive":
+    "Recovery override: flashing as {project} on your typed confirmation. The earbuds did not report a model.",
+  "firmware.recoveryTitle": "The earbuds did not report their model",
+  "firmware.recoveryBody":
+    "Studio only flashes a package onto the model it was built for, and these earbuds did not say which model they are. That can happen after an interrupted or wrong update. This package is for {project}{model}. Models that share a chip accept each other’s packages, and the wrong one usually cannot be undone from this app.",
+  "firmware.recoveryPrompt":
+    "Only continue if you are recovering this exact model. Type {project} to confirm:",
+  "firmware.recoveryInputLabel": "Model code of the earbuds you are recovering",
+  "firmware.checkSideLayout": "Left / right images match the device",
+  "firmware.sideLayoutPair":
+    "Left and right images are loaded and each goes to its own side.",
+  "firmware.sideLayoutSingle": "One image that is not tied to a side.",
+  "firmware.gateSideSpecificLeft":
+    "This file is for the left bud only. Writing it to both buds would give the right bud the wrong image. Load the left and right pair from the catalog or the official download instead.",
+  "firmware.gateSideSpecificRight":
+    "This file is for the right bud only. Writing it to both buds would give the left bud the wrong image. Load the left and right pair from the catalog or the official download instead.",
+  "firmware.gateDualCupNeedsPair":
+    "This headset has a separate chip in each ear cup, and the two cups take different images. A single image would update only one cup. Load the left and right pair from the catalog or the official download.",
+  "firmware.gateDualCupNeedsPartner":
+    "The second ear cup is not answering. Both cups must be linked so each one receives its own image.",
+  "firmware.gatePairNeedsPartner":
+    "A left and right pair is loaded, but the other side is not answering. Both sides must be linked so each one receives its own image.",
+  "firmware.gateWithheldBuild":
+    "This build has not been confirmed on real hardware yet, so it is not available to flash from this app. Load the official package or the chime pack for your model instead.",
+
+  // After a flash (post-flash checklist on the three flash cards)
+  "postFlash.title": "After the update: what to expect",
+  "postFlash.yfyReconnect":
+    "The earbuds restart on their own. Give them about 15 seconds, then connect to Studio again.",
+  "postFlash.yfyReconnectHeadset":
+    "The headset restarts on its own. Give it about 15 seconds, then connect to Studio again.",
+  "postFlash.yfyCheckVersion": "Check that this tab shows the build you flashed.",
+  "postFlash.yfyChimePack":
+    "A chime pack does not change the version number, so the version shown here stays the same. Listen for the new chimes to confirm it.",
+  "postFlash.yfyCase":
+    "If the two earbuds do not come back together, put both in the case and close the lid for 5 seconds.",
+  "postFlash.yfyIdentity":
+    "The update can reset the Bluetooth name and serial to their defaults. If that happened, open the {tab} tab after reconnecting: if Studio could save yours before the update, it offers a one-click {restore} there. If no offer appears, enter them again on that tab.",
+  "postFlash.yfySettings":
+    "Settings such as gestures, chime volume and custom EQ can reset too. Bring them back with “{backup}” below if you exported a backup, or set them again on the {tab} tab.",
+  "postFlash.hrReconnect":
+    "Both earbuds restart on their own. Connect to Studio again and check the version.",
+  "postFlash.hrRestore":
+    "If the Bluetooth name, serial numbers, case icon or EQ switch were reset, press {restore} in the “{banner}” banner at the top of this card.",
+  "postFlash.huilianCase":
+    "When both earbuds are updated, put them in the case and close the lid for 5 seconds.",
+  "postFlash.huilianReconnect":
+    "Connect to Studio again and check the version on both earbuds.",
+  "postFlash.repair":
+    "When to forget and re-pair: if your phone or computer does not reconnect, still shows the old name, or a feature is missing, forget the device in its Bluetooth settings and pair it again. Anything you had switched on for it on the phone goes back to its default after that, so switch it on again.",
+
+  // Firmware tab toasts and flash status (TigerBuilder flash card and catalog loader)
+  "firmware.toastChimeFailed": "Couldn’t play that chime",
+  "firmware.toastVerificationFailed": "Verification failed",
+  "firmware.dlLeftBud": "Left bud (.bin)",
+  "firmware.dlRightBud": "Right bud (.bin)",
+  "firmware.errOfficialMissingSide":
+    "The official download is missing the left or the right file.",
+  "firmware.errOfficialRightSha":
+    "Right-bud official firmware failed SHA-256 verification.",
+  "firmware.toastOfficialPairLoaded": "Official {version} L + R loaded",
+  "firmware.toastOfficialPairBody":
+    "Both Left and Right FlyCC binaries passed SHA-256 verification.",
+  "firmware.toastOfficialLoaded": "Official {version} loaded",
+  "firmware.toastOfficialSingleBody":
+    "Primary OS firmware verified and ready for single-unit flashing.",
+  "firmware.toastOfficialBody":
+    "Official FlyCC firmware passed SHA-256 verification.",
+  "firmware.toastDownloadShaFailed": "Downloaded firmware failed SHA-256 check.",
+  "firmware.toastOfficialDownloadFailed": "Official download failed",
+  "firmware.toastHashCopied": "{label} SHA-256 copied",
+  "firmware.toastShaCopied": "SHA-256 copied",
+  "firmware.toastIncompatibleTitle": "Incompatible firmware blocked",
+  "firmware.toastIncompatibleHr":
+    "This HR patch strictly targets {target}, not {connected}.",
+  "firmware.toastIncompatibleHuilian":
+    "This Huilian build strictly targets {target}, not {connected}.",
+  "firmware.toastIncompatibleOther":
+    "This firmware targets a different model or chipset.",
+  "firmware.yourEarbuds": "your earbuds",
+  "firmware.errCatalogRightSha":
+    "Right-bud catalog binary failed SHA-256 verification. Don’t flash it.",
+  "firmware.toastPairLoadedVerified": "{version} L + R loaded & verified",
+  "firmware.toastPairCatalogBody":
+    "Both Left and Right SHA-256 hashes match the AirReps catalog.",
+  "firmware.toastLeftMismatch":
+    "Left-bud download doesn’t match the catalog hash. Don’t flash it.",
+  "firmware.toastLoadedVerified": "{version} loaded & verified",
+  "firmware.toastHuilianLoadedBody":
+    "SHA-256, CRC-16 & product_mode verified — loaded into the Huilian flasher above.",
+  "firmware.toastHuilianLoadedOffline":
+    "SHA-256, CRC-16 & product_mode verified. Connect your Huilian earbuds to flash.",
+  "firmware.toastHuilianMismatch":
+    "This Huilian .up download doesn’t match the catalog hash or product_mode. Don’t flash it.",
+  "firmware.toastHrLoadedBody":
+    "SHA-256 & HR board profile verified — loaded into the HR flasher below.",
+  "firmware.toastCatalogMatchBody": "SHA-256 matches the AirReps catalog.",
+  "firmware.toastCatalogMismatch":
+    "This download doesn’t match the catalog hash. Don’t flash it.",
+  "firmware.toastLoadFailed": "Couldn’t load firmware",
+  "firmware.errLoadHttp": "Couldn’t load the firmware (HTTP {status}).",
+  "firmware.statusStarting": "Starting…",
+  "firmware.statusDisconnectedBeforeCommit":
+    "The earbuds disconnected before the update was committed. Nothing was committed — your current firmware still runs. Reconnect and start the update again.",
+  "firmware.statusCommittingHeadset":
+    "Verified on headset — committing and rebooting automatically…",
+  "firmware.statusCommittingBoth":
+    "Verified on both buds — committing and rebooting automatically…",
+  "firmware.statusDoneFirmwareHeadset":
+    "Firmware installed and rebooting. Wait ~15 seconds for the headset to reconnect.",
+  "firmware.statusDoneFirmwareBuds":
+    "Firmware installed and rebooting. Wait ~15 seconds for the earbuds to reconnect.",
+  "firmware.statusDoneChimeHeadset":
+    "ROFS chime pack installed and rebooting. Wait ~15 seconds for the headset to reconnect.",
+  "firmware.statusDoneChimeBuds":
+    "ROFS chime pack installed and rebooting. Wait ~15 seconds for the earbuds to reconnect.",
+  "firmware.statusRofsNote":
+    "Note: ROFS-only chime packs leave the reported OS firmware version (0x1C07) unchanged — check the ROFS hash (0x0431) or listen for the new chimes.",
+  "firmware.statusCancelled":
+    "Update cancelled. Nothing was committed; your current firmware still runs.",
+  "firmware.statusCommitted":
+    "Firmware committed. Put both buds in the case and close the lid for 5 seconds.",
+  "firmware.statusCommittedChime":
+    "ROFS chime pack committed. Put both buds in the case and close the lid for 5 seconds. The reported OS firmware version (0x1C07) intentionally stays unchanged.",
+  "firmware.toastFirmwareInstalled": "Firmware installed",
+  "firmware.toastChimeInstalled": "Chime pack installed",
+  "firmware.toastRofsBody":
+    "ROFS verified and rebooting. The OS version string stays unchanged.",
+  "firmware.toastHeadsetBody":
+    "Headset verified and rebooting into the new firmware.",
+  "firmware.toastBudsBody":
+    "Both buds verified and rebooting into the new firmware.",
+  "firmware.toastFirmwareCommitted": "Firmware committed",
+  "firmware.toastChimeCommitted": "Chime pack committed",
+  "firmware.toastWillReboot": "The earbuds will reboot.",
+  "firmware.toastStagedDiscarded": "Staged update discarded",
+  "firmware.batteryLevel": "{label} {value}",
+  "firmware.batteryReadAt": "{levels} · read {time}",
+  "firmware.batteryMissingDetail":
+    "{levels}. {buds} didn’t report a level, so it can’t pass. Take both buds out of the case.",
+  "firmware.batteryLowDetail": "{levels}. Charge {buds} to at least {min}%.",
+  "firmware.batteryNeedVerified":
+    "{levels}. Both buds need a verified reading before flashing.",
+  "firmware.listAnd": " and ",
+
+  // Huilian custom EQ flash panel and preset picker (Equalizer tab)
+  "hlEq.preGainFailed": "Pre-gain update failed",
+  "hlEq.readSavedFailed": "Could not read saved EQ",
+  "hlEq.readCurveToast": "Read {n}-band curve from earbud flash",
+  "hlEq.readCurveBody": "Pre-gain {gain} dB · {bytes} bytes",
+  "hlEq.saveFlashFailed": "Save to earbud flash failed",
+  "hlEq.saveFlashDone":
+    "Saved custom EQ to earbud flash ({bytes} B in {packets} packets)",
+  "hlEq.preGainTitle": "Pre-Gain · param 0xDD",
+  "hlEq.preGainAria": "Custom EQ pre-gain",
+  "hlEq.flashEyebrow": "Earbud Flash EQ · commands 0x93, 0x94, 0xA4",
+  "hlEq.checkingSaved": "Checking saved curve…",
+  "hlEq.savedInFlash": "Saved in flash:",
+  "hlEq.bands": "{n} bands",
+  "hlEq.preGainWord": "Pre-gain",
+  "hlEq.noCurve": "No custom curve stored in flash yet.",
+  "hlEq.saveToFlash": "Save to Flash",
+  "hlEq.flashHelp":
+    "Writes the 10-band curve above into the earbuds’ SLEQ flash storage so it survives reboots and activates the Custom preset.",
+  "hlEq.presetEyebrow": "Earbud EQ preset · commands 0x90 & 0xA0",
+  "hlEq.presetLabel": "Earbud EQ preset",
+  "hlEq.presetFallback": "Preset {id}",
+  "hlEq.presetSwitchFailed": "Preset switch failed",
+  "hlEq.customActive":
+    "Custom is active: the 10-band curve above is what you hear.",
+  "hlEq.pickCustom":
+    "Pick Custom to make the 10-band curve above the active EQ.",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "Pre-flash safety · JSON snapshot",
@@ -1278,16 +1638,7 @@ const ZH: Record<MessageKey, string> = {
   "connect.connectingBridge": "正在通过桥接连接…",
   "connect.connectBridge": "通过 macOS 蓝牙桥接连接",
   "connect.bridgeDetectedReady": "macOS 蓝牙桥接 v{version} 运行中 · 可直接连接",
-  "connect.macHint":
-    "在 macOS 上可先尝试 BLE (Beta)（适用于洛达 AB1562AE 及慧联 0xFFF0），或使用轻量级 macOS 蓝牙桥接连接 Pro 2 V5.2 悦虎 (#1) 与 V5.4 慧联 (#6)。",
-  "connect.macPickerHintTitle": "在 Chrome 设备列表中没有看到耳机？",
-  "connect.macPickerHintBody":
-    "在 macOS 上，Chrome 的蓝牙串口选择器经常会隐藏已配对的耳机（尤其是休眠后，或 AB1562AE / 慧联机型）。请将双耳取出充电盒，直接使用下方 macOS 蓝牙桥接或 BLE (Beta) 连接，或在刚配对后完全退出并重新打开 Chrome。",
-  "connect.bleHint":
-    "BLE (Beta) 备用连接适用于洛达 AB1562AE 与慧联 0xFFF0 耳机。请开盖进入配对模式以便 Chrome BLE 列表发现设备。",
   "connect.bridgeTitle": "启动 AirReps macOS 蓝牙桥接",
-  "connect.bridgeDesc":
-    "macOS 会限制浏览器指定慧联 RFCOMM 通道 (#6) 或连接已配对的 AB1562AE BLE 耳机 (#1)。在终端运行以下一行命令（仅本地 127.0.0.1 监听），再点击连接：",
   "connect.copiedCmd": "已复制命令",
   "connect.copyCmd": "复制命令",
   "connect.retryBridge": "重试 macOS 蓝牙桥接",
@@ -1321,6 +1672,141 @@ const ZH: Record<MessageKey, string> = {
   "connect.step2Body": "保持双耳唤醒且主副耳已互联。",
   "connect.step3Title": "关闭手机配套 App",
   "connect.step3Body": "彻底退出手机上的 FlyCC、StarFun 或 BullSuper。",
+
+  // 连接排查指引（按平台与连接方式给出下一步，见 lib/connectGuidance.ts）
+  // 以及慧联自定义均衡器能力判断 (eq.hlCustom*)。特意集中放在同一段。
+  "guide.pickerTitle": "列表里没有你的耳机？",
+  "guide.whatToTry": "可以这样排查",
+  "guide.otherOptions": "其他可尝试的方法",
+  "guide.details": "技术细节",
+  "guide.tryAgain": "重试",
+  "guide.connectSerial": "连接耳机（串口）",
+  "guide.stepBudsOut": "将左右耳机都从充电盒中取出，保持唤醒且彼此互联。",
+  "guide.stepCloseApps":
+    "关闭手机上的 FlyCC / StarFun / BullSuper，或暂时关闭手机蓝牙。同一时间只能有一个应用与耳机通信。",
+  "guide.genericSummary":
+    "连接在 Studio 与耳机建立通信之前就失败了，耳机未被做任何改动。",
+  "guide.handshakeSummary":
+    "连接已打开，但耳机没有以悦虎、慧联或洛达 HR 协议应答，因此未做任何改动。",
+  "guide.handshakeWrongDevice": "确认选中的是你的耳机，而不是其他蓝牙设备。",
+  "guide.unsupportedSummary": "当前浏览器无法连接耳机。",
+  "guide.useChromeEdge": "请在电脑或安卓手机上使用 Chrome 或 Edge 打开 Studio。",
+  // macOS：浏览器侧的任何失败都引导到蓝牙桥接
+  "guide.macPickerTitle": "列表里没有耳机？请使用 macOS 蓝牙桥接",
+  "guide.macPickerSummary":
+    "在 Mac 上，Chrome 的列表经常不显示已配对的耳机，而且 macOS 会阻止浏览器在慧联及老款悦虎 (AB1562AE) 耳机上打开正确的蓝牙通道。蓝牙桥接是在本机运行的小工具，可以同时绕过这两个问题。",
+  "guide.macPortSummary":
+    "macOS 不允许浏览器打开耳机的蓝牙通道。这是 macOS 在慧联及老款悦虎 (AB1562AE) 耳机上的已知限制。蓝牙桥接是在本机运行的小工具，可以绕过它。",
+  "guide.macHandshakeSummary":
+    "端口已打开，但耳机始终没有应答，因此未做任何改动。在 Mac 上这通常是因为 macOS 给了浏览器错误的蓝牙通道。蓝牙桥接是在本机运行的小工具，会打开正确的通道。",
+  "guide.macBleSummary":
+    "低功耗蓝牙 (BLE) 没有找到或连上耳机。在 Mac 上蓝牙桥接更可靠：它是一个小工具，直接与已连接到 macOS 的耳机通信。",
+  "guide.macGenericSummary":
+    "在 Mac 上，最可靠的连接方式是蓝牙桥接，一个在本机运行的小工具。",
+  "guide.macBtPermission":
+    "如果列表提示蓝牙已关闭或未获授权，请打开“系统设置 → 隐私与安全性 → 蓝牙”，为浏览器打开开关，然后退出并重新打开浏览器。",
+  "guide.macBleAlt":
+    "不方便用终端？可以试试“通过 BLE 连接 (Beta)”：先在 macOS 蓝牙设置中断开耳机（或开盖进入配对模式），耳机才会出现在 BLE 列表中。支持悦虎和慧联，不支持洛达 HR。",
+  "guide.bridgeWhy":
+    "macOS 会阻止浏览器在慧联及老款悦虎 (AB1562AE) 耳机上打开正确的蓝牙通道。蓝牙桥接是只在本机 (127.0.0.1) 运行的小工具，负责把蓝牙数据转交给本页面。",
+  "guide.bridgeReady":
+    "macOS 蓝牙桥接 (v{version}) 已在本机运行，直接通过它连接即可。",
+  "guide.bridgeStep1":
+    "在 macOS 蓝牙设置中连接耳机，并将左右耳机都从充电盒中取出。",
+  "guide.bridgeStep2":
+    "打开“终端”（按 ⌘ 空格，输入 Terminal 后回车），粘贴并运行以下命令：",
+  "guide.bridgeStep3":
+    "保持该终端窗口开着。如果 macOS 询问是否允许“终端”使用蓝牙，请选择“允许”。",
+  "guide.bridgeStep4": "回到本页面，点击“通过 macOS 蓝牙桥接连接”。",
+  "guide.bridgeNoDevicesSummary":
+    "蓝牙桥接正在运行，但没有发现已连接到这台 Mac 的耳机。",
+  "guide.bridgeNoDevicesStep":
+    "打开“系统设置 → 蓝牙”，在那里连接耳机，状态需显示为“已连接”。",
+  "guide.bridgeFailedSummary":
+    "蓝牙桥接未能与耳机建立可用的连接，耳机未被做任何改动。",
+  "guide.bridgeRestartStep":
+    "在终端窗口按 Ctrl+C 停止桥接，重新运行命令后再重试。",
+  // Windows / Linux（Web Serial 串口）
+  "guide.winPickerSummary":
+    "这个列表只显示已在 Windows 中配对并连接的耳机。你的耳机未被做任何改动。",
+  "guide.winPair":
+    "打开 Windows“设置 → 蓝牙和其他设备”，在那里配对耳机。将左右耳机取出充电盒，等到状态显示为“已连接”。",
+  "guide.winRepair":
+    "仍然是空的（“未找到兼容设备”）？在 Windows 蓝牙设置中选择“删除设备”，重新配对耳机，然后关闭并重新打开浏览器。",
+  "guide.linuxPickerSummary":
+    "这个列表只显示已在本机系统蓝牙设置中配对并连接的耳机。你的耳机未被做任何改动。",
+  "guide.linuxPair":
+    "在系统蓝牙设置中配对耳机，将左右耳机取出充电盒，等到状态显示为“已连接”。",
+  "guide.linuxRepair":
+    "仍然是空的？在蓝牙设置中移除耳机，重新配对，然后关闭并重新打开浏览器。",
+  "guide.pickEntry":
+    "回到这里点击“连接耳机”，选择以你耳机蓝牙名称显示的条目。如果同一名称出现两次，它们是两个不同的通道：悦虎 (TigerBuilder) 耳机请选择以 0099-aabbccddeeff 结尾的那一个，慧联 (Huilian) 和洛达 HR 耳机请选择另一个。",
+  "guide.bleAlt":
+    "或者使用“通过 BLE 连接 (Beta)”。它支持悦虎和慧联耳机（不支持洛达 HR），且不需要串口。",
+  "guide.portOpenSummary":
+    "浏览器找到了耳机，但无法打开它的蓝牙串口。耳机未被做任何改动。",
+  "guide.portBusy":
+    "关闭其他可能占用耳机的程序：本机上其他的 Studio 标签页或浏览器，以及手机上的 FlyCC / StarFun / BullSuper。",
+  // 低功耗蓝牙 (Web Bluetooth)
+  "guide.blePickerSummary":
+    "BLE 列表会显示附近所有的蓝牙设备。显示为“未知或不受支持的设备”的条目是没有广播名称的设备，无法分辨它们是什么。",
+  "guide.bleStepName":
+    "找到以你耳机蓝牙名称显示的条目。列表打开期间会持续扫描，请稍等几秒。",
+  "guide.bleStepPairingMode":
+    "没有出现？让耳机进入配对模式（左右耳机放入充电盒并打开盒盖），然后重新打开列表。如果仍未出现，请在本机蓝牙设置中断开耳机后再试一次。",
+  "guide.bleStepChipsets":
+    "BLE (Beta) 支持悦虎和慧联耳机。洛达 HR (BullSuper) 耳机需要在电脑上使用“连接耳机”。",
+  "guide.serialAlt": "耳机与这台电脑配对后，“连接耳机（串口）”更快也更稳定。",
+  "guide.androidPerms":
+    "打开蓝牙和定位，并在 Android 询问时允许浏览器查找附近设备。",
+  "guide.androidBuds":
+    "将左右耳机从充电盒中取出，并关闭这部手机上的 FlyCC / StarFun。",
+  "guide.iosBluefy":
+    "在 iPhone 和 iPad 上只有 Bluefy 浏览器可以使用蓝牙，Safari 和 Chrome 都不行。",
+  "guide.bleUnavailableSummary": "浏览器无法使用蓝牙，因此没有显示设备列表。",
+  "guide.btOn": "确认蓝牙已打开。",
+  "guide.btPermission":
+    "在本设备的系统设置中允许浏览器使用蓝牙（Android 为“附近设备”权限），并检查浏览器中本页面的网站设置。",
+  "guide.bleConnectSummary":
+    "已选中耳机，但 BLE 连接没有完成。耳机未被做任何改动。",
+  "guide.bleKeepClose": "保持耳机唤醒并靠近本设备，然后重试。",
+  "guide.bleNoServiceSummary":
+    "你选择的设备没有提供悦虎或慧联的控制服务。它可能是其他蓝牙设备，或是洛达 HR (BullSuper) 耳机。",
+  // Brave：默认禁用 Web Bluetooth
+  "guide.braveTitle": "Brave 默认关闭了 Web Bluetooth",
+  "guide.braveSummary":
+    "Brave 出厂即禁用 Web Bluetooth API，因此设备列表无法打开。你的耳机没有问题。开启方法：",
+  "guide.braveProactiveSummary":
+    "Brave 出厂即禁用 Web Bluetooth API，本页面目前无法使用蓝牙。请在连接前先开启：",
+  "guide.braveStep1":
+    "打开新标签页并访问 {flag}（Brave 不允许网页直接链接到该地址，请使用“复制地址”）。",
+  "guide.braveStep2":
+    "将“Web Bluetooth API”设为 Enabled，然后点击 Relaunch 重启浏览器。",
+  "guide.braveStep3": "回到本页面重新连接。",
+  "guide.braveAltSerial":
+    "也可以跳过以上步骤：“连接耳机（串口）”在 Brave 中无需任何设置即可使用。",
+  "guide.braveAltBridge":
+    "或者使用“通过 macOS 蓝牙桥接连接”，它不需要 Web Bluetooth。",
+  "guide.braveAltOther":
+    "或者改用 Chrome 或 Edge 打开 Studio，它们默认开启 Web Bluetooth。",
+  "guide.braveCopy": "复制地址",
+  "guide.braveCopied": "已复制地址",
+  "guide.bleOffTitle": "当前浏览器关闭了 Web Bluetooth",
+  "guide.bleOffSummary":
+    "当前浏览器禁用了 Web Bluetooth API，因此设备列表无法打开。你的耳机没有问题。",
+  // 慧联自定义均衡器能力判断（均衡器页）
+  "eq.presetsOnly": "仅支持预设",
+  "eq.eyebrowHlPresetsOnly": "10 段曲线编辑器 · 不会发送到这款耳机",
+  "eq.hlCustomChecking": "正在检查这款耳机是否支持自定义均衡器 (EQ)…",
+  "eq.hlCustomUnsupportedTitle": "这款耳机不支持自定义均衡器 (EQ)",
+  "eq.hlCustomUnsupportedBody":
+    "这款耳机没有上报自定义均衡器能力，因此 Studio 不会向它发送 10 段曲线。请使用下方的内置预设。曲线编辑器仍可用于分享码和 Sound Check 试听。",
+  "eq.hlCustomNoAnswerTitle": "耳机没有接受自定义均衡器 (EQ)",
+  "eq.hlCustomNoAnswerBody":
+    "耳机不再应答自定义均衡器命令，因此已暂停实时试听，而不是每次调整都报错。这款耳机可能只支持下方的内置预设。",
+  "eq.hlCustomRecheck": "重新检查",
+  "eq.hlCustomCapsLost":
+    "Studio 询问耳机支持哪些自定义均衡器 (EQ) 参数时没有收到应答。「保存到闪存」需要这份列表。",
 
   // Device Hero
   "hero.demoSimulated": "演示模式 · 模拟耳机数据",
@@ -1977,7 +2463,9 @@ const ZH: Record<MessageKey, string> = {
     "NVKEY 为洛达 RACE 专属机制，{chip} 耳机不开放此接口。",
   "lab.qkSerial": "序列号",
   "lab.qkFwVersion": "固件版本",
-  "lab.qkEmpEnable": "一拖二开关",
+  "lab.qkAacCodec": "AAC 编码",
+  "lab.f204Notice":
+    "0xF204 是 AAC 编码开关，不是一拖二（多点连接）设置。关闭后耳机会退回到 SBC 编码，音质会变差，直到重新开启。读取是安全的。修改前请先记下当前值：这里的每次写入都需要在“写入”按钮上进行两步确认。",
   "lab.qkBtName": "蓝牙名称",
   "lab.qkModel": "型号",
   "lab.emptyBytes": "（空：0 字节）",
@@ -2125,6 +2613,33 @@ const ZH: Record<MessageKey, string> = {
   "hrFota.chooseBothBins": "请同时选择左耳与右耳 .bin 文件。",
   "hrFota.chooseSingleBin": "请选择 HR .bin 固件文件。",
   "hrFota.pkgsPassed": "SHA-256 校验通过 · 防跨方案（悦虎）误刷保护已通过。",
+  // Flash safety gates (HR flash card)
+  "hrFota.batteryUnknownBlocks":
+    "未读取到电量。双耳都报告电量之前无法刷机。",
+  "hrFota.checkBoard": "固件包与当前主板匹配",
+  "hrFota.boardWaiting": "请先载入固件包。",
+  "hrFota.boardViaCatalog": "固件库中 {board} 的版本，SHA-256 一致。",
+  "hrFota.boardViaVendor": "由厂商升级服务器为 {board} 选定。",
+  "hrFota.boardViaDemo": "模拟耳机上的演示固件包。",
+  "hrFota.boardTwoBoards":
+    "两个文件是固件库中不同主板的版本，请载入配套的一对。",
+  "hrFota.boardNotHr":
+    "此文件是固件库中其他产品的版本，不是 HR 固件，不能在这里刷入。",
+  "hrFota.boardNeedsConfirm": "尚未确认适用于当前主板，请阅读下方警告。",
+  "hrFota.boardConfirmedByYou": "Studio 未能验证。你已输入 {token} 确认。",
+  "hrFota.boardConfirmTitle": "Studio 无法确认此文件适用于你的耳机",
+  "hrFota.boardOtherBoard":
+    "这是固件库中主板 {pkgBoard} 的版本，但你的耳机报告的是 {board}，两者是不同的主板。",
+  "hrFota.boardOtherBoardUnknown":
+    "这是固件库中主板 {pkgBoard} 的版本，而你的耳机没有报告自己的主板型号。",
+  "hrFota.boardUnlisted":
+    "此文件不是固件库中适用于你的主板（{board}）的版本，Studio 也无法读出 HR 文件是为哪块主板编译的。",
+  "hrFota.boardNothingKnown":
+    "耳机没有报告主板型号，此文件也不在固件库中，无法确认两者对应。",
+  "hrFota.boardConfirmRisk":
+    "刷入其他主板的固件可能导致耳机无法开机。只有在你确定这个文件就是这款机型的固件时才继续，例如救回因升级失败而读不出版本的耳机。",
+  "hrFota.boardConfirmPrompt": "如仍要继续，请输入 {token}",
+  "hrFota.boardConfirmInputLabel": "主板确认",
   "hrFota.ackBody":
     "我已了解刷入 HR 固件的风险。刷机前系统会自动备份名称、序列号与 EQ 设置，刷机完成重启前我将保持双耳在仓外。",
   "hrFota.step3": "3 · 刷入固件",
@@ -2196,6 +2711,21 @@ const ZH: Record<MessageKey, string> = {
   "firmware.badgeCommunityMod": "社区优化版",
   "firmware.badgeMod": "改包",
   "firmware.badgeBeta": "实验性测试版",
+  // Catalog advisories (what to know before choosing a build)
+  "firmware.advisoryIcloudBeta":
+    "尚未在真机上确认。同一 iCloud Connect 模块面向另外两款机型（AirPods Max V3 H25 与 Pro 2 V5.2 S505）的版本已撤回：它让一位用户的头戴式耳机出现了无法恢复的问题，降噪按键和佩戴检测失效，刷回原厂固件后也没有恢复。",
+  "firmware.advisoryEmulationOnly": "仅在模拟器中验证过，尚未在真机上确认。",
+  "firmware.advisoryArcadeChimes":
+    "此版本早于提示音修复，之后没有重新构建：提示音开头没有前置静音，音量比原厂约高 7 dB。",
+  "firmware.advisoryPatchedFallback":
+    "ULTRA 出现问题时的备用版本：只有弹窗解锁和名称修复，不含 iCloud Connect 配对模块。",
+  "firmware.advisoryChimesAndNameOnly":
+    "只包含新的提示音和默认名称修复，没有其他改动。不包含 iCloud Connect：版本号里的“ULTRA”只表示这是社区版本。",
+  "firmware.advisoryChimesOnly":
+    "只包含新的提示音，没有其他改动。不包含 iCloud Connect：版本号里的“ULTRA”只表示这是社区版本。",
+  "firmware.advisoryNameFixOnly":
+    "只包含默认名称修复，没有其他改动。不包含 iCloud Connect，也不含新的提示音：版本号里的“ULTRA”只表示这是社区版本。",
+  "firmware.advisoryBeforeFlash": "刷入此版本前请注意",
   "firmware.whatsNew": "本版更新内容",
   "firmware.auditionChimes": "试听提示音",
   "firmware.details": "查看详情",
@@ -2277,6 +2807,167 @@ const ZH: Record<MessageKey, string> = {
   "firmware.stagedNotice": "双耳均已写入并校验通过，点击下方按钮立即生效并重启。",
   "firmware.discard": "放弃更新",
   "firmware.commitReboot": "生效并重启",
+
+  // Flash safety gates (TigerBuilder flash card)
+  "firmware.checkProjectConfirmed": "机型 / 项目代号已确认",
+  "firmware.projectNeedsDevice": "请先连接耳机，以便将其机型与固件包比对。",
+  "firmware.projectMatchDetail": "固件包与耳机均为 {project}。",
+  "firmware.projectUnknownDevice":
+    "耳机没有报告自身机型，无法确认这个 {project} 固件包与它匹配。请查看下方的恢复步骤。",
+  "firmware.recoveryActive":
+    "恢复模式：已根据你输入的确认按 {project} 刷写。耳机没有报告机型。",
+  "firmware.recoveryTitle": "耳机没有报告自身机型",
+  "firmware.recoveryBody":
+    "Studio 只会把固件包刷入它对应的机型，而这副耳机没有报告自己是哪个机型。更新中断或刷错固件后可能出现这种情况。此固件包适用于 {project}{model}。使用同款芯片的机型会接受彼此的固件包，一旦刷错，通常无法在本应用内撤销。",
+  "firmware.recoveryPrompt":
+    "只有在你要恢复的正是这一机型时才继续。请输入 {project} 以确认：",
+  "firmware.recoveryInputLabel": "要恢复的耳机的机型代号",
+  "firmware.checkSideLayout": "左 / 右固件与设备匹配",
+  "firmware.sideLayoutPair": "已加载左右两份固件，将分别写入各自一侧。",
+  "firmware.sideLayoutSingle": "单份固件，不区分左右。",
+  "firmware.gateSideSpecificLeft":
+    "此文件只适用于左耳。若同时写入双耳，右耳会被刷入错误的固件。请改为从固件库或官方下载加载成对的左右固件。",
+  "firmware.gateSideSpecificRight":
+    "此文件只适用于右耳。若同时写入双耳，左耳会被刷入错误的固件。请改为从固件库或官方下载加载成对的左右固件。",
+  "firmware.gateDualCupNeedsPair":
+    "这款头戴式耳机的两个耳罩各有一颗独立芯片，使用不同的固件。单份固件只会更新其中一个耳罩。请从固件库或官方下载加载成对的左右固件。",
+  "firmware.gateDualCupNeedsPartner":
+    "另一侧耳罩没有响应。两侧必须都已互联，才能各自写入对应的固件。",
+  "firmware.gatePairNeedsPartner":
+    "已加载成对的左右固件，但另一侧没有响应。两侧必须都已互联，才能各自写入对应的固件。",
+  "firmware.gateWithheldBuild":
+    "此版本尚未在真机上确认，因此不能通过本应用刷入。请改用对应机型的官方固件或提示音包。",
+
+  // After a flash (post-flash checklist on the three flash cards)
+  "postFlash.title": "更新完成后：接下来会发生什么",
+  "postFlash.yfyReconnect":
+    "耳机会自动重启。等待约 15 秒后重新连接 Studio。",
+  "postFlash.yfyReconnectHeadset":
+    "头戴式耳机会自动重启。等待约 15 秒后重新连接 Studio。",
+  "postFlash.yfyCheckVersion": "确认本页显示的是刚刷入的版本。",
+  "postFlash.yfyChimePack":
+    "提示音包不会改变版本号，本页显示的版本保持不变。请通过听新的提示音来确认。",
+  "postFlash.yfyCase":
+    "如果两只耳机没有一起恢复连接，请把它们都放回充电仓并合盖 5 秒。",
+  "postFlash.yfyIdentity":
+    "更新可能会把蓝牙名称和序列号重置为默认值。如果出现这种情况，请在重新连接后打开「{tab}」页：如果 Studio 在更新前成功保存了原来的值，那里会提供一键{restore}；没有出现该选项时，请在该页重新填写。",
+  "postFlash.yfySettings":
+    "手势、提示音音量、自定义 EQ 等设置也可能被重置。如果之前导出过备份，可用下方的「{backup}」恢复，否则请在「{tab}」页重新设置。",
+  "postFlash.hrReconnect": "两只耳机会自动重启。请重新连接 Studio 并确认版本号。",
+  "postFlash.hrRestore":
+    "如果蓝牙名称、序列号、充电仓图标或 EQ 开关被重置，请在本卡片顶部的「{banner}」提示中点击「{restore}」。",
+  "postFlash.huilianCase":
+    "两只耳机都更新完成后，请把它们放回充电仓并合盖 5 秒。",
+  "postFlash.huilianReconnect": "重新连接 Studio，并确认两只耳机的版本号。",
+  "postFlash.repair":
+    "何时需要忽略设备并重新配对：如果手机或电脑无法重新连接、仍显示旧名称，或某项功能不见了，请在其蓝牙设置中忽略此设备，然后重新配对。重新配对后，之前在手机上为它开启的选项会恢复默认，请重新开启。",
+
+  // Firmware tab toasts and flash status (TigerBuilder flash card and catalog loader)
+  "firmware.toastChimeFailed": "无法播放该提示音",
+  "firmware.toastVerificationFailed": "校验失败",
+  "firmware.dlLeftBud": "左耳 (.bin)",
+  "firmware.dlRightBud": "右耳 (.bin)",
+  "firmware.errOfficialMissingSide": "官方下载缺少左耳或右耳文件。",
+  "firmware.errOfficialRightSha": "右耳官方固件未通过 SHA-256 校验。",
+  "firmware.toastOfficialPairLoaded": "已加载官方 {version} 左右固件",
+  "firmware.toastOfficialPairBody":
+    "左耳和右耳的 FlyCC 固件均已通过 SHA-256 校验。",
+  "firmware.toastOfficialLoaded": "已加载官方 {version}",
+  "firmware.toastOfficialSingleBody": "主系统固件已校验，可进行单机刷写。",
+  "firmware.toastOfficialBody": "官方 FlyCC 固件已通过 SHA-256 校验。",
+  "firmware.toastDownloadShaFailed": "下载的固件未通过 SHA-256 校验。",
+  "firmware.toastOfficialDownloadFailed": "官方固件下载失败",
+  "firmware.toastHashCopied": "已复制 {label} 的 SHA-256",
+  "firmware.toastShaCopied": "已复制 SHA-256",
+  "firmware.toastIncompatibleTitle": "已拦截不兼容的固件",
+  "firmware.toastIncompatibleHr":
+    "此 HR 补丁只适用于 {target}，不适用于{connected}。",
+  "firmware.toastIncompatibleHuilian":
+    "此慧联固件只适用于 {target}，不适用于{connected}。",
+  "firmware.toastIncompatibleOther": "此固件适用于其他机型或芯片方案。",
+  "firmware.yourEarbuds": "你的耳机",
+  "firmware.errCatalogRightSha":
+    "固件库中的右耳固件未通过 SHA-256 校验，请勿刷入。",
+  "firmware.toastPairLoadedVerified": "{version} 左右固件已加载并校验",
+  "firmware.toastPairCatalogBody":
+    "左耳和右耳的 SHA-256 均与 AirReps 固件库一致。",
+  "firmware.toastLeftMismatch":
+    "下载的左耳固件与固件库中的哈希不一致，请勿刷入。",
+  "firmware.toastLoadedVerified": "{version} 已加载并校验",
+  "firmware.toastHuilianLoadedBody":
+    "SHA-256、CRC-16 和 product_mode 均已校验，已载入上方的慧联刷机卡片。",
+  "firmware.toastHuilianLoadedOffline":
+    "SHA-256、CRC-16 和 product_mode 均已校验。请连接慧联耳机后刷入。",
+  "firmware.toastHuilianMismatch":
+    "下载的慧联 .up 固件与固件库中的哈希或 product_mode 不一致，请勿刷入。",
+  "firmware.toastHrLoadedBody":
+    "SHA-256 和 HR 板型均已校验，已载入下方的 HR 刷机卡片。",
+  "firmware.toastCatalogMatchBody": "SHA-256 与 AirReps 固件库一致。",
+  "firmware.toastCatalogMismatch":
+    "下载的固件与固件库中的哈希不一致，请勿刷入。",
+  "firmware.toastLoadFailed": "固件加载失败",
+  "firmware.errLoadHttp": "无法加载固件（HTTP {status}）。",
+  "firmware.statusStarting": "正在开始…",
+  "firmware.statusDisconnectedBeforeCommit":
+    "耳机在更新生效前断开了连接。没有写入任何更改，当前固件仍在运行。请重新连接后再次开始更新。",
+  "firmware.statusCommittingHeadset":
+    "头戴式耳机校验通过，正在自动生效并重启…",
+  "firmware.statusCommittingBoth": "双耳校验通过，正在自动生效并重启…",
+  "firmware.statusDoneFirmwareHeadset":
+    "固件已安装，正在重启。请等待约 15 秒，待头戴式耳机重新连接。",
+  "firmware.statusDoneFirmwareBuds":
+    "固件已安装，正在重启。请等待约 15 秒，待耳机重新连接。",
+  "firmware.statusDoneChimeHeadset":
+    "ROFS 提示音包已安装，正在重启。请等待约 15 秒，待头戴式耳机重新连接。",
+  "firmware.statusDoneChimeBuds":
+    "ROFS 提示音包已安装，正在重启。请等待约 15 秒，待耳机重新连接。",
+  "firmware.statusRofsNote":
+    "注意：仅含 ROFS 的提示音包不会改变耳机报告的系统固件版本 (0x1C07)，请核对 ROFS 哈希 (0x0431) 或通过听新的提示音来确认。",
+  "firmware.statusCancelled": "更新已取消。没有写入任何更改，当前固件仍在运行。",
+  "firmware.statusCommitted": "固件已生效。请将双耳放回充电仓并合盖 5 秒。",
+  "firmware.statusCommittedChime":
+    "ROFS 提示音包已生效。请将双耳放回充电仓并合盖 5 秒。耳机报告的系统固件版本 (0x1C07) 不会改变，这是正常现象。",
+  "firmware.toastFirmwareInstalled": "固件已安装",
+  "firmware.toastChimeInstalled": "提示音包已安装",
+  "firmware.toastRofsBody": "ROFS 已校验，正在重启。系统版本号保持不变。",
+  "firmware.toastHeadsetBody": "头戴式耳机已校验，正在重启进入新固件。",
+  "firmware.toastBudsBody": "双耳已校验，正在重启进入新固件。",
+  "firmware.toastFirmwareCommitted": "固件已生效",
+  "firmware.toastChimeCommitted": "提示音包已生效",
+  "firmware.toastWillReboot": "耳机即将重启。",
+  "firmware.toastStagedDiscarded": "已放弃暂存的更新",
+  "firmware.batteryLevel": "{label} {value}",
+  "firmware.batteryReadAt": "{levels} · 读取于 {time}",
+  "firmware.batteryMissingDetail":
+    "{levels}。{buds}没有报告电量，无法通过检查。请把双耳都从充电仓中取出。",
+  "firmware.batteryLowDetail": "{levels}。请将{buds}充电至至少 {min}%。",
+  "firmware.batteryNeedVerified": "{levels}。刷机前双耳都需要有确认过的电量读数。",
+  "firmware.listAnd": "和",
+
+  // Huilian custom EQ flash panel and preset picker (Equalizer tab)
+  "hlEq.preGainFailed": "前级增益更新失败",
+  "hlEq.readSavedFailed": "无法读取已保存的 EQ",
+  "hlEq.readCurveToast": "已从耳机闪存读取 {n} 段曲线",
+  "hlEq.readCurveBody": "前级增益 {gain} dB · {bytes} 字节",
+  "hlEq.saveFlashFailed": "保存到耳机闪存失败",
+  "hlEq.saveFlashDone": "自定义 EQ 已保存到耳机闪存（{bytes} B，共 {packets} 个数据包）",
+  "hlEq.preGainTitle": "前级增益 · 参数 0xDD",
+  "hlEq.preGainAria": "自定义 EQ 前级增益",
+  "hlEq.flashEyebrow": "耳机闪存 EQ · 指令 0x93、0x94、0xA4",
+  "hlEq.checkingSaved": "正在检查已保存的曲线…",
+  "hlEq.savedInFlash": "闪存中已保存：",
+  "hlEq.bands": "{n} 段",
+  "hlEq.preGainWord": "前级增益",
+  "hlEq.noCurve": "闪存中还没有保存自定义曲线。",
+  "hlEq.saveToFlash": "保存到闪存",
+  "hlEq.flashHelp":
+    "把上方的 10 段曲线写入耳机的 SLEQ 闪存，重启后依然保留，并启用「自定义」预设。",
+  "hlEq.presetEyebrow": "耳机 EQ 预设 · 指令 0x90 和 0xA0",
+  "hlEq.presetLabel": "耳机 EQ 预设",
+  "hlEq.presetFallback": "预设 {id}",
+  "hlEq.presetSwitchFailed": "切换预设失败",
+  "hlEq.customActive": "当前为「自定义」：你听到的就是上方的 10 段曲线。",
+  "hlEq.pickCustom": "选择「自定义」，即可让上方的 10 段曲线成为当前生效的 EQ。",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "刷机前备份 · JSON 快照",

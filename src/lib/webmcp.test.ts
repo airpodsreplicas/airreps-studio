@@ -11,7 +11,8 @@ import {
   type WebMcpToolDefinition,
 } from "./webmcp";
 import { YfyDevice, type YfySettings } from "./yfy";
-import type { YfySession } from "../session";
+import { HuilianClient, HuilianDemoTransport } from "./huilian";
+import type { HuilianSession, YfySession } from "../session";
 
 async function makeYfyAdapter(opts?: {
   fotaLocked?: boolean;
@@ -340,4 +341,57 @@ describe("Optional WebMCP agent tool surface", () => {
 
     await ctx.close();
   });
+
+  it("applies custom EQ on Huilian only when the earbuds report one", async () => {
+    async function huilianTools(customEq: boolean) {
+      const transport = new HuilianDemoTransport({ customEq });
+      const hl = new HuilianClient(transport);
+      const { info, settings } = await hl.handshakeAndRead();
+      const session: HuilianSession = {
+        id: 1,
+        kind: "demo",
+        transportName: transport.name,
+        demoProfile: customEq ? "huilian-377h3" : "huilian-presets-only",
+        connectedAt: Date.now(),
+        chipset: "huilian",
+        hl,
+        info,
+        settings,
+      };
+      const eqWrites: number[] = [];
+      const write = transport.write.bind(transport);
+      transport.write = async (data: Uint8Array) => {
+        if (data[1] === 0xa3) eqWrites.push(data.length);
+        await write(data);
+      };
+      const adapter: WebMcpHostAdapter = {
+        getSession: () => session,
+        isFotaLocked: () => false,
+        setYfySettings: vi.fn(),
+        patchHlSettings: vi.fn(),
+        patchHrSettings: vi.fn(),
+        patchYfyInfo: vi.fn(),
+      };
+      const tools = new Map(buildWebMcpTools(adapter).map((t) => [t.name, t]));
+      return { apply: tools.get("airreps_apply_eq")!, eqWrites, hl, session };
+    }
+    const gains = [3, 2, 1, 0, 0, 0, 0, 1, 2, 3];
+    const bands = gains.map((gain, i) => ({ freq: 32 * 2 ** i, gain, q: 1.4 }));
+
+    const full = await huilianTools(true);
+    const ok = await full.apply.execute({ bands });
+    expect(ok.isError).toBeFalsy();
+    expect(parseJsonResult(ok)).toMatchObject({ ok: true, mode: "live", bands: 10 });
+    expect(full.eqWrites).toHaveLength(5);
+    await full.hl.close();
+
+    // Presets-only firmware: C0 17 still says "has EQ", so only the C0 92 read can tell.
+    const presetsOnly = await huilianTools(false);
+    expect(presetsOnly.session.info.supportsEq).toBe(true);
+    const refused = await presetsOnly.apply.execute({ bands });
+    expect(refused.isError).toBe(true);
+    expect(parseJsonResult(refused).code).toBe("UNSUPPORTED_FEATURE");
+    expect(presetsOnly.eqWrites).toHaveLength(0);
+    await presetsOnly.hl.close();
+  }, 15_000);
 });

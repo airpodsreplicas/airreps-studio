@@ -26,6 +26,11 @@ describe("parseDemoQuery", () => {
     expect(parseDemoQuery("?demo=hr")).toBe("hr-v53");
     expect(parseDemoQuery("?demo=bullsuper")).toBe("hr-v53");
   });
+
+  it("offers a Huilian demo whose firmware has EQ presets only", () => {
+    expect(parseDemoQuery("?demo=huilian-presets-only")).toBe("huilian-presets-only");
+    expect(parseDemoQuery("?demo=huilian-noeq")).toBe("huilian-presets-only");
+  });
 });
 
 describe("formatAutoHandshakeError", () => {
@@ -39,6 +44,9 @@ describe("formatAutoHandshakeError", () => {
     expect(msg).toContain("SL_SPP");
     expect(msg).toContain("channel 1 / Handsfree instead of channel 3");
     expect(msg).toContain("Timeout waiting for Huilian response 0x1");
+    // The way out on a Mac is the Bridge, not another operating system.
+    expect(msg).toContain("Connect via macOS Bridge");
+    expect(msg).not.toMatch(/Windows|Linux|Android/);
   });
 
   it("omits macOS SL_SPP note on non-macOS hosts or Airoha ports", () => {

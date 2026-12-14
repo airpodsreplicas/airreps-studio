@@ -1,10 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DemoHrRaceTransport,
+  HR_UNVERIFIED_BOARD_PHRASE,
+  type HrBoardGate,
+  assessHrBoard,
   buildDemoHrFotaPackage,
   checkHrFotaCompatibility,
   flashHrTwsFota,
   getBullSuperOtaLookup,
+  hrConsentKey,
+  hrForeignImagesFromCatalog,
+  hrKnownImagesFromCatalog,
+  hrProbeBatteryFor,
+  isHrBoardCleared,
   probeHrRaceChannel,
   restoreHrOtaRecovery,
   selectHrFotaProtocol,
@@ -18,7 +26,7 @@ import {
 } from "./fota";
 import fs from "node:fs";
 import path from "node:path";
-import { COMMUNITY_FIRMWARES } from "./models";
+import { COMMUNITY_FIRMWARES, WITHHELD_FIRMWARES } from "./models";
 import {
   type ByteTransport,
   RACE_CMD,
@@ -29,6 +37,14 @@ import {
 } from "./race";
 import { HrClient } from "./hr";
 import { WebSerialTransport } from "./transport";
+
+// `flashHrTwsFota` refuses to run without a board check. The transfer tests below use
+// synthetic packages on the simulated transport, which is exactly what the "demo" source is.
+const DEMO_BOARD: HrBoardGate = {
+  connectedDeviceType: null,
+  knownImages: [],
+  source: "demo",
+};
 
 describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
   it("extracts BullSuper OTA deviceType and lookup URL from VER=", () => {
@@ -144,6 +160,7 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
       90,
       {
         hrChipModel: "AB1562AE",
+        boardGate: DEMO_BOARD,
         onProgress: (p) => stages.push(p.stage),
       },
     );
@@ -188,7 +205,7 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
       { mode: "dual", leftData, rightData },
       88,
       85,
-      { hrChipModel: "AB1562AE", onProgress: () => {} },
+      { hrChipModel: "AB1562AE", boardGate: DEMO_BOARD, onProgress: () => {} },
     );
 
     expect(agentSide).toBe("left");
@@ -216,6 +233,7 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
     await expect(
       flashHrTwsFota(race, { mode: "unified", data }, 90, 90, {
         hrChipModel: "AB1562AE",
+        boardGate: DEMO_BOARD,
         onProgress: () => {},
       }),
     ).rejects.toThrow(/integrity check/i);
@@ -246,7 +264,7 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
       { mode: "dual", leftData, rightData },
       95,
       90,
-      { hrChipModel: "AB1568", onProgress: () => {} },
+      { hrChipModel: "AB1568", boardGate: DEMO_BOARD, onProgress: () => {} },
     );
 
     expect(protocol).toBe("ab1568");
@@ -257,6 +275,587 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
     expect(transport.committedAgent).toBe(true);
     expect(transport.committedPartner).toBe(true);
     await race.close();
+  });
+
+  it("refuses an HR flash unless the package is known to be for the connected board", async () => {
+    const M03 = "A5G_BY_G23_M03_EQ2";
+    const M05 = "A5G_BY_G23_M05_ST";
+    const build = (version: string, fillByte: number) =>
+      buildDemoHrFotaPackage({ chip: "AB1562AE", version, fillByte });
+    const leftData = await build("HR_1562AE_V208_L", 0x4c);
+    const rightData = await build("HR_1562AE_V208_R", 0x52);
+    const m05Data = await build("HR_1562AE_V300", 0x11);
+    const strayData = await build("HR_1562AE_V999", 0x22);
+    const [leftPkg, rightPkg, m05Pkg, strayPkg] = await Promise.all(
+      [leftData, rightData, m05Data, strayData].map((d) => parseFotaPackage(d)),
+    );
+    const knownImages = [
+      { sha256: leftPkg.computedSha256, deviceType: M03, label: "M03 left" },
+      { sha256: rightPkg.computedSha256.toUpperCase(), deviceType: M03, label: "M03 right" },
+      { sha256: m05Pkg.computedSha256, deviceType: M05, label: "M05" },
+    ];
+    const gate = (
+      connectedDeviceType: string | null,
+      extra: Partial<HrBoardGate> = {},
+    ): HrBoardGate => ({
+      connectedDeviceType,
+      knownImages,
+      source: "file",
+      ...extra,
+    });
+
+    // Normal case: both files are catalog images for the board the earbuds report.
+    expect(assessHrBoard([leftPkg, rightPkg], gate(M03))).toEqual({
+      status: "verified",
+      via: "catalog",
+    });
+    // A catalog image for another board: only the typed name of that board clears it.
+    const otherBoard = assessHrBoard([leftPkg, rightPkg], gate(M05));
+    expect(otherBoard).toMatchObject({
+      status: "needs-confirmation",
+      kind: "other-board",
+      token: M03,
+    });
+    expect(isHrBoardCleared(otherBoard, "")).toBe(false);
+    expect(isHrBoardCleared(otherBoard, M05)).toBe(false);
+    expect(isHrBoardCleared(otherBoard, ` ${M03.toLowerCase()} `)).toBe(true);
+    // A file the catalog does not know: needs the connected board typed out.
+    expect(assessHrBoard([strayPkg], gate(M03))).toMatchObject({
+      status: "needs-confirmation",
+      kind: "unlisted",
+      token: M03,
+    });
+    // One known and one unknown file is still not a verified pair.
+    expect(assessHrBoard([leftPkg, strayPkg], gate(M03)).status).toBe(
+      "needs-confirmation",
+    );
+    // Nothing to tie file and earbuds together: a fixed phrase, never a single click.
+    const blind = assessHrBoard([strayPkg], gate(null));
+    expect(blind).toMatchObject({
+      status: "needs-confirmation",
+      kind: "nothing-known",
+      token: HR_UNVERIFIED_BOARD_PHRASE,
+    });
+    expect(isHrBoardCleared(blind, "yes")).toBe(false);
+    // A pair built for two different boards can never be flashed.
+    const mixed = assessHrBoard([leftPkg, m05Pkg], gate(M03));
+    expect(mixed.status).toBe("blocked");
+    expect(isHrBoardCleared(mixed, M03)).toBe(false);
+    expect(isHrBoardCleared(mixed, HR_UNVERIFIED_BOARD_PHRASE)).toBe(false);
+    // A file whose own SHA-256 does not hold is never matched to a catalog entry.
+    expect(
+      assessHrBoard([{ ...leftPkg, sha256Valid: false }], gate(M03)).status,
+    ).toBe("needs-confirmation");
+    // The vendor server chose the file for the reported board; without a reported
+    // board there was nothing for it to choose by.
+    expect(
+      assessHrBoard([strayPkg], gate(M03, { source: "vendor-lookup" })),
+    ).toEqual({ status: "verified", via: "vendor-lookup" });
+    expect(
+      assessHrBoard([strayPkg], gate(null, { source: "vendor-lookup" })).status,
+    ).toBe("needs-confirmation");
+
+    // The real catalog pins exactly the two bundled HR images, one per board.
+    const catalog = hrKnownImagesFromCatalog(COMMUNITY_FIRMWARES);
+    expect(catalog.map((k) => k.deviceType).sort()).toEqual([M03, M05]);
+    const m03Entry = COMMUNITY_FIRMWARES.find(
+      (f) => f.id === "hr-m03-eq2-v012-ios27",
+    )!;
+    const m03Bundled = await parseFotaPackage(
+      new Uint8Array(
+        fs.readFileSync(
+          path.resolve(
+            process.cwd(),
+            "public",
+            m03Entry.bundledUrl!.split("?")[0].replace(/^\.\//, ""),
+          ),
+        ),
+      ),
+    );
+    const realGate = (connectedDeviceType: string | null) => ({
+      connectedDeviceType,
+      knownImages: catalog,
+      source: "file" as const,
+    });
+    expect(assessHrBoard([m03Bundled], realGate(M03)).status).toBe("verified");
+    expect(assessHrBoard([m03Bundled], realGate(M05))).toMatchObject({
+      status: "needs-confirmation",
+      kind: "other-board",
+      token: M03,
+    });
+
+    // The flasher enforces the same verdicts and sends nothing when it refuses.
+    const transport = new DemoHrRaceTransport({
+      chipName: "AB1562AE",
+      agentSide: "right",
+    });
+    const race = new RaceClient(transport);
+    const probe = await probeHrRaceChannel(race, "AB1562AE");
+    const write = vi.spyOn(transport, "write");
+    const flashPair = (boardGate?: HrBoardGate, left = leftData) =>
+      flashHrTwsFota(
+        race,
+        { mode: "dual", leftData: left, rightData },
+        90,
+        90,
+        { hrChipModel: "AB1562AE", probe, boardGate, onProgress: () => {} },
+      );
+    await expect(flashPair(undefined)).rejects.toThrow(
+      /no board check was supplied/i,
+    );
+    await expect(flashPair(gate(M05))).rejects.toThrow(
+      /catalog build for A5G_BY_G23_M03_EQ2, but the earbuds report A5G_BY_G23_M05_ST.*typed board confirmation/i,
+    );
+    await expect(flashPair(gate(M05, { confirmation: M05 }))).rejects.toThrow(
+      /typed board confirmation/i,
+    );
+    await expect(flashPair(gate(M03), strayData)).rejects.toThrow(
+      /not a catalog build for A5G_BY_G23_M03_EQ2/i,
+    );
+    await expect(flashPair(gate(M03), m05Data)).rejects.toThrow(
+      /two different boards/i,
+    );
+    await expect(
+      flashHrTwsFota(race, { mode: "unified", data: strayData }, 90, 90, {
+        hrChipModel: "AB1562AE",
+        probe,
+        boardGate: gate(null),
+        onProgress: () => {},
+      }),
+    ).rejects.toThrow(/did not report a board/i);
+    expect(write).not.toHaveBeenCalled();
+    expect(transport.agentErased.length).toBe(0);
+    expect(transport.partnerErased.length).toBe(0);
+
+    // Recovery: the same refused pair goes through once the board is typed out.
+    const { commit } = await flashPair(gate(M05, { confirmation: M03 }));
+    expect(transport.agentFlash.get(0x08301000)?.[0]).toBe(0x52);
+    await commit();
+    await race.close();
+
+    // Normal case end to end: catalog pair on the matching board, no confirmation.
+    const transport2 = new DemoHrRaceTransport({
+      chipName: "AB1562AE",
+      agentSide: "left",
+    });
+    const race2 = new RaceClient(transport2);
+    const { commit: commit2 } = await flashHrTwsFota(
+      race2,
+      { mode: "dual", leftData, rightData },
+      90,
+      90,
+      { hrChipModel: "AB1562AE", boardGate: gate(M03), onProgress: () => {} },
+    );
+    expect(transport2.agentFlash.get(0x08301000)?.[0]).toBe(0x4c);
+    expect(transport2.partnerFlash.get(0x08301000)?.[0]).toBe(0x52);
+    await commit2();
+    expect(transport2.committedAgent).toBe(true);
+    await race2.close();
+  });
+
+  it("refuses an HR flash when a battery level could not be read", async () => {
+    const data = await buildDemoHrFotaPackage({
+      chip: "AB1562AE",
+      version: "HR_1562AE_V208",
+    });
+    const transport = new DemoHrRaceTransport({
+      chipName: "AB1562AE",
+      agentSide: "right",
+    });
+    const race = new RaceClient(transport);
+    const probe = {
+      ...(await probeHrRaceChannel(race, "AB1562AE")),
+      batteryAgent: null,
+      batteryPartner: null,
+    };
+    const write = vi.spyOn(transport, "write");
+    const run = (left: number | null, right: number | null) =>
+      flashHrTwsFota(race, { mode: "unified", data }, left, right, {
+        hrChipModel: "AB1562AE",
+        probe,
+        boardGate: DEMO_BOARD,
+        onProgress: () => {},
+      });
+    await expect(run(null, null)).rejects.toThrow(
+      /Battery level could not be read \(L: unknown, R: unknown\)/i,
+    );
+    await expect(run(90, null)).rejects.toThrow(
+      /Battery level could not be read \(L: 90%, R: unknown\)/i,
+    );
+    await expect(run(90, 12)).rejects.toThrow(/Battery too low/i);
+    expect(write).not.toHaveBeenCalled();
+    // Both levels known and high enough: the same call goes through.
+    const { commit } = await run(90, 85);
+    await commit();
+    expect(transport.committedAgent).toBe(true);
+    await race.close();
+  });
+
+  it("never lets one probe reading stand in for a bud it was not read from", async () => {
+    // Side known: each reading belongs to its bud.
+    const sided = { agentSide: "right" as const, batteryAgent: 10, batteryPartner: 80 };
+    expect(hrProbeBatteryFor("right", sided)).toBe(10);
+    expect(hrProbeBatteryFor("left", sided)).toBe(80);
+    // Side unknown: the lower reading counts for both, so a nearly empty connected bud
+    // cannot hide behind its partner.
+    const unsided = { agentSide: null, batteryAgent: 10, batteryPartner: 80 };
+    expect(hrProbeBatteryFor("left", unsided)).toBe(10);
+    expect(hrProbeBatteryFor("right", unsided)).toBe(10);
+    // One unread level leaves both unknown; no probe at all is unknown too.
+    expect(hrProbeBatteryFor("left", { ...unsided, batteryAgent: null })).toBeNull();
+    expect(hrProbeBatteryFor("right", { ...unsided, batteryPartner: null })).toBeNull();
+    expect(hrProbeBatteryFor("left", null)).toBeNull();
+
+    const data = await buildDemoHrFotaPackage({
+      chip: "AB1562AE",
+      version: "HR_1562AE_V208",
+    });
+    const transport = new DemoHrRaceTransport({ chipName: "AB1562AE" });
+    const race = new RaceClient(transport);
+    const base = await probeHrRaceChannel(race, "AB1562AE");
+    const write = vi.spyOn(transport, "write");
+    const run = (batteryAgent: number | null, batteryPartner: number | null) =>
+      flashHrTwsFota(race, { mode: "unified", data }, null, null, {
+        hrChipModel: "AB1562AE",
+        probe: { ...base, agentSide: null, batteryAgent, batteryPartner },
+        boardGate: DEMO_BOARD,
+        onProgress: () => {},
+      });
+    // The session reported no level and the probe cannot say which bud is which.
+    await expect(run(10, 80)).rejects.toThrow(/Battery too low \(L: 10%, R: 10%\)/);
+    await expect(run(80, 10)).rejects.toThrow(/Battery too low \(L: 10%, R: 10%\)/);
+    await expect(run(null, 80)).rejects.toThrow(
+      /Battery level could not be read \(L: unknown, R: unknown\)/,
+    );
+    expect(write).not.toHaveBeenCalled();
+    // Both readings high enough: the same call goes through.
+    const { commit } = await run(80, 85);
+    await commit();
+    expect(transport.committedAgent).toBe(true);
+    await race.close();
+  });
+
+  it("ties the typed confirmation and the acknowledgement to one exact selection", () => {
+    const a = "AA".repeat(32);
+    const b = "bb".repeat(32);
+    const key = hrConsentKey("dual", [a, b]);
+    // Case of the hash does not matter; everything else about the selection does.
+    expect(hrConsentKey("dual", [a.toLowerCase(), b.toUpperCase()])).toBe(key);
+    expect(hrConsentKey("dual", [b, a])).not.toBe(key);
+    expect(hrConsentKey("unified", [a])).not.toBe(key);
+    expect(hrConsentKey("unified", [a])).not.toBe(hrConsentKey("dual", [a]));
+    expect(hrConsentKey("unified", [a])).not.toBe(hrConsentKey("unified", [b]));
+    expect(hrConsentKey("dual", [a, b])).not.toBe(hrConsentKey("dual", [a, a]));
+    expect(hrConsentKey("dual", [])).not.toBe(hrConsentKey("unified", []));
+
+    // The card stores what was typed against that key and reads it back only for the
+    // selection it was typed for.
+    const card = fs.readFileSync("src/components/HrFotaCard.tsx", "utf8");
+    expect(card).toMatch(/const selectionKey = hrConsentKey\(/);
+    expect(card).toMatch(/const consentCurrent = consentFor === selectionKey;/);
+    expect(card).toMatch(/const boardConfirm = consentCurrent \? boardConfirmRaw : "";/);
+    expect(card).toMatch(/const ack = consentCurrent && ackRaw;/);
+  });
+
+  it("refuses a catalog build for another product, or a withheld one, on the HR card", async () => {
+    const M03 = "A5G_BY_G23_M03_EQ2";
+    const known = hrKnownImagesFromCatalog(COMMUNITY_FIRMWARES);
+    const foreign = hrForeignImagesFromCatalog([
+      ...COMMUNITY_FIRMWARES,
+      ...WITHHELD_FIRMWARES,
+    ]);
+    // The two lists never overlap, and every withheld image is on the foreign one.
+    for (const k of known) {
+      expect(foreign.some((f) => f.sha256 === k.sha256), k.label).toBe(false);
+    }
+    expect(WITHHELD_FIRMWARES.length).toBeGreaterThan(0);
+    for (const w of WITHHELD_FIRMWARES) {
+      for (const sha of [w.sha256, w.rightSha256]) {
+        expect(foreign.some((f) => f.sha256 === sha), w.id).toBe(true);
+      }
+    }
+
+    const bytesOf = (name: string) =>
+      new Uint8Array(
+        fs.readFileSync(path.resolve(process.cwd(), "public/firmware", name)),
+      );
+    const withheldBytes = bytesOf("S62_V31.6.62.15_icloud_beta_L_fota.bin");
+    const withheld = await parseFotaPackage(withheldBytes);
+    const tigerBuilder = await parseFotaPackage(bytesOf("V310.1.865.10_ultra_fota.bin"));
+    const hrImage = await parseFotaPackage(bytesOf("HR_M03_EQ2_V012_iOS27_fota.bin"));
+    const stray = await parseFotaPackage(
+      await buildDemoHrFotaPackage({ chip: "AB1562AE", version: "HR_1562AE_V999", fillByte: 0x22 }),
+    );
+    const gate = (extra: Partial<HrBoardGate> = {}): HrBoardGate => ({
+      connectedDeviceType: M03,
+      knownImages: known,
+      foreignImages: foreign,
+      source: "file",
+      ...extra,
+    });
+
+    // No source and nothing typed clears such a file: it is a hard block.
+    for (const pkg of [withheld, tigerBuilder]) {
+      for (const source of ["file", "vendor-lookup", "demo"] as const) {
+        for (const confirmation of [undefined, M03, HR_UNVERIFIED_BOARD_PHRASE]) {
+          const verdict = assessHrBoard([pkg], gate({ source, confirmation }));
+          expect(verdict).toMatchObject({ status: "blocked", kind: "not-hr" });
+          expect(isHrBoardCleared(verdict, confirmation)).toBe(false);
+        }
+      }
+      // Also as one half of a pair with a real HR image.
+      expect(assessHrBoard([hrImage, pkg], gate())).toMatchObject({
+        status: "blocked",
+        kind: "not-hr",
+      });
+    }
+
+    // The normal cases are untouched: an HR catalog image for the connected board is
+    // verified, and a file the catalog does not know still only needs the typed board.
+    expect(assessHrBoard([hrImage], gate())).toEqual({ status: "verified", via: "catalog" });
+    const unlisted = assessHrBoard([stray], gate());
+    expect(unlisted).toMatchObject({ status: "needs-confirmation", kind: "unlisted" });
+    expect(isHrBoardCleared(unlisted, M03)).toBe(true);
+
+    // And the flasher itself refuses it, typed confirmation or not, before any write.
+    const transport = new DemoHrRaceTransport({ chipName: "AB1562AE" });
+    const race = new RaceClient(transport);
+    const probe = await probeHrRaceChannel(race, "AB1562AE");
+    const write = vi.spyOn(transport, "write");
+    await expect(
+      flashHrTwsFota(race, { mode: "unified", data: withheldBytes }, 90, 90, {
+        hrChipModel: "AB1562AE",
+        probe,
+        boardGate: gate({ confirmation: M03 }),
+        onProgress: () => {},
+      }),
+    ).rejects.toThrow(/not firmware for HR earbuds.*Nothing was written/i);
+    expect(write).not.toHaveBeenCalled();
+    await race.close();
+
+    // The card passes the list, built from the visible catalog and the withheld builds.
+    const card = fs.readFileSync("src/components/HrFotaCard.tsx", "utf8");
+    expect(card).toMatch(
+      /hrForeignImagesFromCatalog\(\[\s*\.\.\.COMMUNITY_FIRMWARES,\s*\.\.\.WITHHELD_FIRMWARES,\s*\]\)/,
+    );
+    expect(card).toMatch(/foreignImages: HR_FOREIGN_IMAGES/);
+  });
+
+  it("reports a disconnect during commit as a failure unless both commit commands were sent", async () => {
+    const data = await buildDemoHrFotaPackage({
+      chip: "AB1562AE",
+      version: "HR_1562AE_V208",
+    });
+    const stage = async (transport: DemoHrRaceTransport) => {
+      const race = new RaceClient(transport);
+      const stages: string[] = [];
+      const { commit } = await flashHrTwsFota(
+        race,
+        { mode: "unified", data },
+        90,
+        90,
+        {
+          hrChipModel: "AB1562AE",
+          boardGate: DEMO_BOARD,
+          onProgress: (p) => stages.push(p.stage),
+        },
+      );
+      return { race, commit, stages };
+    };
+    const isCommit = (frame: Uint8Array, relayed: boolean) => {
+      const cmd = frame[4] | (frame[5] << 8);
+      if (!relayed) return cmd === RACE_CMD.FOTA_COMMIT;
+      // 0x0D01 relay: [peerType, peerId, inner frame…]
+      return (
+        cmd === RACE_CMD.RELAY_PASS_TO_DST &&
+        (frame[12] | (frame[13] << 8)) === RACE_CMD.FOTA_COMMIT
+      );
+    };
+
+    // 1. Link is gone before any commit command leaves: nothing was activated.
+    const early = new DemoHrRaceTransport({ chipName: "AB1562AE" });
+    const a = await stage(early);
+    await early.close();
+    await expect(a.commit()).rejects.toThrow(
+      /dropped before the commit was sent.*not activated/i,
+    );
+    expect(early.committedPartner).toBe(false);
+    expect(early.committedAgent).toBe(false);
+    expect(a.stages).not.toContain("complete");
+
+    // 2. Link drops right after the partner's commit: the connected bud must not be
+    //    reported (or committed) as done.
+    class DropAfterPartnerCommit extends DemoHrRaceTransport {
+      agentCommitSeen = false;
+      override async write(frame: Uint8Array): Promise<void> {
+        if (isCommit(frame, false)) this.agentCommitSeen = true;
+        await super.write(frame);
+        if (isCommit(frame, true)) setTimeout(() => void this.close(), 20);
+      }
+    }
+    const mid = new DropAfterPartnerCommit({ chipName: "AB1562AE" });
+    const b = await stage(mid);
+    await expect(b.commit()).rejects.toThrow(
+      /after the commit was sent to the partner bud but before it was sent to the connected bud/i,
+    );
+    expect(mid.committedPartner).toBe(true);
+    await new Promise((r) => setTimeout(r, 250));
+    expect(mid.agentCommitSeen).toBe(false);
+    expect(mid.committedAgent).toBe(false);
+    expect(b.stages).not.toContain("complete");
+
+    // 2b. Link drops while the partner's commit is still being written.
+    class DropDuringPartnerCommit extends DemoHrRaceTransport {
+      override async write(frame: Uint8Array): Promise<void> {
+        if (isCommit(frame, true)) {
+          await this.close();
+          throw new Error("write failed");
+        }
+        await super.write(frame);
+      }
+    }
+    const midWrite = new DropDuringPartnerCommit({ chipName: "AB1562AE" });
+    const b2 = await stage(midWrite);
+    await expect(b2.commit()).rejects.toThrow(
+      /while the commit was being sent to the partner bud.*cannot tell whether it arrived/i,
+    );
+    expect(midWrite.committedAgent).toBe(false);
+
+    // 3. Link drops while the connected bud's commit is being written: unknown outcome,
+    //    reported as such rather than as success.
+    class DropDuringAgentCommit extends DemoHrRaceTransport {
+      override async write(frame: Uint8Array): Promise<void> {
+        if (isCommit(frame, false)) {
+          await this.close();
+          throw new Error("write failed");
+        }
+        await super.write(frame);
+      }
+    }
+    const late = new DropDuringAgentCommit({ chipName: "AB1562AE" });
+    const c = await stage(late);
+    await expect(c.commit()).rejects.toThrow(/cannot tell whether it arrived/i);
+    expect(c.stages).not.toContain("complete");
+
+    // 4. The partner's commit is refused: the connected bud is not committed on its own.
+    //    The refusal can arrive as a bare commit reply, wrapped in the relay indication
+    //    the partner's answers really use, or as the connected bud refusing to relay.
+    class PartnerRejectsCommit extends DemoHrRaceTransport {
+      agentCommitSeen = false;
+      reply: Uint8Array = new Uint8Array();
+      private cbs = new Set<(c: Uint8Array) => void>();
+      override onData(cb: (chunk: Uint8Array) => void): () => void {
+        this.cbs.add(cb);
+        const unsub = super.onData(cb);
+        return () => {
+          this.cbs.delete(cb);
+          unsub();
+        };
+      }
+      override async write(frame: Uint8Array): Promise<void> {
+        if (isCommit(frame, false)) this.agentCommitSeen = true;
+        if (isCommit(frame, true)) {
+          queueMicrotask(() => {
+            for (const cb of this.cbs) cb(this.reply);
+          });
+          return;
+        }
+        await super.write(frame);
+      }
+    }
+    const bareReject = buildRaceFrame(
+      RACE_CMD.FOTA_COMMIT,
+      new Uint8Array([21]),
+      RACE_TYPE_RESPONSE,
+    );
+    const wrapped = (status: number) =>
+      buildRaceFrame(
+        RACE_CMD.RELAY_PASS_TO_DST,
+        new Uint8Array([
+          0x05,
+          0x06,
+          ...buildRaceFrame(RACE_CMD.FOTA_COMMIT, new Uint8Array([status]), RACE_TYPE_RESPONSE),
+        ]),
+        RACE_TYPE_INDICATION,
+      );
+    const relayRefused = buildRaceFrame(
+      RACE_CMD.RELAY_PASS_TO_DST,
+      new Uint8Array([0x01]),
+      RACE_TYPE_RESPONSE,
+    );
+    const refusals: Array<[string, Uint8Array, RegExp]> = [
+      ["bare reply", bareReject, /battery is too low/i],
+      ["wrapped partner reply", wrapped(21), /battery is too low/i],
+      ["wrapped partner reply, other status", wrapped(0x07), /Commit rejected by the earbuds \(status 0x7\)/],
+      ["relay refusal", relayRefused, /could not pass the commit on to the partner bud \(relay status 0x1\).*Neither bud was committed/i],
+    ];
+    for (const [label, reply, message] of refusals) {
+      const rejecting = new PartnerRejectsCommit({ chipName: "AB1562AE" });
+      rejecting.reply = reply;
+      const d = await stage(rejecting);
+      await expect(d.commit(), label).rejects.toThrow(message);
+      await new Promise((r) => setTimeout(r, 250));
+      expect(rejecting.agentCommitSeen, label).toBe(false);
+      expect(rejecting.committedAgent, label).toBe(false);
+      expect(d.stages, label).not.toContain("complete");
+    }
+
+    // 4b. The partner accepting its commit through the relay (status 0, wrapped) and the
+    //     connected bud accepting the relay (status 0) are not refusals.
+    class PartnerAcceptsCommit extends PartnerRejectsCommit {
+      override async write(frame: Uint8Array): Promise<void> {
+        if (isCommit(frame, true)) {
+          const cbs = (this as unknown as { cbs: Set<(c: Uint8Array) => void> }).cbs;
+          const ok = [
+            buildRaceFrame(RACE_CMD.RELAY_PASS_TO_DST, new Uint8Array([0x00]), RACE_TYPE_RESPONSE),
+            wrapped(0x00),
+          ];
+          queueMicrotask(() => {
+            for (const f of ok) for (const cb of cbs) cb(f);
+          });
+          return DemoHrRaceTransport.prototype.write.call(this, frame);
+        }
+        await super.write(frame);
+      }
+    }
+    const accepting = new PartnerAcceptsCommit({ chipName: "AB1562AE" });
+    const acc = await stage(accepting);
+    await acc.commit();
+    expect(accepting.committedPartner).toBe(true);
+    expect(accepting.committedAgent).toBe(true);
+    expect(acc.stages).toContain("complete");
+
+    // 4c. Both commits leave but the earbuds never reboot: at the deadline the message
+    //     says what was sent, and does not claim the earbuds accepted anything.
+    class SwallowsCommits extends DemoHrRaceTransport {
+      override async write(frame: Uint8Array): Promise<void> {
+        if (isCommit(frame, true) || isCommit(frame, false)) return;
+        await super.write(frame);
+      }
+    }
+    const silent = new SwallowsCommits({ chipName: "AB1562AE" });
+    const s4 = await stage(silent);
+    vi.useFakeTimers();
+    try {
+      const pending = s4.commit();
+      const settled = expect(pending).rejects.toThrow(
+        /Both commit commands were sent, but the earbuds did not reboot within 10 minutes and nothing confirmed the commit/,
+      );
+      await vi.advanceTimersByTimeAsync(10 * 60_000 + 1_000);
+      await settled;
+      await expect(pending).rejects.not.toThrow(/accepted/i);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(s4.stages).not.toContain("complete");
+
+    // 5. Normal case: both commits sent, then the reboot drops the link.
+    const ok = new DemoHrRaceTransport({ chipName: "AB1562AE" });
+    const e = await stage(ok);
+    await e.commit();
+    expect(ok.committedPartner).toBe(true);
+    expect(ok.committedAgent).toBe(true);
+    expect(e.stages).toContain("complete");
   });
 
   it("flashes AirPods Max single-unit FOTA cleanly via flashSingleFota", async () => {
@@ -358,7 +957,22 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
     };
 
     const race = new RaceClient(transport);
+    // An unknown headset model or an unread battery level stops before anything is sent.
+    const writeSpy = vi.spyOn(transport, "write");
+    await expect(
+      flashSingleFota(race, fotaData, 85, { onProgress: () => {} }),
+    ).rejects.toThrow(/did not report their model/i);
+    await expect(
+      flashSingleFota(race, fotaData, null, {
+        expectedDeviceVersion: "V310.1.901.8",
+        onProgress: () => {},
+      }),
+    ).rejects.toThrow(/Battery level could not be read/i);
+    expect(writeSpy).not.toHaveBeenCalled();
+    writeSpy.mockRestore();
+
     const { commit } = await flashSingleFota(race, fotaData, 85, {
+      expectedDeviceVersion: "V310.1.901.8",
       onProgress: () => {},
     });
     expect(erased.length).toBe(2);
@@ -506,6 +1120,8 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
     const { commit: commit2 } = await flashSingleFota(race, unknownChipData, 90, {
       allowNonAB1571: true,
       singleProtocol: "auto",
+      // Same model as the package: the flasher refuses when the device model is unknown.
+      expectedDeviceVersion: "V1.0.0.1",
       onProgress: () => {},
     });
     expect(partQueryPayloads).toEqual([

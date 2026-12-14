@@ -51,7 +51,7 @@ export const SUPPORTED_MODELS: AirRepsModelSpec[] = [
       fota: true,
       findMe: true,
       liveTranslationNote:
-        "V310.1.865.8 supports popup natively; V310.1.865.10.ULTRA restores popup and upgrades all 16 chimes to 48 kHz Hi-Fi MP3.",
+        "V310.1.865.8 supports popup natively; V310.1.865.10.ULTRA restores popup and upgrades 14 chimes to 48 kHz Hi-Fi MP3.",
     },
   },
   {
@@ -335,6 +335,36 @@ export interface ActivePartitionMap {
   rofs: ActivePartitionFingerprint;
 }
 
+/**
+ * Things a reader should know before choosing a catalog build, kept out of the free-text
+ * `notes` so the UI can show them prominently and in both languages:
+ *   - `icloudBetaUnconfirmed`: AB156x-family iCloud Connect beta. Not confirmed on
+ *     hardware; a sibling build for H25 and S505 was withdrawn after it left one user's
+ *     headset with faults that a stock reflash did not repair.
+ *   - `emulationOnly`: verified in an emulator, not on real earbuds.
+ *   - `arcadeLoudChimes`: built before the chime padding fix; no lead-in, about 7 dB louder.
+ *   - `patchedFallback`: the popup-only build without the pairing module.
+ *   - `chimesAndNameOnly`, `chimesOnly`, `nameFixOnly`: packs that carry the ULTRA tag but
+ *     hold only what the name says. None of them includes iCloud Connect; readers took
+ *     "ULTRA" to mean the full build.
+ */
+export type FirmwareAdvisory =
+  | "icloudBetaUnconfirmed"
+  | "emulationOnly"
+  | "arcadeLoudChimes"
+  | "patchedFallback"
+  | "chimesAndNameOnly"
+  | "chimesOnly"
+  | "nameFixOnly";
+
+/** Advisories that describe a role rather than a risk are shown in a neutral tone. */
+export const INFO_FIRMWARE_ADVISORIES: ReadonlySet<FirmwareAdvisory> = new Set([
+  "patchedFallback",
+  "chimesAndNameOnly",
+  "chimesOnly",
+  "nameFixOnly",
+]);
+
 export interface CommunityFirmwareEntry {
   id: string;
   modelId: string;
@@ -350,6 +380,8 @@ export interface CommunityFirmwareEntry {
   recommended?: boolean;
   /** True for newly ported community firmware builds awaiting broader real-hardware field confirmation. */
   experimental?: boolean;
+  /** Shown as a visible line on the catalog row and before flashing, in both languages. */
+  advisories?: FirmwareAdvisory[];
   notes: string;
   /** FOTA header SHA-256 (for dual-LR entries, Left bud header SHA-256). */
   sha256?: string;
@@ -368,6 +400,78 @@ export interface CommunityFirmwareEntry {
   releaseNotes?: { title: string; items: string[] }[];
 }
 
+/**
+ * Builds that ship in `public/firmware/` but are not offered anywhere in the app.
+ *
+ * The AirPods 4 V2 TB (S62 and S65) iCloud Connect betas await a hardware confirmation:
+ * nobody has run them on real earbuds yet. Until the fix to the chip check they could not be
+ * flashed at all, because no S62 or S65 package passed it. They stay unavailable now that
+ * the official and chime packages for those two projects can be flashed. To list one again
+ * after it has been confirmed on hardware, move its entry back into `COMMUNITY_FIRMWARES`.
+ *
+ * The flash card refuses a local file whose header SHA-256 is listed here (see
+ * `isWithheldFirmwareSha`), so keeping the files on disk does not make them flashable.
+ */
+export const WITHHELD_FIRMWARES: CommunityFirmwareEntry[] = [
+  {
+    id: "s62-62.15-icloud-beta",
+    modelId: "airpods4-v3-tb",
+    targetProject: "S62",
+    version: "V31.6.62.15.ULTRA_ICLOUD (AirPods 4 V2 TB AB1563E · iCloud Connect + Chimes)",
+    chip: "AB1563E",
+    channel: "community-mod",
+    experimental: true,
+    advisories: ["icloudBetaUnconfirmed"],
+    notes:
+      "Experimental Beta: adds real Apple iCloud Connect (Xtensa LX6 MagicPairing CID 0x0030, Flash L2CAP InfoReq/InfoRsp wrapper, RFC 5297 AES-SIV, dual-bud AWS-MCE key sync, and BLE RPA rotation) plus 10 padded 48 kHz AirPods chimes and \"AirPods\" default name fix on AirPods 4 V2 TB (S62 / AB1563E). Host & static verified; flash at your own discretion or use the zero-code-edit Chimes Pack below.",
+    sha256: "f4490e67494b610fef4c6704f8671edc2d05f5e3553bab62d54e2eaf194f6a88",
+    rightSha256: "6d2c6ee4bdbcf97542406b3c10953f2617da2429214403cb9cc8b3d874a8fc10",
+    bundledLeftUrl: "./firmware/S62_V31.6.62.15_icloud_beta_L_fota.bin?v=f4490e67",
+    bundledRightUrl: "./firmware/S62_V31.6.62.15_icloud_beta_R_fota.bin?v=6d2c6ee4",
+    features: [
+      "Apple iCloud Connect (Xtensa MagicPairing Beta)",
+      "AirPods 4 V2 TB (S62 / AB1563E) dual L+R",
+      "Dual-bud AWS-MCE key sync",
+      "10 padded 48 kHz AirPods chimes",
+      "Default name fixed (AirPods)",
+    ],
+  },
+  {
+    id: "s65-65.6-icloud-beta",
+    modelId: "airpods4-v3-tb",
+    targetProject: "S65",
+    version: "V31.6.65.6.ULTRA_ICLOUD (AirPods 4 V2 TB AB1562E · iCloud Connect + Chimes)",
+    chip: "AB1562E",
+    channel: "community-mod",
+    experimental: true,
+    advisories: ["icloudBetaUnconfirmed"],
+    notes:
+      "Experimental Beta: adds real Apple iCloud Connect (Xtensa LX6 MagicPairing CID 0x0030, Flash L2CAP InfoReq/InfoRsp wrapper, RFC 5297 AES-SIV, dual-bud AWS-MCE key sync, and BLE RPA rotation) plus 10 padded 48 kHz AirPods chimes and \"AirPods\" default name fix on AirPods 4 V2 TB (S65 / AB1562E). Host & static verified; flash at your own discretion or use the zero-code-edit Chimes Pack below.",
+    sha256: "93389634ef34ba950d3e76d2fb01366a6404c0851ea552f707d1c1697bd1b8b4",
+    rightSha256: "3bd6bce5eddcb6494722b7fadd6fdedf0e4d78af27cede6b9d5538d6fd2e3850",
+    bundledLeftUrl: "./firmware/S65_V31.6.65.6_icloud_beta_L_fota.bin?v=93389634",
+    bundledRightUrl: "./firmware/S65_V31.6.65.6_icloud_beta_R_fota.bin?v=3bd6bce5",
+    features: [
+      "Apple iCloud Connect (Xtensa MagicPairing Beta)",
+      "AirPods 4 V2 TB (S65 / AB1562E) dual L+R",
+      "Dual-bud AWS-MCE key sync",
+      "10 padded 48 kHz AirPods chimes",
+      "Default name fixed (AirPods)",
+    ],
+  },
+];
+
+const WITHHELD_FIRMWARE_SHAS: ReadonlySet<string> = new Set(
+  WITHHELD_FIRMWARES.flatMap((f) => [f.sha256, f.rightSha256])
+    .filter((sha): sha is string => Boolean(sha))
+    .map((sha) => sha.toLowerCase()),
+);
+
+/** True when a package's header SHA-256 belongs to a build that is deliberately not offered. */
+export function isWithheldFirmwareSha(sha256: string | null | undefined): boolean {
+  return Boolean(sha256 && WITHHELD_FIRMWARE_SHAS.has(sha256.toLowerCase()));
+}
+
 export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
   {
     id: "s705-705.59-ultra",
@@ -377,7 +481,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     channel: "community-mod",
     recommended: true,
     notes:
-      "Built specifically from official Pro 2 V5.3 TB (S705) 705.59: adds Apple iCloud Connect (MagicPairing CID 0x0030 with AES-SIV key ratcheting, L/R bud AWS key sync, and BLE RPA rotation), keeps all Pro 2 ANC/acoustic drivers and stock HFP/SCO Live Translation compatibility untouched, upgrades 14 chimes to 15% gentler (-1.5 dB) padded zero-cutoff 48 kHz AirPods Pro tones, adds directional up/down volume clicks, fixes the \"cc ultimate\" default name, and makes the iOS popup default ON.",
+      "Built specifically from official Pro 2 V5.3 TB (S705) 705.59: adds Apple iCloud Connect (MagicPairing CID 0x0030 with AES-SIV key ratcheting, L/R bud AWS key sync, and BLE RPA rotation), keeps all Pro 2 ANC/acoustic drivers and stock HFP/SCO Live Translation compatibility untouched, upgrades 14 chimes to padded zero-cutoff 48 kHz AirPods Pro tones, adds directional up/down volume clicks, fixes the \"cc ultimate\" default name, and makes the iOS popup default ON.",
     sha256: "bfbd4a7ef6f36d8b154837185b111bd355b777373b8f8baeba1098e98ddf1c18",
     activePartitions: {
       cm4: {
@@ -426,7 +530,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       {
         title: "Sound",
         items: [
-          "14 chimes upgraded to 48 kHz AirPods Pro tones (connect, disconnect, ANC on/off, Adaptive, Transparency, low battery, mic mute, error, Find My), tuned 15% gentler (-1.5 dB) on non-slider chimes with Airoha-safe leading DAC pre-roll, trailing DSP EOF padding, and smooth fade-outs so chimes never cut off early.",
+          "14 chimes upgraded to 48 kHz AirPods Pro tones (connect, disconnect, ANC on/off, Adaptive, Transparency, low battery, mic mute, error, Find My), with Airoha-safe leading DAC pre-roll, trailing DSP EOF padding, and smooth fade-outs so chimes never cut off early. The build lowers the non-slider chimes by 1.5 dB as one of its steps; that is not a measured difference from stock, and the finished chimes play at close to stock level (some slightly louder, some quieter).",
           "Directional stem volume clicks: +1 semitone when swiping up, -1 semitone when swiping down, with distinct max and min clicks.",
           "Stock Pro 2 V5.3 TB DSP and ANC calibration remain 100% bit-identical to official 705.59.",
         ],
@@ -488,7 +592,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     channel: "community-mod",
     recommended: true,
     notes:
-      "The firmware these buds deserve: official 865.10 upgraded with real Apple iCloud Connect (MagicPairing CID 0x0030 with AES-SIV key ratcheting, L/R bud AWS sync, and BLE RPA rotation), Live Translation verified working, popup restored (default ON), 15% gentler (-1.5 dB) padded zero-cutoff 48 kHz AirPods Pro chimes, directional up/down volume clicks, and the \"cc ultimate\" default name fixed to \"AirPods Pro\".",
+      "The firmware these buds deserve: official 865.10 upgraded with real Apple iCloud Connect (MagicPairing CID 0x0030 with AES-SIV key ratcheting, L/R bud AWS sync, and BLE RPA rotation), Live Translation verified working, popup restored (default ON), 14 padded zero-cutoff 48 kHz AirPods Pro chimes, directional up/down volume clicks, and the \"cc ultimate\" default name fixed to \"AirPods Pro\".",
     sha256: "b3338c11501c75234e7951f665732349230c578405b9600715e8bd7d61bf7264",
     activePartitions: {
       cm4: {
@@ -525,7 +629,6 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "Directional up/down volume clicks",
       "Popup restored & defaults ON",
       "Default name fixed (AirPods Pro)",
-      "No idle hiss",
     ],
     releaseNotes: [
       {
@@ -539,8 +642,8 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
         title: "Sound",
         items: [
           "New chime set that sounds like real AirPods Pro: connect, disconnect, ANC on/off, Adaptive, Transparency, low battery, mic mute, error and Find My.",
-          "Every chime re-encoded at 48 kHz / 64–80 kbps (stock is 32 kbps) and tuned 15% gentler (-1.5 dB) on non-slider chimes, with Airoha-safe leading DAC pre-roll, trailing DSP EOF padding, and smooth fade-outs so chimes never cut off early.",
-          "No more digital buzz or hiss in silence (fixed from 865.8).",
+          "Every chime re-encoded at 48 kHz / 64–80 kbps (stock is 32 kbps), with Airoha-safe leading DAC pre-roll, trailing DSP EOF padding, and smooth fade-outs so chimes never cut off early. The build lowers the non-slider chimes by 1.5 dB as one of its steps; that is not a measured difference from stock, and the finished chimes play at close to stock level (some slightly louder, some quieter).",
+          "Idle noise is whatever official 865.10 gives you: the DSP image is bit-identical to stock 865.10 and this build does not touch the idle path.",
           "Directional stem volume clicks: +1 semitone going up, -1 semitone going down, with distinct max and min clicks.",
         ],
       },
@@ -567,8 +670,9 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V310.1.865.10.PATCH (Stock Chimes + Popup)",
     chip: "AB1571AM_Earbuds",
     channel: "community-mod",
+    advisories: ["patchedFallback"],
     notes:
-      "Minimal patch on top of official 865.10: unlocks the iOS popup unconditionally (0xFC04 gate bypassed + default ON), fixes the \"cc ultimate\" default name to \"AirPods Pro\", tags NVDM 0xFC06 as V310.1.865.10.PATCH, and keeps stock chimes untouched.",
+      "Minimal patch on top of official 865.10, without the iCloud Connect pairing module that ULTRA adds: unlocks the iOS popup unconditionally (0xFC04 gate bypassed + default ON), fixes the \"cc ultimate\" default name to \"AirPods Pro\", tags NVDM 0xFC06 as V310.1.865.10.PATCH, and keeps stock chimes untouched.",
     sha256: "38793ed3141774f75d27fd039815ceca15a1539c0a24161f38970a4d51b44f99",
     activePartitions: {
       cm4: {
@@ -589,6 +693,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "Unconditional popup unlock",
       "Default name fixed (AirPods Pro)",
       "Stock ROFS chimes",
+      "No pairing module",
     ],
   },
   {
@@ -597,6 +702,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V310.1.865.10.ARCADE (Popup + 8-Bit Meme Chimes)",
     chip: "AB1571AM_Earbuds",
     channel: "community-mod",
+    advisories: ["arcadeLoudChimes"],
     notes:
       "Fun 8-bit retro arcade sound pack (coin connect, power-up ANC, retro disconnect) with unconditional popup unlock, default name fixed to \"AirPods Pro\", and NVDM 0xFC06 tagged as V310.1.865.10.ARCADE.",
     sha256: "1f5ba9c5954fcf07886fbdeceb82b477767630ce07a52792c7494c4ae1d13ae6",
@@ -671,8 +777,11 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     chip: "AB1571AM_Earbuds",
     channel: "community-mod",
     recommended: true,
+    // Checked in an emulator only. No test on real S605 earbuds is on record.
+    experimental: true,
+    advisories: ["emulationOnly"],
     notes:
-      "Built natively from official AirPods 4 V3 TB (S605) 605.27: adds real Apple iCloud Connect (MagicPairing CID 0x0030 with AES-SIV key ratcheting, L/R bud AWS sync, and BLE RPA rotation), unlocks iOS popup (default ON), upgrades 14 chimes to padded zero-cutoff 48 kHz AirPods tones, fixes the default Bluetooth name to \"AirPods\", and keeps stock S605 DSP/ANC 100% bit-identical.",
+      "Built natively from official AirPods 4 V3 TB (S605) 605.27: adds real Apple iCloud Connect (MagicPairing CID 0x0030 with AES-SIV key ratcheting, L/R bud AWS sync, and BLE RPA rotation), unlocks iOS popup (default ON), upgrades 14 chimes to padded zero-cutoff 48 kHz AirPods tones, adds directional up/down volume clicks, fixes the default Bluetooth name to \"AirPods\", and keeps stock S605 DSP/ANC 100% bit-identical.",
     sha256: "be717533814403b6129b1bec3486d35f3594c1bde00ce4c9638afded317d6bae",
     activePartitions: {
       cm4: {
@@ -698,11 +807,15 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       { label: "Adaptive", url: "./chimes/ultra/YFY_NT_Noise_Adaptive.mp3?v=82edc4e2" },
       { label: "Low Battery", url: "./chimes/ultra/YFY_NT_Low_Bat.mp3?v=82edc4e2" },
       { label: "Find My", url: "./chimes/ultra/Doorbell.mp3?v=82edc4e2" },
+      { label: "Volume click", url: "./chimes/ultra/YFY_NT_Slide_normal.mp3?v=82edc4e2" },
+      { label: "Volume max", url: "./chimes/ultra/YFY_NT_Slide_max.mp3?v=82edc4e2" },
+      { label: "Volume min", url: "./chimes/ultra/YFY_NT_Slide_min.mp3?v=82edc4e2" },
     ],
     features: [
       "Apple iCloud Connect (MagicPairing)",
       "AirPods 4 V3 TB (S605) native",
       "Padded zero-cutoff 48 kHz chimes",
+      "Directional up/down volume clicks",
       "Popup unlocked & defaults ON",
       "Default name fixed (AirPods)",
       "Stock S605 DSP & ANC untouched",
@@ -717,7 +830,8 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       {
         title: "Sound & Identity",
         items: [
-          "14 chimes upgraded to 48 kHz AirPods tones (-1.5 dB gentler, padded zero-cutoff tails).",
+          "14 chimes upgraded to 48 kHz AirPods tones with padded zero-cutoff tails. The build lowers the non-slider chimes by 1.5 dB as one of its steps; that is not a measured difference from stock.",
+          "Directional stem volume clicks: +1 semitone going up, -1 semitone going down, with distinct max and min clicks.",
           "Default Bluetooth name fixed from \"cc ultimate\" to \"AirPods\" across rodata and NVDM, with popup unlocked & default ON and NVDM 0xFC06 tagged V310.1.605.27.ULTRA.v1.5.0.",
         ],
       },
@@ -763,6 +877,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V310.6.25.13.ULTRA (AirPods Max V3 Metal · Chimes + Name)",
     chip: "AB1562AE",
     channel: "community-mod",
+    advisories: ["chimesAndNameOnly"],
     recommended: true,
     notes:
       "Chime & Identity Pack for AirPods Max V3 TB Metal (H25, dual AB1562AE): upgrades 10 YFY chimes to padded 48 kHz AirPods tones and fixes the default Bluetooth name from \"cc ultra max\" to \"AirPods Max\" with zero executable code edits.",
@@ -781,6 +896,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "10 padded 48 kHz AirPods chimes",
       "Default name fixed (AirPods Max)",
       "Zero executable code changes",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -791,6 +907,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     chip: "AB1561M",
     channel: "community-mod",
     experimental: true,
+    advisories: ["icloudBetaUnconfirmed"],
     notes:
       "Experimental Beta: adds real Apple iCloud Connect (Xtensa LX6 MagicPairing CID 0x0030, RFC 5297 AES-SIV, dynamic BR/EDR Link Key injection, NVKEY 0xFC20 persistence, and BLE RPA rotation) plus \"AirPods Max\" default name fix on AirPods Max V3P USB-C (H230, single-unit AB1561M). Pair with the standalone ROFS Chimes Pack below for upgraded chimes.",
     sha256: "3da85f9c3d1f7f61518e85930f4905e723068651a914a42da176e4ef8fdf7412",
@@ -808,6 +925,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V152.6.230.5.ULTRA_FS (AirPods Max V3P · Chimes Pack)",
     chip: "AB1561M",
     channel: "community-mod",
+    advisories: ["chimesOnly"],
     recommended: true,
     notes:
       "Standalone ROFS chime pack for AirPods Max V3P USB-C (H230, single-unit AB1561M): upgrades 9 chimes (including gentle Digital Crown click) to padded 16 kHz 64 kbps AirPods tones without touching the headset OS.",
@@ -817,6 +935,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "AirPods Max V3P (H230) ROFS only",
       "9 padded 64 kbps AirPods chimes",
       "OS & calibration untouched",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -826,6 +945,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V152.6.230.5.ULTRA (AirPods Max V3P · Name Fix)",
     chip: "AB1561M",
     channel: "community-mod",
+    advisories: ["nameFixOnly"],
     notes:
       "OS FOTA for AirPods Max V3P (H230): fixes default Bluetooth name from \"cc pro max\" to \"AirPods Max\" across NVKEYs 0xF202/0x3900/0x3901 and rodata with zero Xtensa instruction edits.",
     sha256: "a49b69f92dd86a81de856bf2c8412a55ee0f25db4ed2ec117e1a2a88264481ad",
@@ -834,6 +954,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "AirPods Max V3P (H230) OS FOTA",
       "Default name fixed (AirPods Max)",
       "Zero executable code changes",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -844,6 +965,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     chip: "AB1561M",
     channel: "community-mod",
     experimental: true,
+    advisories: ["icloudBetaUnconfirmed"],
     notes:
       "Experimental Beta: adds real Apple iCloud Connect (Xtensa LX6 MagicPairing CID 0x0030, RFC 5297 AES-SIV, dynamic BR/EDR Link Key injection, and BLE RPA rotation) plus \"AirPods Max\" default name fix on AirPods Max V2 (H20 .126 branch). Pair with the standalone ROFS Chimes Pack below for upgraded chimes.",
     sha256: "2ad977e6ce35c2d0bd09e4e4e56a42e4d8ac0e54f506929345ef66e80bdfd76d",
@@ -862,6 +984,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     chip: "AB1561M",
     channel: "community-mod",
     experimental: true,
+    advisories: ["icloudBetaUnconfirmed"],
     notes:
       "Experimental Beta: adds real Apple iCloud Connect (Xtensa LX6 MagicPairing CID 0x0030, RFC 5297 AES-SIV, dynamic BR/EDR Link Key injection, and BLE RPA rotation) plus \"AirPods Max\" default name fix on AirPods Max V2 (H20 .125 branch). Pair with the standalone ROFS Chimes Pack below for upgraded chimes.",
     sha256: "d60da8e189d31b5557d8801a0df684eb49f744aebd39e0865a8509464aee660d",
@@ -879,6 +1002,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V152.6.20.126.ULTRA_FS (AirPods Max V2 · Chimes Pack)",
     chip: "AB1561M",
     channel: "community-mod",
+    advisories: ["chimesOnly"],
     recommended: true,
     notes:
       "Standalone ROFS chime pack for AirPods Max V2 Lightning (H20, works on both .125 & .126 branches): upgrades 9 chimes to padded 16 kHz 64 kbps AirPods tones without touching the headset OS.",
@@ -888,6 +1012,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "AirPods Max V2 (H20 .125/.126) ROFS only",
       "9 padded 64 kbps AirPods chimes",
       "OS & calibration untouched",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -897,6 +1022,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V152.6.20.126.ULTRA (AirPods Max V2 .126 · Name Fix)",
     chip: "AB1561M",
     channel: "community-mod",
+    advisories: ["nameFixOnly"],
     notes:
       "OS FOTA for AirPods Max V2 (H20 .126 branch): fixes default Bluetooth name from \"cc pro max\" to \"AirPods Max\" in NVKEYs 0xF202/0x3900/0x3901 with 0 bytes changed in executable firmware.",
     sha256: "2bb31fce8f9349c966ff3e7dd00dd7e61fe495e70874ba2e4786bec9d3b8c02c",
@@ -905,6 +1031,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "AirPods Max V2 (H20 .126 branch)",
       "Default name fixed (AirPods Max)",
       "Zero executable code changes",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -914,6 +1041,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V152.6.20.125.ULTRA (AirPods Max V2 .125 · Name Fix)",
     chip: "AB1561M",
     channel: "community-mod",
+    advisories: ["nameFixOnly"],
     notes:
       "OS FOTA for AirPods Max V2 (H20 .125 branch): fixes default Bluetooth name from \"cc pro max\" to \"AirPods Max\" in NVKEYs 0xF202/0x3900/0x3901 with 0 bytes changed in executable firmware.",
     sha256: "529481dac8974a922810dcb44e819242b7a10dfc1cc6d952e9e7336ef8132eac",
@@ -922,6 +1050,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "AirPods Max V2 (H20 .125 branch)",
       "Default name fixed (AirPods Max)",
       "Zero executable code changes",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -931,6 +1060,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V310.6.505.190.ULTRA (Pro 2 V5.2 TB · Chimes + Name)",
     chip: "AB1562AE",
     channel: "community-mod",
+    advisories: ["chimesAndNameOnly"],
     recommended: true,
     notes:
       "Chime & Identity Pack built from official latest Pro 2 V5.2 TB (S505) 505.190: upgrades 10 chimes to padded 48 kHz AirPods Pro tones and fixes default Bluetooth name from \"cc ultra\" to \"AirPods Pro\" with zero executable code edits.",
@@ -949,28 +1079,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "10 padded 48 kHz AirPods Pro chimes",
       "Default name fixed (AirPods Pro)",
       "Zero executable code changes",
-    ],
-  },
-  {
-    id: "s62-62.15-icloud-beta",
-    modelId: "airpods4-v3-tb",
-    targetProject: "S62",
-    version: "V31.6.62.15.ULTRA_ICLOUD (AirPods 4 V2 TB AB1563E · iCloud Connect + Chimes)",
-    chip: "AB1563E",
-    channel: "community-mod",
-    experimental: true,
-    notes:
-      "Experimental Beta: adds real Apple iCloud Connect (Xtensa LX6 MagicPairing CID 0x0030, Flash L2CAP InfoReq/InfoRsp wrapper, RFC 5297 AES-SIV, dual-bud AWS-MCE key sync, and BLE RPA rotation) plus 10 padded 48 kHz AirPods chimes and \"AirPods\" default name fix on AirPods 4 V2 TB (S62 / AB1563E). Host & static verified; flash at your own discretion or use the zero-code-edit Chimes Pack below.",
-    sha256: "f4490e67494b610fef4c6704f8671edc2d05f5e3553bab62d54e2eaf194f6a88",
-    rightSha256: "6d2c6ee4bdbcf97542406b3c10953f2617da2429214403cb9cc8b3d874a8fc10",
-    bundledLeftUrl: "./firmware/S62_V31.6.62.15_icloud_beta_L_fota.bin?v=f4490e67",
-    bundledRightUrl: "./firmware/S62_V31.6.62.15_icloud_beta_R_fota.bin?v=6d2c6ee4",
-    features: [
-      "Apple iCloud Connect (Xtensa MagicPairing Beta)",
-      "AirPods 4 V2 TB (S62 / AB1563E) dual L+R",
-      "Dual-bud AWS-MCE key sync",
-      "10 padded 48 kHz AirPods chimes",
-      "Default name fixed (AirPods)",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -980,6 +1089,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V31.6.62.15.ULTRA (AirPods 4 V2 TB AB1563E · Chimes + Name)",
     chip: "AB1563E",
     channel: "community-mod",
+    advisories: ["chimesAndNameOnly"],
     notes:
       "Chime & Identity Pack for AirPods 4 V2 TB (S62, AB1563E): upgrades 10 chimes to padded 48 kHz AirPods tones and fixes default Bluetooth name from \"cc pro\" to \"AirPods\" with zero executable code edits.",
     sha256: "6e6414540a321d7f5271ee722c524a71059f161021e7cb432413dfd5f8693ab1",
@@ -991,28 +1101,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "10 padded 48 kHz AirPods chimes",
       "Default name fixed (AirPods)",
       "Zero executable code changes",
-    ],
-  },
-  {
-    id: "s65-65.6-icloud-beta",
-    modelId: "airpods4-v3-tb",
-    targetProject: "S65",
-    version: "V31.6.65.6.ULTRA_ICLOUD (AirPods 4 V2 TB AB1562E · iCloud Connect + Chimes)",
-    chip: "AB1562E",
-    channel: "community-mod",
-    experimental: true,
-    notes:
-      "Experimental Beta: adds real Apple iCloud Connect (Xtensa LX6 MagicPairing CID 0x0030, Flash L2CAP InfoReq/InfoRsp wrapper, RFC 5297 AES-SIV, dual-bud AWS-MCE key sync, and BLE RPA rotation) plus 10 padded 48 kHz AirPods chimes and \"AirPods\" default name fix on AirPods 4 V2 TB (S65 / AB1562E). Host & static verified; flash at your own discretion or use the zero-code-edit Chimes Pack below.",
-    sha256: "93389634ef34ba950d3e76d2fb01366a6404c0851ea552f707d1c1697bd1b8b4",
-    rightSha256: "3bd6bce5eddcb6494722b7fadd6fdedf0e4d78af27cede6b9d5538d6fd2e3850",
-    bundledLeftUrl: "./firmware/S65_V31.6.65.6_icloud_beta_L_fota.bin?v=93389634",
-    bundledRightUrl: "./firmware/S65_V31.6.65.6_icloud_beta_R_fota.bin?v=3bd6bce5",
-    features: [
-      "Apple iCloud Connect (Xtensa MagicPairing Beta)",
-      "AirPods 4 V2 TB (S65 / AB1562E) dual L+R",
-      "Dual-bud AWS-MCE key sync",
-      "10 padded 48 kHz AirPods chimes",
-      "Default name fixed (AirPods)",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -1022,6 +1111,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V31.6.65.6.ULTRA (AirPods 4 V2 TB AB1562E · Chimes + Name)",
     chip: "AB1562E",
     channel: "community-mod",
+    advisories: ["chimesAndNameOnly"],
     notes:
       "Chime & Identity Pack for AirPods 4 V2 TB (S65, AB1562E): upgrades 10 chimes to padded 48 kHz AirPods tones and fixes default Bluetooth name from \"cc ultra\" to \"AirPods\" with zero executable code edits.",
     sha256: "fe79de582a17e45aee63af5456398bb29ff8cb54d203c60e6c96394fee7bfe5c",
@@ -1033,6 +1123,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "10 padded 48 kHz AirPods chimes",
       "Default name fixed (AirPods)",
       "Zero executable code changes",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -1043,6 +1134,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     chip: "AB1562E",
     channel: "community-mod",
     experimental: true,
+    advisories: ["icloudBetaUnconfirmed"],
     notes:
       "Experimental Beta: adds real Apple iCloud Connect (Xtensa LX6 MagicPairing CID 0x0030, Flash L2CAP InfoReq/InfoRsp wrapper, RFC 5297 AES-SIV, dual-bud AWS-MCE key sync, and BLE RPA rotation) plus 10 padded 48 kHz AirPods chimes and \"AirPods\" default name fix on AirPods 3 V1E TB (S45). Host & static verified; flash at your own discretion or use the zero-code-edit Chimes Pack below.",
     sha256: "15447ed10d77eccebdccb10f8fb6071c178f6a7b8d798016866a41607bdbe5a4",
@@ -1064,6 +1156,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V31.6.45.153.ULTRA (AirPods 3 V1E TB · Chimes + Name)",
     chip: "AB1562E",
     channel: "community-mod",
+    advisories: ["chimesAndNameOnly"],
     recommended: true,
     notes:
       "Chime & Identity Pack for AirPods 3 V1E TB (S45, AB1562E): upgrades 10 chimes to padded 48 kHz AirPods tones and fixes default Bluetooth name from \"cc ultra\" to \"AirPods\" with zero executable code edits.",
@@ -1076,6 +1169,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "10 padded 48 kHz AirPods chimes",
       "Default name fixed (AirPods)",
       "Zero executable code changes",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -1086,6 +1180,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     chip: "AB1562E",
     channel: "community-mod",
     experimental: true,
+    advisories: ["icloudBetaUnconfirmed"],
     notes:
       "Experimental Beta: adds real Apple iCloud Connect (Xtensa LX6 MagicPairing CID 0x0030, Flash L2CAP InfoReq/InfoRsp wrapper, RFC 5297 AES-SIV, dual-bud AWS-MCE key sync, and BLE RPA rotation) plus 10 padded 48 kHz AirPods chimes and \"AirPods\" default name fix on Classic AirPods 2 V3E TB (S235). Host & static verified; flash at your own discretion or use the zero-code-edit Chimes Pack below.",
     sha256: "1656d3a2b699c5ccb2802720736723864b650722131d872f385f2a6682e8f5cc",
@@ -1107,6 +1202,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V31.6.235.138.ULTRA (AirPods 2 V3E TB · Chimes + Name)",
     chip: "AB1562E",
     channel: "community-mod",
+    advisories: ["chimesAndNameOnly"],
     recommended: true,
     notes:
       "Chime & Identity Pack for Classic AirPods 2 V3E TB (S235, AB1562E): upgrades 10 chimes to padded 48 kHz AirPods tones and fixes default Bluetooth name from \"cc ultra\" to \"AirPods\" with zero executable code edits.",
@@ -1119,6 +1215,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "10 padded 48 kHz AirPods chimes",
       "Default name fixed (AirPods)",
       "Zero executable code changes",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -1198,6 +1295,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "2312191611.ULTRA (H2S Ultra · 48 kHz AirPods Pro Chime Pack)",
     chip: "SL6801 (2 MB)",
     channel: "community-mod",
+    advisories: ["chimesOnly"],
     experimental: true,
     notes:
       "Zero-code-edit 48 kHz AirPods Pro Chime Pack built on official StarFun H2S Ultra (2312191611, 6B34 / A3048, 2 MB SL6801). Replaces TONE chimes with padded 48 kHz AirPods Pro tones and mono 16-bit volume clicks while keeping FIRM, OTAP (0x1D2000), and PSMP (0x1FC000) strictly untouched. Preserves live EQ2P calibration automatically.",
@@ -1217,6 +1315,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "Zero executable code edits (FIRM untouched)",
       "Exact lock: H2S Ultra · SL6801 · 2 MB",
       "Auto-preserves live EQ2P calibration",
+      "Does not include iCloud Connect",
     ],
     releaseNotes: [
       {
@@ -1252,6 +1351,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "2311131723.ULTRA (H2SPro · 48 kHz AirPods Pro Chime Pack)",
     chip: "SL6801 (2 MB)",
     channel: "community-mod",
+    advisories: ["chimesOnly"],
     experimental: true,
     notes:
       "Zero-code-edit 48 kHz AirPods Pro Chime Pack built on official StarFun H2SPro (2311131723, 6B32 / A2698, 2 MB SL6801). Upgrades TONE chimes while keeping FIRM, SENC, SEN2, OTAP (0x1D2000), and PSMP (0x1FC000) strictly untouched.",
@@ -1271,6 +1371,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "Zero executable code edits (FIRM untouched)",
       "Exact lock: H2SPro · SL6801 · 2 MB",
       "Auto-preserves live EQ2P calibration",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -1297,6 +1398,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "2311090955.ULTRA (A10 · 48 kHz AirPods Pro Chime Pack)",
     chip: "SL6801 (1 MB)",
     channel: "community-mod",
+    advisories: ["chimesOnly"],
     experimental: true,
     notes:
       "Zero-code-edit 48 kHz AirPods Pro Chime Pack built on official StarFun A10 (2311090955, 1 MB SL6801). Upgrades TONE chimes and recomputes clean container CRCs while keeping FIRM, OTAP (0x0D2000), and PSMP (0x0FC000) strictly untouched.",
@@ -1315,6 +1417,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "Zero executable code edits (FIRM untouched)",
       "Exact lock: A10 · SL6801 · 1 MB",
       "Auto-preserves live EQ2P calibration",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -1341,6 +1444,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "2307011406.ULTRA (A8 · 48 kHz AirPods Pro Chime Pack)",
     chip: "SL6801 (1 MB)",
     channel: "community-mod",
+    advisories: ["chimesOnly"],
     experimental: true,
     notes:
       "Zero-code-edit 48 kHz AirPods Pro Chime Pack built on official StarFun A8 (2307011406, 1 MB SL6801). Upgrades TONE chimes while keeping FIRM, OTAP (0x0D2000), and PSMP (0x0FC000) strictly untouched.",
@@ -1359,6 +1463,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "Zero executable code edits (FIRM untouched)",
       "Exact lock: A8 · SL6801 · 1 MB",
       "Auto-preserves live EQ2P calibration",
+      "Does not include iCloud Connect",
     ],
   },
   {
@@ -1385,6 +1490,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "2307011406.ULTRA (A6 Pro · 48 kHz AirPods Pro Chime Pack)",
     chip: "SL6801 (1 MB)",
     channel: "community-mod",
+    advisories: ["chimesOnly"],
     experimental: true,
     notes:
       "Zero-code-edit 48 kHz AirPods Pro Chime Pack built on official StarFun A6 Pro (2307011406, 1 MB SL6801). Upgrades TONE chimes while keeping FIRM, OTAP (0x0D2000), and PSMP (0x0FC000) strictly untouched.",
@@ -1403,6 +1509,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       "Zero executable code edits (FIRM untouched)",
       "Exact lock: A6 Pro · SL6801 · 1 MB",
       "Auto-preserves live EQ2P calibration",
+      "Does not include iCloud Connect",
     ],
   },
   {
