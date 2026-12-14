@@ -15,6 +15,7 @@ import {
   detectFotaSideHint,
   type AirohaChipFamily,
   type FotaPackageInfo,
+  type FotaProjectMatch,
 } from "./fota";
 
 /**
@@ -141,6 +142,27 @@ export function planYfyFlash(input: YfyFlashPlanInput): YfyFlashPlan {
     }
   }
   return { ok: true, route: "tws", dualCup };
+}
+
+/**
+ * Which project stands for the connected device when its chip family has to come from the
+ * project table. In order: the project its version string names; the project the model
+ * check resolved (it also reads the company tag, which is all some devices report); and,
+ * only during a typed recovery, the project the owner confirmed.
+ */
+export function deviceProjectForChipCheck(input: {
+  connectedProject: string | null;
+  projectMatch: Pick<
+    FotaProjectMatch,
+    "deviceProject" | "pkgProject" | "viaRecoveryOverride"
+  > | null;
+}): string | null {
+  const { connectedProject, projectMatch } = input;
+  return (
+    connectedProject ??
+    projectMatch?.deviceProject ??
+    (projectMatch?.viaRecoveryOverride ? projectMatch.pkgProject : null)
+  );
 }
 
 /**

@@ -2,12 +2,14 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   assignLeftRightImages,
+  deviceProjectForChipCheck,
   isDualCupProject,
   isPackageChipAccepted,
   planYfyFlash,
   type YfyFlashPlanInput,
 } from "./flashGates";
 import {
+  checkFotaProjectMatch,
   classifyAirohaChipFamily,
   getFlyccFotaUrls,
   knownChipForProject,
@@ -279,5 +281,39 @@ describe("device chip family for the \"Target chip matches\" check", () => {
     expect(isPackageChipAccepted({ deviceFamily: "unknown", isMaxHeadset: false, pkg: ab1563 })).toBe(false);
     expect(isPackageChipAccepted({ deviceFamily: "unknown", isMaxHeadset: false, pkg: ab1571 })).toBe(true);
     expect(isPackageChipAccepted({ deviceFamily: "unknown", isMaxHeadset: false, pkg: null })).toBe(false);
+  });
+
+  it("takes the project from the company tag when the device reports no version", () => {
+    // A headset that reports only its company tag: there is no version string to derive a
+    // project from, but the model check resolves one, and the chip check must use it.
+    const pkgName = "H20_cc_pro_max_AB1561M_V152.6.20.126_FotaPackage.bin";
+    const companyOnly = checkFotaProjectMatch(null, "V152.6.20.126", pkgName, "H20_cc pro max");
+    expect(companyOnly).toMatchObject({ ok: true, deviceProject: "H20" });
+    const project = deviceProjectForChipCheck({ connectedProject: null, projectMatch: companyOnly });
+    expect(project).toBe("H20");
+    expect(resolveDeviceChipFamily({ reported: [null], project })).toEqual({
+      family: "AB1562",
+      source: "project",
+    });
+    // Without that project the family is unknown and the AB156x package would be refused.
+    expect(resolveDeviceChipFamily({ reported: [null], project: null }).family).toBe("unknown");
+
+    // The version string's project still wins when there is one.
+    expect(
+      deviceProjectForChipCheck({ connectedProject: "S865", projectMatch: companyOnly }),
+    ).toBe("S865");
+    // A device that reports nothing gets no project from the package it is offered...
+    const silent = checkFotaProjectMatch(null, "V152.6.20.126", pkgName, null);
+    expect(silent.ok).toBe(false);
+    expect(deviceProjectForChipCheck({ connectedProject: null, projectMatch: silent })).toBeNull();
+    // ...unless the owner typed the recovery confirmation for that project.
+    const recovered = checkFotaProjectMatch(null, "V152.6.20.126", pkgName, null, "h20");
+    expect(recovered).toMatchObject({ ok: true, viaRecoveryOverride: true });
+    expect(deviceProjectForChipCheck({ connectedProject: null, projectMatch: recovered })).toBe("H20");
+    expect(deviceProjectForChipCheck({ connectedProject: null, projectMatch: null })).toBeNull();
+    // The firmware tab feeds the chip check from this rule.
+    expect(fs.readFileSync("src/tabs/FirmwareTab.tsx", "utf8")).toMatch(
+      /project: deviceProjectForChipCheck\(\{ connectedProject, projectMatch \}\)/,
+    );
   });
 });

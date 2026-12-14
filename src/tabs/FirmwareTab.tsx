@@ -47,6 +47,7 @@ import {
 } from "../lib/fota";
 import {
   assignLeftRightImages,
+  deviceProjectForChipCheck,
   isPackageChipAccepted,
   planYfyFlash,
 } from "../lib/flashGates";
@@ -938,14 +939,13 @@ export function FirmwareTab() {
   const projectOk = Boolean(pkg && projectMatch?.ok);
   // The chip family comes from what the earbuds report, then from the project they report.
   // The model card's display label is deliberately not an input (see resolveDeviceChipFamily).
-  // During a typed recovery the earbuds report no project, so the one the user confirmed
-  // stands in for it.
+  // The project can also come from the company tag alone (no version string), which only the
+  // project check resolves. During a typed recovery the earbuds report no project at all, so
+  // the one the user confirmed stands in for it.
   const deviceChipFamily = info
     ? resolveDeviceChipFamily({
         reported: [info.sdkVersion, info.fotaModule, ...info.buildInfo],
-        project:
-          connectedProject ??
-          (projectMatch?.viaRecoveryOverride ? projectMatch.pkgProject : null),
+        project: deviceProjectForChipCheck({ connectedProject, projectMatch }),
       }).family
     : "unknown";
   const isDeviceAb1562 = deviceChipFamily === "AB1562";
