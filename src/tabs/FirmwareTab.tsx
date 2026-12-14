@@ -59,10 +59,12 @@ import {
 import { rememberIdentity } from "../lib/identityGuard";
 import {
   COMMUNITY_FIRMWARES,
+  INFO_FIRMWARE_ADVISORIES,
   SUPPORTED_MODELS,
   type AirRepsModelSpec,
   type ChimePreview,
   type CommunityFirmwareEntry,
+  type FirmwareAdvisory,
 } from "../lib/models";
 import { RACE_CMD, buildRaceFrame } from "../lib/race";
 import type { FirmwareVerificationResult } from "../lib/yfy";
@@ -177,6 +179,43 @@ function RecommendedBadge() {
     <span className="badge badge-rec">
       <Sparkles size={11} /> {t("firmware.recommended")}
     </span>
+  );
+}
+
+const ADVISORY_KEYS: Record<FirmwareAdvisory, MessageKey> = {
+  icloudBetaUnconfirmed: "firmware.advisoryIcloudBeta",
+  emulationOnly: "firmware.advisoryEmulationOnly",
+  arcadeLoudChimes: "firmware.advisoryArcadeChimes",
+  patchedFallback: "firmware.advisoryPatchedFallback",
+};
+
+/** Known limits of a catalog build, always visible and never truncated. */
+function FirmwareAdvisories({
+  advisories,
+  className,
+}: {
+  advisories: FirmwareAdvisory[] | undefined;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  if (!advisories?.length) return null;
+  return (
+    <ul className={cx("space-y-1 text-[12px] leading-snug", className)}>
+      {advisories.map((a) => (
+        <li
+          key={a}
+          className={cx(
+            "flex items-start gap-1.5",
+            INFO_FIRMWARE_ADVISORIES.has(a) ? "text-ink-2" : "text-warn",
+          )}
+        >
+          {!INFO_FIRMWARE_ADVISORIES.has(a) && (
+            <TriangleAlert size={12} className="mt-[2px] flex-none" />
+          )}
+          <span>{t(ADVISORY_KEYS[a])}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1787,6 +1826,10 @@ export function FirmwareTab() {
                                 <div className="mt-0.5 truncate text-[12px] text-ink-3">
                                   {subtitle ?? fw.notes}
                                 </div>
+                                <FirmwareAdvisories
+                                  advisories={fw.advisories}
+                                  className="mt-1.5"
+                                />
                               </div>
                             </div>
                             <div
@@ -2320,6 +2363,24 @@ export function FirmwareTab() {
                   detail={pkg ? undefined : "Choose a package."}
                 />
               </ul>
+
+              {pkg &&
+                !locked &&
+                catalogEntry?.advisories?.some(
+                  (a) => !INFO_FIRMWARE_ADVISORIES.has(a),
+                ) && (
+                  <div className="notice notice-warn mt-3 block">
+                    <div className="text-[12.5px] font-medium text-[#f6d48f]">
+                      {t("firmware.advisoryBeforeFlash")}
+                    </div>
+                    <FirmwareAdvisories
+                      advisories={catalogEntry.advisories.filter(
+                        (a) => !INFO_FIRMWARE_ADVISORIES.has(a),
+                      )}
+                      className="mt-1.5"
+                    />
+                  </div>
+                )}
 
               {recoveryToken && pkg && !locked && (
                 <div className="notice notice-warn mt-3 block">
