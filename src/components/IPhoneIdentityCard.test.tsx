@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   pending: {} as Record<string, boolean>,
   fotaLock: false,
   act: async () => undefined,
+  isFotaLocked: () => false,
   toast: () => {},
   patchInfo: () => {},
   setQcOpen: () => {},

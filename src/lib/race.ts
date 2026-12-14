@@ -97,7 +97,20 @@ export interface PacketLogEntry {
   dir: "tx" | "rx";
   cmd: number;
   type: number;
+  /**
+   * The frame as hex. The value bytes of a reply to a private NVKEY read (see
+   * `NvkeyReadOptions.privateReply`) are written as `xx`: header and length stay.
+   */
   hex: string;
+}
+
+export interface NvkeyReadOptions {
+  /**
+   * Keep the value this read returns out of the packet log (`onLog`), which feeds the
+   * on-screen packet console and its copy button. For records that identify a unit.
+   * The caller still gets the bytes.
+   */
+  privateReply?: boolean;
 }
 
 export function buildRaceFrame(
@@ -367,7 +380,7 @@ type Waiter = {
 export const NVKEY_LATE_REPLY_MS = 8000;
 
 /** One NVKEY read request that has not been answered yet. */
-type NvkeyPendingRead = { expiresAt: number };
+type NvkeyPendingRead = { expiresAt: number; privateReply: boolean };
 
 /**
  * Reads still owed a reply on one path to the earbuds: the connected bud itself, or one
@@ -451,7 +464,7 @@ export class RaceClient {
     this.unsubData = transport.onData((chunk) => {
       const frames = this.parser.feed(chunk);
       for (const frame of frames) {
-        this.emitLog("rx", frame.cmd, frame.type, frame.raw);
+        this.emitLog("rx", frame.cmd, frame.type, frame.raw, this.privateValueOffset(frame));
         for (const cb of this.frameListeners) cb(frame);
         if (this.takeNvkeyReply(frame)) continue;
         for (let i = 0; i < this.waiters.length; i++) {
@@ -485,15 +498,38 @@ export class RaceClient {
     cmd: number,
     type: number,
     raw: Uint8Array,
+    maskFrom?: number,
   ): void {
     const entry: PacketLogEntry = {
       ts: Date.now(),
       dir,
       cmd,
       type,
-      hex: toHex(raw),
+      hex:
+        maskFrom === undefined || maskFrom >= raw.length
+          ? toHex(raw)
+          : toHex(raw.subarray(0, maskFrom)) + "xx".repeat(raw.length - maskFrom),
     };
     for (const cb of this.logListeners) cb(entry);
+  }
+
+  /**
+   * Where the value starts in an incoming NVKEY read reply that must not be logged in
+   * full, or undefined for every other frame. The reply does not name its key, so it is
+   * treated as private while any private read is still owed a reply on its channel:
+   * that covers a late reply to a private read that already timed out.
+   */
+  private privateValueOffset(frame: RaceFrame): number | undefined {
+    const key = nvkeyReplyChannel(frame);
+    if (!key) return undefined;
+    const now = Date.now();
+    const owed = this.nvkeyChannels
+      .get(key)
+      ?.pending.some((p) => p.privateReply && p.expiresAt > now);
+    if (!owed) return undefined;
+    // Frame header (6), then for a relayed reply the destination (2) and the inner
+    // header (6), then the length field (2).
+    return key === NVKEY_DIRECT_CHANNEL ? 8 : 16;
   }
 
   private failAllWaiters(err: Error): void {
@@ -560,6 +596,7 @@ export class RaceClient {
     key: string,
     frame: Uint8Array,
     timeoutMs: number,
+    privateReply = false,
   ): Promise<RaceFrame> {
     return this.enqueue(async () => {
       const channel = this.nvkeyChannel(key);
@@ -577,7 +614,10 @@ export class RaceClient {
         // which a late reply is expected only starts once the request has really left.
         // A write that stalls past the read's own timeout would otherwise let its reply
         // outlive the entry and be handed to a later read.
-        const sent: NvkeyPendingRead = { expiresAt: Number.POSITIVE_INFINITY };
+        const sent: NvkeyPendingRead = {
+          expiresAt: Number.POSITIVE_INFINITY,
+          privateReply,
+        };
         const forget = () => {
           const i = channel.pending.indexOf(sent);
           if (i >= 0) channel.pending.splice(i, 1);
@@ -673,11 +713,16 @@ export class RaceClient {
     });
   }
 
-  async readNvkey(nvkey: number, timeoutMs = 1500): Promise<Uint8Array | null> {
+  async readNvkey(
+    nvkey: number,
+    timeoutMs = 1500,
+    opts: NvkeyReadOptions = {},
+  ): Promise<Uint8Array | null> {
     const resp = await this.readNvkeyOnChannel(
       NVKEY_DIRECT_CHANNEL,
       buildReadNvkeyFrame(nvkey),
       timeoutMs,
+      opts.privateReply === true,
     );
     return parseNvkeyPayload(resp.payload);
   }
@@ -712,12 +757,14 @@ export class RaceClient {
     nvkey: number,
     peer: PeerDestination,
     timeoutMs = 2500,
+    opts: NvkeyReadOptions = {},
   ): Promise<Uint8Array | null> {
     const reply = await this.relayFrame(
       buildReadNvkeyFrame(nvkey),
       peer,
       RACE_CMD.NVKEY_READ,
       timeoutMs,
+      opts,
     );
     if (!reply) throw new Error("Missing partner read response.");
     return parseNvkeyPayload(reply.payload.slice(8));
@@ -728,6 +775,8 @@ export class RaceClient {
     peer: PeerDestination,
     expectedInnerCmd?: number,
     timeoutMs = 2500,
+    /** Applies to a relayed NVKEY read only. */
+    opts: NvkeyReadOptions = {},
   ): Promise<RaceFrame | null> {
     const wrapped = buildRelayFrame(inner, peer);
     if (expectedInnerCmd === undefined) {
@@ -741,6 +790,7 @@ export class RaceClient {
             nvkeyRelayChannel(peer),
             wrapped,
             timeoutMs,
+            opts.privateReply === true,
           )
         : await this.request(
             wrapped,

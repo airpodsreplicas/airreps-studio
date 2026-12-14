@@ -961,7 +961,7 @@ const EN = {
   "identity.check.cellNotChecked": "Not checked yet",
   "identity.check.cellNotReached": "Not reached",
   "identity.check.valuesHidden":
-    "Serial numbers and the build number are only checked for being there. Their values are not shown here and never go into a problem report.",
+    "Serial numbers and the build number are only checked for being there. The check does not show their values, masks what it reads in the packet console, and never puts them into a problem report.",
   "identity.check.okTitle": "All eight records are stored and Apple mode is on",
   "identity.check.okBody":
     "Both earbuds have everything iOS asks for, so your iPhone should show the model and serial number.",
@@ -1497,6 +1497,9 @@ const EN = {
   "firmware.toastLoadFailed": "Couldn’t load firmware",
   "firmware.errLoadHttp": "Couldn’t load the firmware (HTTP {status}).",
   "firmware.statusStarting": "Starting…",
+  "firmware.identityCheckRunningTitle": "Identity check still running",
+  "firmware.identityCheckRunningBody":
+    "Wait a few seconds for the iPhone identity check to finish, then start the update again.",
   "firmware.statusDisconnectedBeforeCommit":
     "The earbuds disconnected before the update was committed. Nothing was committed — your current firmware still runs. Reconnect and start the update again.",
   "firmware.statusCommittingHeadset":
@@ -2508,7 +2511,7 @@ const ZH: Record<MessageKey, string> = {
   "identity.check.cellNotChecked": "尚未检查",
   "identity.check.cellNotReached": "未连上",
   "identity.check.valuesHidden":
-    "序列号和版本号只检查是否存在，其内容不会显示在这里，也绝不会写入问题反馈。",
+    "序列号和版本号只检查是否存在。本检查不会显示其内容，读取到的数据在蓝牙数据包控制台中会被遮盖，也绝不会写入问题反馈。",
   "identity.check.okTitle": "八条记录齐全，Apple 模式已开启",
   "identity.check.okBody":
     "两只耳机都具备 iOS 所需的全部信息，iPhone 应当能正常显示型号和序列号。",
@@ -3018,6 +3021,8 @@ const ZH: Record<MessageKey, string> = {
   "firmware.toastLoadFailed": "固件加载失败",
   "firmware.errLoadHttp": "无法加载固件（HTTP {status}）。",
   "firmware.statusStarting": "正在开始…",
+  "firmware.identityCheckRunningTitle": "身份检查仍在进行",
+  "firmware.identityCheckRunningBody": "请等几秒钟，待 iPhone 身份检查完成后再开始升级。",
   "firmware.statusDisconnectedBeforeCommit":
     "耳机在更新生效前断开了连接。没有写入任何更改，当前固件仍在运行。请重新连接后再次开始更新。",
   "firmware.statusCommittingHeadset":

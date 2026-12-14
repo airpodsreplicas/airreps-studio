@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveModel } from "../util";
 import {
   IDENTITY_RECORDS,
+  IdentityCheckStoppedError,
   classifyBud,
   iphoneIdentityCheckApplies,
   runIphoneIdentityCheck,
@@ -12,7 +13,10 @@ import {
 import {
   PartnerRelayRejectedError,
   RACE_CMD,
+  RACE_TYPE_RESPONSE,
   RaceClient,
+  buildRaceFrame,
+  type ByteTransport,
   type PacketLogEntry,
   type PeerDestination,
 } from "./race";
@@ -22,6 +26,9 @@ const KEYS = IDENTITY_RECORDS.map((r) => r.key);
 /** Stored sizes of a fully provisioned unit, in load order. */
 const GOOD_LENGTHS = [1, 10, 18, 18, 5, 10, 8, 2];
 const ascii = (s: string) => new TextEncoder().encode(s);
+const hexOf = (s: string) => Buffer.from(s).toString("hex");
+/** A 16-bit length as it appears in a frame: low byte first. */
+const le16 = (n: number) => Buffer.from([n & 0xff, n >> 8]).toString("hex");
 
 // Obviously synthetic identity values: none of them may ever leave the check.
 const SECRETS = {
@@ -189,6 +196,69 @@ describe("iPhone identity check on the simulator", () => {
     );
     expect(Object.keys(result.connected.records[1]).sort()).toEqual(["id", "key", "length", "state"]);
   });
+
+  it("keeps what it reads out of the packet console: replies are logged without their value", async () => {
+    const { race, log } = simulator();
+    await runIphoneIdentityCheck(race, FAST);
+    // `log` is what the Advanced Lab console shows and copies.
+    const shown = log.map((e) => e.hex).join(" ");
+    for (const value of [...Object.values(SECRETS), "A3065", "DEMO BUDS"]) {
+      expect(shown, value).not.toContain(hexOf(value.replace(/\0/g, "")));
+    }
+    // Header and length stay: the console still shows that a record is there and how long it is.
+    const direct = log.filter((e) => e.dir === "rx" && e.cmd === RACE_CMD.NVKEY_READ);
+    expect(direct.map((e) => e.hex)).toEqual(
+      GOOD_LENGTHS.map((n) => `055b${le16(n + 4)}000a${le16(n)}${"xx".repeat(n)}`),
+    );
+    const relayed = log.filter((e) => e.dir === "rx" && e.cmd === RACE_CMD.RELAY_PASS_TO_DST);
+    expect(relayed.map((e) => e.hex.slice(28))).toEqual(
+      GOOD_LENGTHS.map((n) => `${le16(n)}${"xx".repeat(n)}`),
+    );
+  });
+
+  it("leaves every other read in the packet console as it was", async () => {
+    const { race, transport, log } = simulator();
+    expect(new TextDecoder().decode((await race.readNvkey(0xfb01))!)).toBe("TESTSERIAL");
+    expect(log.at(-1)!.hex).toBe(`055b0e00000a0a00${hexOf("TESTSERIAL")}`);
+    const peer = (await race.getPeerDestination())!;
+    await race.readPeerNvkey(0xfb01, peer);
+    expect(log.at(-1)!.hex.slice(32)).toBe(hexOf("TESTSERIAL"));
+    // And a private read still hands its caller the bytes.
+    const bytes = await race.readNvkey(0xfb01, 1500, { privateReply: true });
+    expect(new TextDecoder().decode(bytes!)).toBe("TESTSERIAL");
+    expect(log.at(-1)!.hex).toBe(`055b0e00000a0a00${"xx".repeat(10)}`);
+    expect(transport.nvkeys.get(0xfb01)).toEqual(ascii("TESTSERIAL"));
+  });
+
+  it("masks a private reply that arrives after its read gave up", async () => {
+    // Answers nothing by itself: the test decides what arrives and when.
+    const listeners = new Set<(chunk: Uint8Array) => void>();
+    const transport: ByteTransport = {
+      kind: "demo",
+      name: "scripted",
+      connected: true,
+      onData: (cb) => {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+      onDisconnect: () => () => {},
+      write: async () => {},
+      close: async () => {},
+    };
+    const race = new RaceClient(transport);
+    clients.push(race);
+    const log: PacketLogEntry[] = [];
+    race.onLog((e) => log.push(e));
+    await expect(race.readNvkey(0xfb01, 20, { privateReply: true })).rejects.toThrow(/timed out/);
+    const value = ascii("TESTSERIAL");
+    const late = buildRaceFrame(
+      RACE_CMD.NVKEY_READ,
+      new Uint8Array([value.length, 0, ...value]),
+      RACE_TYPE_RESPONSE,
+    );
+    for (const cb of listeners) cb(late);
+    expect(log.at(-1)).toMatchObject({ dir: "rx", hex: `055b0e00000a0a00${"xx".repeat(10)}` });
+  });
 });
 
 /** A reader whose answers are scripted per record: bytes, null (malformed) or a thrown error. */
@@ -202,7 +272,7 @@ function scripted(opts: {
     KEYS.map((k, i) => [k, new Uint8Array(GOOD_LENGTHS[i]).fill(0x41)]),
   );
   good.set(0xfb00, new Uint8Array([1]));
-  const calls = { direct: [] as number[], partner: [] as number[] };
+  const calls = { direct: [] as number[], partner: [] as number[], lookups: 0, public: 0 };
   const answer = (table: Partial<Record<number, Answer | Answer[]>> | undefined, key: number): Answer => {
     const entry = table?.[key];
     if (entry === undefined) return good.get(key)!;
@@ -214,13 +284,18 @@ function scripted(opts: {
     return a;
   };
   const reader: IdentityReader = {
-    readNvkey: async (key) => {
+    readNvkey: async (key, _timeoutMs, read) => {
       calls.direct.push(key);
+      if (read?.privateReply !== true) calls.public += 1;
       return give(answer(opts.direct, key));
     },
-    getPeerDestination: async () => (opts.peer === undefined ? { type: 5, id: 6 } : opts.peer),
-    readPeerNvkey: async (key) => {
+    getPeerDestination: async () => {
+      calls.lookups += 1;
+      return opts.peer === undefined ? { type: 5, id: 6 } : opts.peer;
+    },
+    readPeerNvkey: async (key, _peer, _timeoutMs, read) => {
       calls.partner.push(key);
+      if (read?.privateReply !== true) calls.public += 1;
       return give(typeof opts.partner === "function" ? opts.partner(key) : answer(opts.partner, key));
     },
   };
@@ -321,6 +396,65 @@ describe("iPhone identity check classification", () => {
     const result = await runIphoneIdentityCheck(reader, FAST);
     expect(result.connected.model).toBeNull();
     expect(result.connected.records.find((r) => r.key === 0xfb02)).toMatchObject({ state: "present", length: 5 });
+  });
+
+  it("keeps a model number only when the record holds one", async () => {
+    for (const stored of ["TESTSERIAL", "SN123", "A30655", "a3065", "A306 "]) {
+      const { reader } = scripted({ direct: { 0xfb02: ascii(stored) } });
+      const result = await runIphoneIdentityCheck(reader, FAST);
+      expect(result.connected.model, stored).toBeNull();
+      // Still a stored record: it is only its value that is not kept.
+      expect(result.connected.records.find((r) => r.key === 0xfb02)).toMatchObject({
+        state: "present",
+        length: stored.length,
+      });
+      expect(result.connected.verdict).toBe("ok");
+      expect(JSON.stringify(result)).not.toContain(stored.trim());
+    }
+    const padded = scripted({ direct: { 0xfb02: ascii("A3065\0\0") } }).reader;
+    expect((await runIphoneIdentityCheck(padded, FAST)).connected.model).toBe("A3065");
+  });
+
+  it("asks for every one of its reads to be kept out of the packet log", async () => {
+    const { reader, calls } = scripted({});
+    await runIphoneIdentityCheck(reader, FAST);
+    expect(calls.direct).toHaveLength(8);
+    expect(calls.partner).toHaveLength(8);
+    expect(calls.public).toBe(0);
+  });
+
+  it("stops between reads when a firmware update takes the link, and sends nothing more", async () => {
+    const { reader, calls } = scripted({});
+    const stopped = runIphoneIdentityCheck(reader, {
+      ...FAST,
+      shouldStop: () => calls.direct.length >= 3,
+    });
+    await expect(stopped).rejects.toBeInstanceOf(IdentityCheckStoppedError);
+    expect(calls.direct).toEqual([0xfb00, 0xfb01, 0xfb17]);
+    expect(calls.lookups).toBe(0);
+    expect(calls.partner).toEqual([]);
+  });
+
+  it("stops before the partner lookup, and part-way through the partner", async () => {
+    const first = scripted({});
+    await expect(
+      runIphoneIdentityCheck(first.reader, { ...FAST, shouldStop: () => first.calls.direct.length >= 8 }),
+    ).rejects.toBeInstanceOf(IdentityCheckStoppedError);
+    expect(first.calls.lookups).toBe(0);
+
+    const second = scripted({});
+    await expect(
+      runIphoneIdentityCheck(second.reader, { ...FAST, shouldStop: () => second.calls.partner.length >= 2 }),
+    ).rejects.toBeInstanceOf(IdentityCheckStoppedError);
+    expect(second.calls.partner).toEqual([0xfb00, 0xfb01]);
+  });
+
+  it("sends nothing at all when it must not start", async () => {
+    const { reader, calls } = scripted({});
+    await expect(
+      runIphoneIdentityCheck(reader, { ...FAST, shouldStop: () => true }),
+    ).rejects.toBeInstanceOf(IdentityCheckStoppedError);
+    expect(calls).toEqual({ direct: [], partner: [], lookups: 0, public: 0 });
   });
 
   it("summarises a result with record ids only", async () => {

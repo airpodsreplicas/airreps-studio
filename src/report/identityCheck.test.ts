@@ -193,6 +193,17 @@ describe("iPhone identity check in a problem report", () => {
     expect(diagnostics.identityCheck!.connected.modelNumber).toBe("A3065");
   });
 
+  it("reports a model record that holds something else by presence and length only", async () => {
+    const { result, log } = await runOnSimulator((t) => t.nvkeys.set(0xfb02, ascii("TESTMODELX")));
+    const { diagnostics } = collectDiagnostics(input({ session: session(), log, identityCheck: result }));
+    expect(diagnostics.identityCheck!.connected.modelNumber).toBeNull();
+    expect(diagnostics.identityCheck!.connected.records.FB02).toEqual({ state: "present", length: 10 });
+    expect(diagnostics.identityCheck!.partner!.modelNumber).toBe("A3065");
+    const text = JSON.stringify(diagnostics);
+    expect(text).not.toContain("TESTMODELX");
+    expect(text.toLowerCase()).not.toContain(hexOf("TESTMODELX"));
+  });
+
   it("masks a model record that holds something identifying instead of forwarding it", async () => {
     const { result } = await runOnSimulator();
     const tampered: IphoneIdentityResult = {

@@ -12,6 +12,7 @@ import { rememberIdentityCheck, useIdentityCheck } from "../identityCheckStore";
 import { useI18n, type MessageKey } from "../i18n";
 import {
   IDENTITY_RECORDS,
+  IdentityCheckStoppedError,
   runIphoneIdentityCheck,
   summarizeIdentityResult,
   type BudIdentity,
@@ -229,14 +230,27 @@ export function IPhoneIdentityCard({
   session: YfySession;
   className?: string;
 }) {
-  const { act, pending } = useSession();
+  const { act, pending, isFotaLocked } = useSession();
   const { t } = useI18n();
   const result = useIdentityCheck(session.id);
 
   const run = async () => {
     const out = await act(
       "identityCheck",
-      async (s) => ({ id: s.id, result: await runIphoneIdentityCheck(asYfy(s).race) }),
+      async (s) => {
+        try {
+          // `act` checks the firmware lock once. This is a sweep of up to sixteen reads,
+          // so it asks again before each one and stops if an update has started.
+          const result = await runIphoneIdentityCheck(asYfy(s).race, {
+            shouldStop: isFotaLocked,
+          });
+          return { id: s.id, result };
+        } catch (e) {
+          // Stopped for a firmware update: nothing to report, the last result stays.
+          if (e instanceof IdentityCheckStoppedError) return null;
+          throw e;
+        }
+      },
       { errorTitle: t("identity.check.failed") },
     );
     if (out) rememberIdentityCheck(out.id, out.result);

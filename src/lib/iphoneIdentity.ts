@@ -11,11 +11,16 @@
  *
  * Privacy: serial numbers and the build number identify a unit. Their bytes are
  * dropped as soon as the length is known, so a result holds, per record, only whether
- * it is stored and how long it is, plus the mode byte and the model number. Nothing
+ * it is stored and how long it is, plus the mode byte and the model number. The reads
+ * are also marked private, which keeps their replies out of the packet console. Nothing
  * else can reach the screen, a log or a problem report from here.
  */
 
-import { PartnerRelayRejectedError, type PeerDestination } from "./race";
+import {
+  PartnerRelayRejectedError,
+  type NvkeyReadOptions,
+  type PeerDestination,
+} from "./race";
 
 /** FlyCC project the finding is verified for. Other AB157x models are not offered the check. */
 export const IPHONE_IDENTITY_PROJECT = "S865";
@@ -44,8 +49,12 @@ export const IDENTITY_RECORDS = [
 
 const MODE_KEY = 0xfb00;
 const MODEL_KEY = 0xfb02;
-/** A model number is five characters (`A3065`); anything longer is cut, not trusted. */
-const MODEL_MAX_CHARS = 12;
+/**
+ * What a model number looks like (`A3065`). The model record is the one value that is
+ * shown and reported, so anything else stored there (a serial put in the wrong record,
+ * say) is treated like the other records: present, with a length, and no value.
+ */
+const MODEL_NUMBER = /^A\d{4}$/;
 
 /**
  * - `present`: the bud answered with stored bytes.
@@ -74,7 +83,7 @@ export interface BudIdentity {
   records: IdentityRecordResult[];
   /** First byte of the mode switch when it is stored: 0 is off, anything else is on. */
   mode: number | null;
-  /** Model number text when it is stored and printable. */
+  /** Model number when it is stored and looks like one (`A3065`). */
   model: string | null;
   missing: number[];
   unreadable: number[];
@@ -99,12 +108,17 @@ export interface IphoneIdentityResult {
 
 /** The three read-only calls the check needs. `RaceClient` satisfies it as is. */
 export interface IdentityReader {
-  readNvkey(key: number, timeoutMs?: number): Promise<Uint8Array | null>;
+  readNvkey(
+    key: number,
+    timeoutMs?: number,
+    opts?: NvkeyReadOptions,
+  ): Promise<Uint8Array | null>;
   getPeerDestination(timeoutMs?: number): Promise<PeerDestination | null>;
   readPeerNvkey(
     key: number,
     peer: PeerDestination,
     timeoutMs?: number,
+    opts?: NvkeyReadOptions,
   ): Promise<Uint8Array | null>;
 }
 
@@ -115,7 +129,21 @@ export interface IdentityCheckOptions {
   partnerTimeoutMs?: number;
   /** Pause before asking again for the partner link when the first lookup finds none. */
   peerRetryDelayMs?: number;
+  /**
+   * Asked before every read. Once it returns true the check sends nothing more and
+   * rejects with `IdentityCheckStoppedError`: a firmware update that starts while the
+   * check is running must have the link to itself.
+   */
+  shouldStop?: () => boolean;
   now?: () => number;
+}
+
+/** The check was stopped before it finished (see `IdentityCheckOptions.shouldStop`). */
+export class IdentityCheckStoppedError extends Error {
+  constructor() {
+    super("The identity check was stopped before it finished.");
+    this.name = "IdentityCheckStoppedError";
+  }
 }
 
 /** A read that got no usable answer is asked once more before it counts as unreadable. */
@@ -138,8 +166,14 @@ function modelText(bytes: Uint8Array): string | null {
     out += String.fromCharCode(b);
   }
   out = out.trim();
-  return out ? out.slice(0, MODEL_MAX_CHARS) : null;
+  return MODEL_NUMBER.test(out) ? out : null;
 }
+
+/**
+ * All eight are read privately, so the check adds no record contents to the packet
+ * console. The two values it does keep (mode and model number) are in its result.
+ */
+const PRIVATE_READ: NvkeyReadOptions = { privateReply: true };
 
 /** Verdict for one bud from its eight record results and mode byte. */
 export function classifyBud(
@@ -159,6 +193,7 @@ class RelayRefused extends Error {}
 
 async function readBud(
   read: (key: number) => Promise<Uint8Array | null>,
+  shouldStop: () => boolean,
 ): Promise<{ bud: BudIdentity; answered: boolean; relayRefused: boolean }> {
   const records: IdentityRecordResult[] = [];
   let mode: number | null = null;
@@ -172,6 +207,7 @@ async function readBud(
     let length: number | null = null;
     if (!relayRefused && failedInARow < GIVE_UP_AFTER) {
       for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+        if (shouldStop()) throw new IdentityCheckStoppedError();
         let bytes: Uint8Array | null;
         try {
           bytes = await read(key);
@@ -214,7 +250,8 @@ async function readBud(
 /**
  * Read the eight identity records from the connected bud and, when it can be
  * reached, from the partner bud. Read-only. Does not throw for a record or a
- * partner that fails to answer: that is part of the result.
+ * partner that fails to answer: that is part of the result. Rejects only when
+ * `shouldStop` asks it to stop.
  */
 export async function runIphoneIdentityCheck(
   reader: IdentityReader,
@@ -223,13 +260,21 @@ export async function runIphoneIdentityCheck(
   const timeoutMs = options.timeoutMs ?? 1500;
   const partnerTimeoutMs = options.partnerTimeoutMs ?? 2500;
   const now = options.now ?? Date.now;
+  const shouldStop = options.shouldStop ?? (() => false);
+  const stopIfAsked = () => {
+    if (shouldStop()) throw new IdentityCheckStoppedError();
+  };
 
-  const connected = (await readBud((key) => reader.readNvkey(key, timeoutMs))).bud;
+  const connected = (
+    await readBud((key) => reader.readNvkey(key, timeoutMs, PRIVATE_READ), shouldStop)
+  ).bud;
 
+  stopIfAsked();
   let peer = await reader.getPeerDestination();
   if (!peer) {
     // The partner link can take a moment to come back after a role swap.
     await new Promise((resolve) => setTimeout(resolve, options.peerRetryDelayMs ?? 250));
+    stopIfAsked();
     peer = await reader.getPeerDestination();
   }
 
@@ -238,12 +283,12 @@ export async function runIphoneIdentityCheck(
     const dst = peer;
     const read = await readBud(async (key) => {
       try {
-        return await reader.readPeerNvkey(key, dst, partnerTimeoutMs);
+        return await reader.readPeerNvkey(key, dst, partnerTimeoutMs, PRIVATE_READ);
       } catch (e) {
         if (e instanceof PartnerRelayRejectedError) throw new RelayRefused();
         throw e;
       }
-    });
+    }, shouldStop);
     // A partner that never answered was not checked: its records are not "unreadable
     // findings", they are simply unknown.
     if (read.answered) partner = read.bud;

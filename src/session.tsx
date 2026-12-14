@@ -242,6 +242,11 @@ interface SessionContextValue {
   /** True while a firmware update is writing / staged / committing: tabs, writes and disconnect are locked. */
   fotaLock: boolean;
   setFotaLock(locked: boolean): void;
+  /**
+   * The firmware lock as it is right now, not as of the last render. For an action that
+   * sends many requests: `act` checks the lock once, when the action starts.
+   */
+  isFotaLocked(): boolean;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -430,6 +435,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     fotaLockRef.current = locked;
     setFotaLockState(locked);
   }, []);
+  const isFotaLocked = useCallback(() => fotaLockRef.current, []);
   const [lastChipset, setLastChipset] = useState<Chipset | null>(() => {
     const v = readStore("airreps.chipset");
     return v === "huilian" || v === "yfy" || v === "hr" ? v : null;
@@ -1137,6 +1143,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       lastChipset,
       fotaLock,
       setFotaLock,
+      isFotaLocked,
     }),
     [
       support,
@@ -1174,6 +1181,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       lastChipset,
       fotaLock,
       setFotaLock,
+      isFotaLocked,
     ],
   );
 
