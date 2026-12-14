@@ -295,6 +295,23 @@ export function huilianCustomEqSendState(
   return stalled ? "stalled" : "ready";
 }
 
+export type HuilianFlashSaveState = "checking" | "ready" | "retry";
+
+/**
+ * What the Save to Flash panel may do with its own `C0 92` capability read.
+ *
+ * The panel is only shown once the Equalizer tab's read said the earbuds have a custom EQ,
+ * so a missing list here is a lost reply, not a missing feature. Save stays off without the
+ * list (it would otherwise send every parameter type), and `retry` tells the panel to offer
+ * the read again instead of leaving Save disabled until the next connection.
+ */
+export function huilianFlashSaveState(
+  caps: HuilianCustomEqCapabilities | null | undefined,
+): HuilianFlashSaveState {
+  if (caps === undefined) return "checking";
+  return caps ? "ready" : "retry";
+}
+
 /** A `0xC0` command the earbuds never answered (see `HuilianClient.sendCommand`). */
 export function isHuilianTimeout(e: unknown): boolean {
   return e instanceof Error && /^Timeout waiting for Huilian response/.test(e.message);

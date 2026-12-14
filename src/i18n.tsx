@@ -289,6 +289,8 @@ const EN = {
   "eq.hlCustomNoAnswerBody":
     "They stopped answering the custom EQ command, so live preview is paused instead of failing on every change. This model may only support the built-in presets below.",
   "eq.hlCustomRecheck": "Check again",
+  "eq.hlCustomCapsLost":
+    "The earbuds did not answer when Studio asked which custom EQ settings they accept. Save to Flash needs that list.",
 
   // Device Hero
   "hero.demoSimulated": "Demo · simulated earbuds",
@@ -1799,6 +1801,8 @@ const ZH: Record<MessageKey, string> = {
   "eq.hlCustomNoAnswerBody":
     "耳机不再应答自定义均衡器命令，因此已暂停实时试听，而不是每次调整都报错。这款耳机可能只支持下方的内置预设。",
   "eq.hlCustomRecheck": "重新检查",
+  "eq.hlCustomCapsLost":
+    "Studio 询问耳机支持哪些自定义均衡器 (EQ) 参数时没有收到应答。「保存到闪存」需要这份列表。",
 
   // Device Hero
   "hero.demoSimulated": "演示模式 · 模拟耳机数据",

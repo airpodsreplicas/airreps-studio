@@ -18,6 +18,7 @@ import {
   HUILIAN_HEARING_TUNES,
   hearingGains,
   hearingSliders,
+  huilianFlashSaveState,
   huilianProductTypeName,
   type HuilianCustomEqBand,
   type HuilianCustomEqCapabilities,
@@ -455,8 +456,42 @@ export function HuilianHearingCard({ className }: { className?: string }) {
 }
 
 /**
+ * Shown in the flash panel when its capability read (`C0 92`) got no answer. Save to Flash
+ * needs that list, so this offers the read again instead of a reconnect.
+ */
+export function HuilianEqCapsRetry({
+  loading,
+  onRetry,
+}: {
+  loading?: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="notice notice-warn mt-3 flex-wrap items-center" role="status">
+      <TriangleAlert size={15} className="flex-none" />
+      <span className="min-w-0 flex-1 basis-48 text-[12.5px] leading-snug">
+        {t("eq.hlCustomCapsLost")}
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        icon={RefreshCw}
+        loading={loading}
+        onClick={onRetry}
+      >
+        {t("eq.hlCustomRecheck")}
+      </Button>
+    </div>
+  );
+}
+
+/**
  * StarFun Custom EQ Pre-Gain (`C0 A3` param `0xDD`) & Flash Storage (`C0 92`/`C0 93`/`C0 94`/`C0 A4`).
  * Lets Huilian users adjust pre-gain and persist their 10-band curve permanently to earbud flash.
+ *
+ * Rendered only where the Equalizer tab's own capability read found a custom EQ (see
+ * `HuilianEqPresetPicker`), so the panel stays up when its reads fail and offers them again.
  */
 export function HuilianCustomEqFlashPanel({
   onSelectCustom,
@@ -465,10 +500,11 @@ export function HuilianCustomEqFlashPanel({
 }) {
   const { act, pending, toast } = useSession();
   const { t } = useI18n();
-  const [caps] = useHlRead<HuilianCustomEqCapabilities | null>(
+  const [caps, setCaps] = useHlRead<HuilianCustomEqCapabilities | null>(
     "hlEqCaps",
     (hl) => hl.readCustomEqCapabilities(),
   );
+  const saveState = huilianFlashSaveState(caps);
   const [stored, setStored] = useHlRead<
     (HuilianCustomEqConfig & { rawLength: number }) | null
   >("hlEqStored", (hl) => hl.readCustomEq());
@@ -480,7 +516,15 @@ export function HuilianCustomEqFlashPanel({
     if (stored) setPreGain(Math.round(stored.preGain * 2) / 2);
   }, [stored]);
 
-  if (caps === null && stored === null) return null;
+  const recheckCaps = () =>
+    void act(
+      "hlEqCaps",
+      async (s) => {
+        if (s.chipset !== "huilian") throw new Error(t("extras.hlNeedsConnection"));
+        return s.hl.readCustomEqCapabilities();
+      },
+      { quiet: true },
+    ).then((res) => setCaps(res ?? null));
 
   const pushPreGain = (db: number) => {
     setPreGain(db);
@@ -622,13 +666,16 @@ export function HuilianCustomEqFlashPanel({
               icon={HardDriveDownload}
               loading={pending.hlEqSaveFlash}
               // Needs the capability list: without it the save would send every parameter type.
-              disabled={!caps}
+              disabled={saveState !== "ready"}
               onClick={saveToFlash}
             >
               {t("hlEq.saveToFlash")}
             </Button>
           </div>
         </div>
+        {saveState === "retry" && (
+          <HuilianEqCapsRetry loading={pending.hlEqCaps} onRetry={recheckCaps} />
+        )}
         <p className="mt-2 text-[11.5px] leading-snug text-ink-3">
           {t("hlEq.flashHelp")}
         </p>
