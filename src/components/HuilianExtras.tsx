@@ -615,8 +615,8 @@ export function HuilianCustomEqFlashPanel({
               variant="teal"
               icon={HardDriveDownload}
               loading={pending.hlEqSaveFlash}
-              // Wait for the capability read: saving earlier would send every parameter type.
-              disabled={caps === undefined}
+              // Needs the capability list: without it the save would send every parameter type.
+              disabled={!caps}
               onClick={saveToFlash}
             >
               Save to Flash
