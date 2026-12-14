@@ -30,12 +30,16 @@ import {
 } from "./race";
 import {
   type AirohaChipFamily,
+  type FlashOptions,
   type FotaPackageInfo,
   type FotaProgress,
   classifyAirohaChipFamily,
   crc8Airoha,
   flashTwsFota,
+  matchesRecoveryConfirmation,
   parseFotaPackage,
+  requireBatteryLevels,
+  requireProjectMatch,
 } from "./fota";
 import type { HrClient, HrDeviceInfo, HrSettings } from "./hr";
 
@@ -72,6 +76,168 @@ export interface HrFotaOptions {
   minBatteryPercent?: number;
   hrChipModel?: string | null;
   probe?: HrFotaProbe | null;
+  /**
+   * Board check for the packages being flashed. Required: `flashHrTwsFota` refuses to run
+   * without it, so no caller can skip the check by leaving it out.
+   */
+  boardGate?: HrBoardGate;
+}
+
+/** A catalog HR image and the one board profile it was built for. */
+export interface HrKnownImage {
+  /** FOTA payload SHA-256 (the header hash the catalog pins). */
+  sha256: string;
+  /** BullSuper `deviceType` (first 5 `VER=` segments), e.g. `A5G_BY_G23_M03_EQ2`. */
+  deviceType: string;
+  label: string;
+}
+
+/**
+ * Where a package came from, as far as the board check is concerned:
+ *   - `"file"`: chosen from disk or loaded from the catalog. Only its hash can vouch for it.
+ *   - `"vendor-lookup"`: returned by the vendor's OTA server for the board profile the
+ *     connected earbuds reported. The server made the board choice.
+ *   - `"demo"`: synthetic package on the simulated demo transport.
+ */
+export type HrPackageSource = "file" | "vendor-lookup" | "demo";
+
+export interface HrBoardGate {
+  /** Board profile the connected earbuds report, or null when `VER=` was not readable. */
+  connectedDeviceType: string | null;
+  knownImages: ReadonlyArray<HrKnownImage>;
+  source: HrPackageSource;
+  /** What the owner typed into the confirmation field, if anything. */
+  confirmation?: string | null;
+}
+
+/** Catalog entries that pin an HR image to one board profile. */
+export function hrKnownImagesFromCatalog(
+  entries: ReadonlyArray<{
+    version: string;
+    sha256?: string;
+    hrDeviceType?: string;
+  }>,
+): HrKnownImage[] {
+  return entries.flatMap((e) =>
+    e.sha256 && e.hrDeviceType
+      ? [{ sha256: e.sha256, deviceType: e.hrDeviceType, label: e.version }]
+      : [],
+  );
+}
+
+/** Typed when neither the earbuds nor the file can name a board. */
+export const HR_UNVERIFIED_BOARD_PHRASE = "FLASH WITHOUT BOARD CHECK";
+
+export type HrBoardVerdict =
+  /** Every package is a catalog image for the connected board, or the vendor chose it. */
+  | { status: "verified"; via: "catalog" | "vendor-lookup" | "demo" }
+  /** The packages are catalog images for two different boards. Never flashable. */
+  | { status: "blocked"; reason: string }
+  /**
+   * Studio cannot show that the package fits the connected board. The owner may still
+   * proceed by typing `token`, which names the board they take responsibility for.
+   */
+  | {
+      status: "needs-confirmation";
+      /**
+       * - `other-board`: a catalog image for a board the earbuds do not report.
+       * - `unlisted`: not a catalog image; the earbuds report `connectedDeviceType`.
+       * - `nothing-known`: not a catalog image and the earbuds report no board.
+       */
+      kind: "other-board" | "unlisted" | "nothing-known";
+      token: string;
+      /** Board the package is known to be for (`other-board` only). */
+      packageDeviceType: string | null;
+      connectedDeviceType: string | null;
+      reason: string;
+    };
+
+function sameBoard(a: string | null | undefined, b: string | null | undefined) {
+  return Boolean(a && b && a.trim().toUpperCase() === b.trim().toUpperCase());
+}
+
+/**
+ * HR board check. The board a BullSuper image was built for is only visible after LZMA
+ * decompression, which Studio cannot do, and the two HR images in the catalog are almost
+ * entirely different code. So a package counts as right for the connected board only when
+ * its hash is one the catalog pins for that board (or the vendor's server picked it for
+ * that board). Everything else needs a typed confirmation that names a board: that keeps
+ * a wrongly flashed or half-updated pair recoverable without ever passing silently.
+ */
+export function assessHrBoard(
+  pkgs: ReadonlyArray<Pick<FotaPackageInfo, "computedSha256" | "sha256Valid">>,
+  gate: Pick<HrBoardGate, "connectedDeviceType" | "knownImages" | "source">,
+): HrBoardVerdict {
+  if (gate.source === "demo") return { status: "verified", via: "demo" };
+  const connected = gate.connectedDeviceType?.trim() || null;
+  if (gate.source === "vendor-lookup" && connected) {
+    return { status: "verified", via: "vendor-lookup" };
+  }
+
+  const boards = pkgs.map((pkg) => {
+    if (!pkg.sha256Valid) return null;
+    const hash = pkg.computedSha256.toLowerCase();
+    return (
+      gate.knownImages.find((k) => k.sha256.toLowerCase() === hash)
+        ?.deviceType ?? null
+    );
+  });
+  const named = Array.from(
+    new Set(boards.filter((b): b is string => b !== null).map((b) => b.toUpperCase())),
+  );
+  if (named.length > 1) {
+    return {
+      status: "blocked",
+      reason: `The loaded files are catalog builds for two different boards (${named.join(" and ")}). Load two files for the same board.`,
+    };
+  }
+  const allKnown = boards.length > 0 && boards.every((b) => b !== null);
+  const packageBoard = boards.find((b): b is string => b !== null) ?? null;
+
+  if (allKnown && sameBoard(packageBoard, connected)) {
+    return { status: "verified", via: "catalog" };
+  }
+  if (packageBoard && !sameBoard(packageBoard, connected)) {
+    return {
+      status: "needs-confirmation",
+      kind: "other-board",
+      token: packageBoard,
+      packageDeviceType: packageBoard,
+      connectedDeviceType: connected,
+      reason: connected
+        ? `This is the catalog build for ${packageBoard}, but the earbuds report ${connected}.`
+        : `This is the catalog build for ${packageBoard}, and the earbuds did not report a board.`,
+    };
+  }
+  if (connected) {
+    return {
+      status: "needs-confirmation",
+      kind: "unlisted",
+      token: connected,
+      packageDeviceType: null,
+      connectedDeviceType: connected,
+      reason: `This file is not a catalog build for ${connected}, and Studio cannot read which board it was built for.`,
+    };
+  }
+  return {
+    status: "needs-confirmation",
+    kind: "nothing-known",
+    token: HR_UNVERIFIED_BOARD_PHRASE,
+    packageDeviceType: null,
+    connectedDeviceType: null,
+    reason:
+      "The earbuds did not report a board and this file is not a catalog build, so nothing ties the two together.",
+  };
+}
+
+/** True when the verdict lets the flash go ahead, given what the owner typed. */
+export function isHrBoardCleared(
+  verdict: HrBoardVerdict,
+  confirmation: string | null | undefined,
+): boolean {
+  if (verdict.status === "verified") return true;
+  if (verdict.status === "blocked") return false;
+  return matchesRecoveryConfirmation(confirmation, verdict.token);
 }
 
 export interface HrOtaRecoverySnapshot {
@@ -306,6 +472,39 @@ function parse1562PartitionResp(payload: Uint8Array): Partition1562Info {
     startAddr: dv.getUint32(5, true),
     length: dv.getUint32(9, true),
   };
+}
+
+/**
+ * TigerBuilder (FlyCC) entry point for a two-bud AB156x flash. `flashHr1562TwsFota` is the
+ * raw transfer and has no model or battery gate of its own, so FlyCC callers go through
+ * here: both images must match the connected project (an unknown device project is a
+ * refusal) and every battery level must be known and high enough before anything is sent.
+ */
+export async function flashYfy1562TwsFota(
+  race: RaceClient,
+  agentData: Uint8Array,
+  partnerData: Uint8Array,
+  peer: PeerDestination,
+  batteries: Array<{ label: string; value: number | null }>,
+  options: FlashOptions & { agentLabel?: string; partnerLabel?: string },
+): ReturnType<typeof flashHr1562TwsFota> {
+  const agentPkg = await parseFotaPackage(agentData);
+  const partnerPkg =
+    partnerData === agentData ? agentPkg : await parseFotaPackage(partnerData);
+  requireProjectMatch(agentPkg, options);
+  requireProjectMatch(partnerPkg, options);
+  if (batteries.length === 0) {
+    throw new Error(
+      "Battery level could not be read. Nothing was written. Reconnect and try again.",
+    );
+  }
+  requireBatteryLevels(batteries, options.minBatteryPercent ?? 20, "earbuds");
+  return flashHr1562TwsFota(race, agentData, partnerData, peer, {
+    signal: options.signal,
+    onProgress: options.onProgress,
+    agentLabel: options.agentLabel,
+    partnerLabel: options.partnerLabel,
+  });
 }
 
 /**
@@ -706,6 +905,11 @@ export async function flashHr1562TwsFota(
     const outcome = await new Promise<"rebooted" | "timeout" | Error>(
       (resolve) => {
         let settled = false;
+        // A dropped link only means "rebooted into the new firmware" once both commit
+        // commands have left. Before that it is a failure, and which commands went out
+        // decides what state the pair is in.
+        let partnerCommit: "pending" | "writing" | "sent" = "pending";
+        let agentCommit: "pending" | "writing" | "sent" = "pending";
         const done = (v: "rebooted" | "timeout" | Error) => {
           if (settled) return;
           settled = true;
@@ -714,8 +918,32 @@ export async function flashHr1562TwsFota(
           unsubDisc();
           resolve(v);
         };
+        const commitInterrupted = (cause?: unknown): Error => {
+          const why =
+            cause instanceof Error && cause.message ? ` (${cause.message})` : "";
+          if (agentCommit === "writing") {
+            return new Error(
+              `The connection dropped while the commit was being sent to the connected bud${why}. Studio cannot tell whether it arrived. Reconnect with both buds out of the case and check the installed version before doing anything else.`,
+            );
+          }
+          if (partnerCommit === "writing") {
+            return new Error(
+              `The connection dropped while the commit was being sent to the partner bud${why}. Studio cannot tell whether it arrived, and the connected bud was not committed. The two buds may now run different firmware. Reconnect with both buds out of the case and run the update again.`,
+            );
+          }
+          if (partnerCommit === "sent") {
+            return new Error(
+              `The connection dropped after the commit was sent to the partner bud but before it was sent to the connected bud${why}. The two buds may now run different firmware. Reconnect with both buds out of the case and run the update again.`,
+            );
+          }
+          return new Error(
+            `The connection dropped before the commit was sent${why}. The new firmware was not activated and the current firmware still runs. Reconnect and run the update again.`,
+          );
+        };
         const timer = setTimeout(() => done("timeout"), COMMIT_WAIT_MS);
-        const unsubDisc = race.transport.onDisconnect(() => done("rebooted"));
+        const unsubDisc = race.transport.onDisconnect(() =>
+          done(agentCommit === "sent" ? "rebooted" : commitInterrupted()),
+        );
         const unsubFrame = race.onFrame((f) => {
           if (
             f.cmd === RACE_CMD.FOTA_COMMIT &&
@@ -738,15 +966,27 @@ export async function flashHr1562TwsFota(
           new Uint8Array([0x01, partnerPart.recipient]),
         );
         const partnerCommitOuter = buildRelayFrame(partnerCommitInner, peer);
-        const agentCommit = buildRaceFrame(
+        const agentCommitFrame = buildRaceFrame(
           RACE_CMD.FOTA_COMMIT,
           new Uint8Array([0x01, agentPart.recipient]),
         );
+        const requireLink = () => {
+          if (!race.transport.connected) throw new Error("link already closed");
+        };
         void (async () => {
+          requireLink();
+          partnerCommit = "writing";
           await race.sendRaw(partnerCommitOuter);
+          partnerCommit = "sent";
           await new Promise((r) => setTimeout(r, 150));
-          await race.sendRaw(agentCommit);
-        })().catch((e) => done(e as Error));
+          // The partner rejected its commit, or the link dropped: do not commit the
+          // connected bud on its own.
+          if (settled) return;
+          requireLink();
+          agentCommit = "writing";
+          await race.sendRaw(agentCommitFrame);
+          agentCommit = "sent";
+        })().catch((e) => done(commitInterrupted(e)));
       },
     );
     if (outcome instanceof Error) throw outcome;
@@ -809,14 +1049,33 @@ export async function flashHrTwsFota(
   const effBattR =
     batteryRight ??
     (probe.agentSide === "right" ? probe.batteryAgent : probe.batteryPartner);
-  if (
-    (effBattL !== null && effBattL < minBatteryPercent) ||
-    (effBattR !== null && effBattR < minBatteryPercent)
-  ) {
-    throw new Error(
-      `Battery too low (L: ${effBattL ?? "?"}%, R: ${effBattR ?? "?"}%). Charge both buds above ${minBatteryPercent}% first.`,
-    );
-  }
+  // Unknown is not a pass: same rule as the TigerBuilder flash card.
+  requireBatteryLevels(
+    [
+      { label: "L", value: effBattL },
+      { label: "R", value: effBattR },
+    ],
+    minBatteryPercent,
+    "earbuds",
+  );
+
+  const requireBoardCleared = (pkgs: FotaPackageInfo[]) => {
+    const gate = options.boardGate;
+    if (!gate) {
+      throw new Error(
+        "HR flash refused: no board check was supplied for this package. Nothing was written.",
+      );
+    }
+    const verdict = assessHrBoard(pkgs, gate);
+    if (verdict.status === "blocked") {
+      throw new Error(`${verdict.reason} Nothing was written.`);
+    }
+    if (!isHrBoardCleared(verdict, gate.confirmation)) {
+      throw new Error(
+        `${verdict.status === "needs-confirmation" ? verdict.reason : ""} A wrong HR build can leave the earbuds unusable, so this needs the typed board confirmation. Nothing was written.`.trim(),
+      );
+    }
+  };
 
   let agentData: Uint8Array;
   let partnerData: Uint8Array;
@@ -840,6 +1099,7 @@ export async function flashHrTwsFota(
         throw new Error(`${side} package: ${compat.reason}`);
       }
     }
+    requireBoardCleared([leftPkg, rightPkg]);
     if (probe.agentSide === "right") {
       agentData = input.rightData;
       partnerData = input.leftData;
@@ -857,6 +1117,7 @@ export async function flashHrTwsFota(
     if (!compat.ok) {
       throw new Error(compat.reason ?? "Incompatible HR FOTA package.");
     }
+    requireBoardCleared([pkg]);
     agentData = input.data;
     partnerData = input.data;
     if (probe.agentSide === "right") {
@@ -889,6 +1150,8 @@ export async function flashHrTwsFota(
     minBatteryPercent,
     partnerFotaData: partnerData,
     allowNonAB1571: true,
+    // BullSuper packages carry no FlyCC project code; the HR board gate above replaces it.
+    modelGate: "hr-board",
   });
   return { protocol: "ab1568", agentSide: probe.agentSide, commit };
 }

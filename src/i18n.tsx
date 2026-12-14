@@ -992,6 +992,33 @@ const EN = {
   "hrFota.chooseSingleBin": "Choose an HR .bin file.",
   "hrFota.pkgsPassed":
     "SHA-256 verified · TigerBuilder cross-flash guard passed.",
+  // Flash safety gates (HR flash card)
+  "hrFota.batteryUnknownBlocks":
+    "Battery level not read. Flashing stays blocked until both buds report it.",
+  "hrFota.checkBoard": "Package is for this board",
+  "hrFota.boardWaiting": "Load the firmware package first.",
+  "hrFota.boardViaCatalog": "Catalog build for {board}, matched by SHA-256.",
+  "hrFota.boardViaVendor": "Chosen by the vendor's update server for {board}.",
+  "hrFota.boardViaDemo": "Demo package on the simulated earbuds.",
+  "hrFota.boardTwoBoards":
+    "The two files are catalog builds for different boards. Load a matching pair.",
+  "hrFota.boardNeedsConfirm":
+    "Not confirmed for this board. Read the warning below.",
+  "hrFota.boardConfirmedByYou":
+    "Not verified by Studio. You confirmed by typing {token}.",
+  "hrFota.boardConfirmTitle": "Studio cannot confirm this file fits your earbuds",
+  "hrFota.boardOtherBoard":
+    "This is the catalog build for board {pkgBoard}, but your earbuds report {board}. These are different boards.",
+  "hrFota.boardOtherBoardUnknown":
+    "This is the catalog build for board {pkgBoard}, and your earbuds did not report which board they are.",
+  "hrFota.boardUnlisted":
+    "This file is not a catalog build for your board ({board}), and Studio cannot read which board an HR file was built for.",
+  "hrFota.boardNothingKnown":
+    "Your earbuds did not report a board and this file is not a catalog build, so nothing links the two.",
+  "hrFota.boardConfirmRisk":
+    "Firmware for another board can leave the earbuds unable to start. Continue only if you know this exact file is for this exact model, for example when recovering earbuds that a failed update left without a readable version.",
+  "hrFota.boardConfirmPrompt": "To continue anyway, type {token}",
+  "hrFota.boardConfirmInputLabel": "Board confirmation",
   "hrFota.ackBody":
     "I understand that flashing HR firmware is at my own risk. Studio will back up my name, serials & icon/EQ first, and I’ll keep both buds out of the case until reboot finishes.",
   "hrFota.step3": "3 · Flash",
@@ -1150,6 +1177,36 @@ const EN = {
     "Staged and verified on both buds. Commit to swap it in and reboot.",
   "firmware.discard": "Discard",
   "firmware.commitReboot": "Commit & Reboot",
+
+  // Flash safety gates (TigerBuilder flash card)
+  "firmware.checkProjectConfirmed": "Model / project confirmed",
+  "firmware.projectNeedsDevice":
+    "Connect the earbuds so their model can be compared with the package.",
+  "firmware.projectMatchDetail": "Package and earbuds are both {project}.",
+  "firmware.projectUnknownDevice":
+    "The earbuds did not report their model, so this {project} package cannot be matched to them. See the recovery step below.",
+  "firmware.recoveryActive":
+    "Recovery override: flashing as {project} on your typed confirmation. The earbuds did not report a model.",
+  "firmware.recoveryTitle": "The earbuds did not report their model",
+  "firmware.recoveryBody":
+    "Studio only flashes a package onto the model it was built for, and these earbuds did not say which model they are. That can happen after an interrupted or wrong update. This package is for {project}{model}. Models that share a chip accept each other’s packages, and the wrong one usually cannot be undone from this app.",
+  "firmware.recoveryPrompt":
+    "Only continue if you are recovering this exact model. Type {project} to confirm:",
+  "firmware.recoveryInputLabel": "Model code of the earbuds you are recovering",
+  "firmware.checkSideLayout": "Left / right images match the device",
+  "firmware.sideLayoutPair":
+    "Left and right images are loaded and each goes to its own side.",
+  "firmware.sideLayoutSingle": "One image that is not tied to a side.",
+  "firmware.gateSideSpecificLeft":
+    "This file is for the left bud only. Writing it to both buds would give the right bud the wrong image. Load the left and right pair from the catalog or the official download instead.",
+  "firmware.gateSideSpecificRight":
+    "This file is for the right bud only. Writing it to both buds would give the left bud the wrong image. Load the left and right pair from the catalog or the official download instead.",
+  "firmware.gateDualCupNeedsPair":
+    "This headset has a separate chip in each ear cup, and the two cups take different images. A single image would update only one cup. Load the left and right pair from the catalog or the official download.",
+  "firmware.gateDualCupNeedsPartner":
+    "The second ear cup is not answering. Both cups must be linked so each one receives its own image.",
+  "firmware.gatePairNeedsPartner":
+    "A left and right pair is loaded, but the other side is not answering. Both sides must be linked so each one receives its own image.",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "Pre-flash safety · JSON snapshot",
@@ -2121,6 +2178,31 @@ const ZH: Record<MessageKey, string> = {
   "hrFota.chooseBothBins": "请同时选择左耳与右耳 .bin 文件。",
   "hrFota.chooseSingleBin": "请选择 HR .bin 固件文件。",
   "hrFota.pkgsPassed": "SHA-256 校验通过 · 防跨方案（悦虎）误刷保护已通过。",
+  // Flash safety gates (HR flash card)
+  "hrFota.batteryUnknownBlocks":
+    "未读取到电量。双耳都报告电量之前无法刷机。",
+  "hrFota.checkBoard": "固件包与当前主板匹配",
+  "hrFota.boardWaiting": "请先载入固件包。",
+  "hrFota.boardViaCatalog": "固件库中 {board} 的版本，SHA-256 一致。",
+  "hrFota.boardViaVendor": "由厂商升级服务器为 {board} 选定。",
+  "hrFota.boardViaDemo": "模拟耳机上的演示固件包。",
+  "hrFota.boardTwoBoards":
+    "两个文件是固件库中不同主板的版本，请载入配套的一对。",
+  "hrFota.boardNeedsConfirm": "尚未确认适用于当前主板，请阅读下方警告。",
+  "hrFota.boardConfirmedByYou": "Studio 未能验证。你已输入 {token} 确认。",
+  "hrFota.boardConfirmTitle": "Studio 无法确认此文件适用于你的耳机",
+  "hrFota.boardOtherBoard":
+    "这是固件库中主板 {pkgBoard} 的版本，但你的耳机报告的是 {board}，两者是不同的主板。",
+  "hrFota.boardOtherBoardUnknown":
+    "这是固件库中主板 {pkgBoard} 的版本，而你的耳机没有报告自己的主板型号。",
+  "hrFota.boardUnlisted":
+    "此文件不是固件库中适用于你的主板（{board}）的版本，Studio 也无法读出 HR 文件是为哪块主板编译的。",
+  "hrFota.boardNothingKnown":
+    "耳机没有报告主板型号，此文件也不在固件库中，无法确认两者对应。",
+  "hrFota.boardConfirmRisk":
+    "刷入其他主板的固件可能导致耳机无法开机。只有在你确定这个文件就是这款机型的固件时才继续，例如救回因升级失败而读不出版本的耳机。",
+  "hrFota.boardConfirmPrompt": "如仍要继续，请输入 {token}",
+  "hrFota.boardConfirmInputLabel": "主板确认",
   "hrFota.ackBody":
     "我已了解刷入 HR 固件的风险。刷机前系统会自动备份名称、序列号与 EQ 设置，刷机完成重启前我将保持双耳在仓外。",
   "hrFota.step3": "3 · 刷入固件",
@@ -2273,6 +2355,34 @@ const ZH: Record<MessageKey, string> = {
   "firmware.stagedNotice": "双耳均已写入并校验通过，点击下方按钮立即生效并重启。",
   "firmware.discard": "放弃更新",
   "firmware.commitReboot": "生效并重启",
+
+  // Flash safety gates (TigerBuilder flash card)
+  "firmware.checkProjectConfirmed": "机型 / 项目代号已确认",
+  "firmware.projectNeedsDevice": "请先连接耳机，以便将其机型与固件包比对。",
+  "firmware.projectMatchDetail": "固件包与耳机均为 {project}。",
+  "firmware.projectUnknownDevice":
+    "耳机没有报告自身机型，无法确认这个 {project} 固件包与它匹配。请查看下方的恢复步骤。",
+  "firmware.recoveryActive":
+    "恢复模式：已根据你输入的确认按 {project} 刷写。耳机没有报告机型。",
+  "firmware.recoveryTitle": "耳机没有报告自身机型",
+  "firmware.recoveryBody":
+    "Studio 只会把固件包刷入它对应的机型，而这副耳机没有报告自己是哪个机型。更新中断或刷错固件后可能出现这种情况。此固件包适用于 {project}{model}。使用同款芯片的机型会接受彼此的固件包，一旦刷错，通常无法在本应用内撤销。",
+  "firmware.recoveryPrompt":
+    "只有在你要恢复的正是这一机型时才继续。请输入 {project} 以确认：",
+  "firmware.recoveryInputLabel": "要恢复的耳机的机型代号",
+  "firmware.checkSideLayout": "左 / 右固件与设备匹配",
+  "firmware.sideLayoutPair": "已加载左右两份固件，将分别写入各自一侧。",
+  "firmware.sideLayoutSingle": "单份固件，不区分左右。",
+  "firmware.gateSideSpecificLeft":
+    "此文件只适用于左耳。若同时写入双耳，右耳会被刷入错误的固件。请改为从固件库或官方下载加载成对的左右固件。",
+  "firmware.gateSideSpecificRight":
+    "此文件只适用于右耳。若同时写入双耳，左耳会被刷入错误的固件。请改为从固件库或官方下载加载成对的左右固件。",
+  "firmware.gateDualCupNeedsPair":
+    "这款头戴式耳机的两个耳罩各有一颗独立芯片，使用不同的固件。单份固件只会更新其中一个耳罩。请从固件库或官方下载加载成对的左右固件。",
+  "firmware.gateDualCupNeedsPartner":
+    "另一侧耳罩没有响应。两侧必须都已互联，才能各自写入对应的固件。",
+  "firmware.gatePairNeedsPartner":
+    "已加载成对的左右固件，但另一侧没有响应。两侧必须都已互联，才能各自写入对应的固件。",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "刷机前备份 · JSON 快照",

@@ -45,7 +45,8 @@ import {
   type FotaPackageInfo,
   type FotaProgress,
 } from "../lib/fota";
-import { flashHr1562TwsFota, getBullSuperOtaLookup } from "../lib/hrFota";
+import { assignLeftRightImages, planYfyFlash } from "../lib/flashGates";
+import { flashYfy1562TwsFota, getBullSuperOtaLookup } from "../lib/hrFota";
 import {
   normalizeHuilianProductMode,
   parseHuilianUpPackage,
@@ -251,6 +252,8 @@ export function FirmwareTab() {
   } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [ack, setAck] = useState(false);
+  // Typed recovery confirmation for earbuds that cannot report their model.
+  const [recoveryText, setRecoveryText] = useState("");
   const [modelFilter, setModelFilter] = useState<string>("all");
   const [expandedFwIds, setExpandedFwIds] = useState<Record<string, boolean>>(
     {},
@@ -348,6 +351,8 @@ export function FirmwareTab() {
     setOtaDownloading(null);
     setHrCatalogPkg(null);
     setHuilianCatalogPkg(null);
+    // A recovery confirmation is for one device and one package, never carried over.
+    setRecoveryText("");
   }, [sessionId]);
 
   const runFlyccOtaCheck = async () => {
@@ -516,6 +521,7 @@ export function FirmwareTab() {
     setParseError(null);
     setFlash({ phase: "idle" });
     setAck(false);
+    setRecoveryText("");
     setParsing(true);
     try {
       const parsed = await parseFotaPackage(bytes);
@@ -745,6 +751,7 @@ export function FirmwareTab() {
     setParseError(null);
     setFlash({ phase: "idle" });
     setAck(false);
+    setRecoveryText("");
   };
 
   // Pre-flight checks (in-app flashing is TigerBuilder / Airoha AB1571 TWS only)
@@ -848,9 +855,45 @@ export function FirmwareTab() {
         pkg.version,
         file?.name ?? otaResult?.project ?? null,
         info?.fotaCompany,
+        recoveryText,
       )
     : null;
   const projectOk = Boolean(pkg && projectMatch?.ok);
+  // Offered only when the earbuds reported no model at all and the package names one.
+  const recoveryToken =
+    yfy && projectMatch && !projectMatch.deviceProject
+      ? (projectMatch.recoveryToken ?? null)
+      : null;
+  const recoveryModelName = recoveryToken
+    ? (SUPPORTED_MODELS.find((m) => m.yfyProject === recoveryToken)?.name ??
+      (catalogEntry && catalogEntry.targetProject === recoveryToken
+        ? modelName(catalogEntry.modelId)
+        : null))
+    : null;
+  // Which flasher runs, or why none may: a single image must never stand in for a pair.
+  const flashPlan = planYfyFlash({
+    deviceProject: projectMatch?.deviceProject ?? connectedProject,
+    packageProject: projectMatch?.pkgProject ?? null,
+    isMaxHeadset,
+    isDeviceAb1562,
+    partnerLinked: linked,
+    hasLeftRightPair: Boolean(dualSideData),
+    fileName: file?.name ?? null,
+    pkg,
+  });
+  const flashPlanMessage = flashPlan.ok
+    ? null
+    : flashPlan.refusal === "side-specific-file"
+      ? t(
+          flashPlan.side === "right"
+            ? "firmware.gateSideSpecificRight"
+            : "firmware.gateSideSpecificLeft",
+        )
+      : flashPlan.refusal === "dual-cup-needs-pair"
+        ? t("firmware.gateDualCupNeedsPair")
+        : flashPlan.refusal === "dual-cup-needs-partner"
+          ? t("firmware.gateDualCupNeedsPartner")
+          : t("firmware.gatePairNeedsPartner");
   const shaOk = Boolean(pkg?.sha256Valid);
   const catalogOk =
     !catalogEntry?.sha256 ||
@@ -865,6 +908,7 @@ export function FirmwareTab() {
     batteryOk &&
     chipOk &&
     projectOk &&
+    flashPlan.ok &&
     shaOk &&
     catalogOk;
 
@@ -917,6 +961,7 @@ export function FirmwareTab() {
         expectedDeviceVersion: yfy.info.firmwareVersion,
         expectedDeviceCompany: yfy.info.fotaCompany,
         fallbackPkgHint: file?.name ?? otaResult?.project ?? null,
+        recoveryProjectConfirmation: recoveryText,
         onProgress: (p: FotaProgress) => {
           last = p;
           setFlash((prev) =>
@@ -926,35 +971,42 @@ export function FirmwareTab() {
           );
         },
       };
+      // The route was fixed by `planYfyFlash`. A refusal never gets here: `allOk` includes
+      // `flashPlan.ok`, which is also what lets `flashPlan.route` type-check below.
+      const peer = yfy.info.peer;
+      // A two-cup headset reports one battery level; earbuds report one per bud.
+      const pairBatteries = isMaxHeadset
+        ? batteryBuds
+        : [
+            { label: "Primary", value: yfy.info.batteryAgent },
+            { label: "Partner", value: yfy.info.batteryPartner },
+          ];
       const { commit } =
-        dualSideData && yfy.info.peer
+        flashPlan.route === "left-right-pair"
           ? await (async () => {
-              const agentSide = await yfy.race.getAudioChannel(1500);
-              if (!agentSide) {
-                // Never guess: writing the left image to the right bud (or the
-                // reverse) is not recoverable from the app.
-                throw new Error(
-                  "Could not tell whether the connected earbud is left or right. Nothing was written. Reconnect and try again.",
-                );
+              if (!dualSideData || !peer) {
+                throw new Error(t("firmware.gatePairNeedsPartner"));
               }
-              const agentBytes =
-                agentSide === "right" ? dualSideData.right : dualSideData.left;
-              const partnerBytes =
-                agentSide === "right" ? dualSideData.left : dualSideData.right;
-              return flashHr1562TwsFota(
+              // Never guess: writing the left image to the right bud (or the
+              // reverse) is not recoverable from the app.
+              const sides = assignLeftRightImages(
+                await yfy.race.getAudioChannel(1500),
+                dualSideData,
+              );
+              return flashYfy1562TwsFota(
                 yfy.race,
-                agentBytes,
-                partnerBytes,
-                yfy.info.peer!,
+                sides.agent,
+                sides.partner,
+                peer,
+                pairBatteries,
                 {
-                  signal: ctrl.signal,
-                  onProgress: flashOpts.onProgress,
-                  agentLabel: `${agentSide} bud`,
-                  partnerLabel: agentSide === "right" ? "left bud" : "right bud",
+                  ...flashOpts,
+                  agentLabel: `${sides.agentSide} bud`,
+                  partnerLabel: `${sides.partnerSide} bud`,
                 },
               );
             })()
-          : isMaxHeadset
+          : flashPlan.route === "single-unit"
             ? await flashSingleFota(
                 yfy.race,
                 data,
@@ -965,17 +1017,18 @@ export function FirmwareTab() {
                   singleProtocol: isDeviceAb1562 ? "ab1562" : "auto",
                 },
               )
-            : isDeviceAb1562 && yfy.info.peer
-              ? await flashHr1562TwsFota(
-                  yfy.race,
-                  data,
-                  data,
-                  yfy.info.peer,
-                  {
-                    signal: ctrl.signal,
-                    onProgress: flashOpts.onProgress,
-                  },
-                )
+            : flashPlan.route === "same-image-both-buds"
+              ? await (async () => {
+                  if (!peer) throw new Error(t("firmware.gatePairNeedsPartner"));
+                  return flashYfy1562TwsFota(
+                    yfy.race,
+                    data,
+                    data,
+                    peer,
+                    pairBatteries,
+                    flashOpts,
+                  );
+                })()
               : await flashTwsFota(
                   yfy.race,
                   data,
@@ -2208,23 +2261,54 @@ export function FirmwareTab() {
                   }
                 />
                 <CheckItem
-                  ok={projectOk}
-                  waiting={!pkg}
+                  ok={Boolean(yfy) && projectOk}
+                  waiting={!pkg || !yfy}
                   title={
                     connectedProject
-                      ? `Model / project matches (${connectedProject})`
-                      : "Model / project code valid"
+                      ? t("firmware.checkProjectMatches", {
+                          project: connectedProject,
+                        })
+                      : t("firmware.checkProjectConfirmed")
                   }
                   detail={
                     !pkg
-                      ? "Choose a package."
-                      : projectMatch?.ok
-                        ? pkg.targetProject
-                          ? `Package project ${pkg.targetProject}${connectedProject ? ` matches connected ${connectedProject}` : ""}`
-                          : "Package verified."
-                        : (projectMatch?.reason ?? "Project mismatch — cross-model flashing is blocked.")
+                      ? t("firmware.choosePackage")
+                      : !yfy
+                        ? t("firmware.projectNeedsDevice")
+                        : projectMatch?.viaRecoveryOverride
+                          ? t("firmware.recoveryActive", {
+                              project: projectMatch.pkgProject ?? "",
+                            })
+                          : projectMatch?.ok
+                            ? t("firmware.projectMatchDetail", {
+                                project: projectMatch.pkgProject ?? "",
+                              })
+                            : recoveryToken
+                              ? t("firmware.projectUnknownDevice", {
+                                  project: recoveryToken,
+                                })
+                              : (projectMatch?.reason ??
+                                t("firmware.projectMismatch"))
                   }
                 />
+                {(dualSideData || isDeviceAb1562 || flashPlan.dualCup) && (
+                  <CheckItem
+                    ok={Boolean(yfy) && Boolean(pkg) && flashPlan.ok}
+                    waiting={!pkg || !yfy}
+                    title={t("firmware.checkSideLayout")}
+                    detail={
+                      !pkg
+                        ? t("firmware.choosePackage")
+                        : !yfy
+                          ? t("firmware.connectFirst")
+                          : flashPlan.ok
+                            ? flashPlan.route === "left-right-pair"
+                              ? t("firmware.sideLayoutPair")
+                              : t("firmware.sideLayoutSingle")
+                            : flashPlanMessage
+                    }
+                  />
+                )}
                 <CheckItem
                   ok={shaOk && catalogOk}
                   waiting={!pkg}
@@ -2236,6 +2320,42 @@ export function FirmwareTab() {
                   detail={pkg ? undefined : "Choose a package."}
                 />
               </ul>
+
+              {recoveryToken && pkg && !locked && (
+                <div className="notice notice-warn mt-3 block">
+                  <div className="flex items-start gap-2.5">
+                    <TriangleAlert size={16} className="mt-0.5 flex-none" />
+                    <div className="min-w-0">
+                      <div className="font-medium text-[#f6d48f]">
+                        {t("firmware.recoveryTitle")}
+                      </div>
+                      <p className="mt-1 text-[12.5px] leading-relaxed">
+                        {t("firmware.recoveryBody", {
+                          project: recoveryToken,
+                          model: recoveryModelName
+                            ? ` (${recoveryModelName})`
+                            : "",
+                        })}
+                      </p>
+                      <label className="mt-2.5 block text-[12.5px] font-medium">
+                        {t("firmware.recoveryPrompt", { project: recoveryToken })}
+                        <input
+                          className="input mt-1.5 !w-[160px] font-mono uppercase"
+                          value={recoveryText}
+                          spellCheck={false}
+                          autoComplete="off"
+                          aria-label={t("firmware.recoveryInputLabel")}
+                          disabled={packageLoading}
+                          onChange={(e) => {
+                            setRecoveryText(e.target.value);
+                            setAck(false);
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-well px-3.5 py-3 text-[13px] text-ink-2">
                 <input

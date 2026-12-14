@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
-import { flashHr1562TwsFota } from "./hrFota";
+import { flashHr1562TwsFota, flashYfy1562TwsFota } from "./hrFota";
 import {
   AWS_PEER_TYPE,
   RACE_CMD,
@@ -51,6 +51,7 @@ import {
   crc8Airoha,
   extractProjectCode,
   flashSingle1562Fota,
+  flashSingleFota,
   flashTwsFota,
   getFlyccFotaUrls,
   isCatalogEntryCompatible,
@@ -80,6 +81,14 @@ import {
   dumpFlashRegion,
   getDumpPresetsForDevice,
 } from "./dumper";
+
+// The flashers refuse when either side of the model check is unknown, so flash fixtures
+// name both: DemoTransport("865.8") is an S865, and the bare test packages (chip TLV only,
+// no version TLV) are identified by file name the way an official download is.
+const S865_FLASH = {
+  expectedDeviceVersion: "V310.1.865.8",
+  fallbackPkgHint: "V310.1.865.10_fota.bin",
+};
 
 describe("RACE codec & stream parser", () => {
   it("builds and parses fragmented + noisy RACE frames", () => {
@@ -343,6 +352,7 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
     });
 
     const { pkg: parsed, commit } = await flashTwsFota(race, pkg, 88, 84, {
+      expectedDeviceVersion: "V310.1.865.8",
       onProgress: (p) => stages.push(p.stage),
     });
     expect(parsed.version).toBe("V310.1.865.10.PATCH");
@@ -420,6 +430,7 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
       const race = new RaceClient(transport);
       const messages: string[] = [];
       const run = flashTwsFota(race, pkg, 88, 84, {
+        ...S865_FLASH,
         onProgress: (p) => messages.push(p.message),
       });
       await vi.advanceTimersByTimeAsync(10_000);
@@ -456,7 +467,10 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
       const h = e.hex.replace(/\s/g, "");
       if (e.dir === "tx" && h.slice(8, 12) === "3204") erases.push(h.slice(12));
     });
-    await flashTwsFota(race, pkg, 88, 84, { onProgress: () => {} });
+    await flashTwsFota(race, pkg, 88, 84, {
+      ...S865_FLASH,
+      onProgress: () => {},
+    });
     // Like FlyCC, pass 1 dual-erases every sector even if a previous attempt already
     // erased some: the agent only relays page writes to partner sectors erased in
     // this transaction, so skipping them leaves the partner blank (install never runs).
@@ -494,6 +508,7 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
     });
     const messages: string[] = [];
     const { pkg: parsed } = await flashTwsFota(race, pkg, 88, 84, {
+      ...S865_FLASH,
       onProgress: (p) => messages.push(p.message),
     });
     expect(parsed.isAB1571Compatible).toBe(true);
@@ -534,6 +549,7 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
     });
     const messages: string[] = [];
     await flashTwsFota(race, pkg, 88, 84, {
+      ...S865_FLASH,
       onProgress: (p) => messages.push(p.message),
     });
     // Pass 1 erases both sectors on both buds regardless of what the bitmap claims.
@@ -664,9 +680,145 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
 
     const transport = new DemoTransport("865.8");
     const race = new RaceClient(transport);
+    const write = vi.spyOn(transport, "write");
     await expect(
-      flashTwsFota(race, pkg, 15, 80, { onProgress: () => {} }),
+      flashTwsFota(race, pkg, 15, 80, { ...S865_FLASH, onProgress: () => {} }),
     ).rejects.toThrow(/Battery too low/i);
+    // A level that could not be read is unknown, not a pass.
+    await expect(
+      flashTwsFota(race, pkg, 80, null, { ...S865_FLASH, onProgress: () => {} }),
+    ).rejects.toThrow(/Battery level could not be read.*Partner: unknown/i);
+    await expect(
+      flashSingleFota(race, pkg, null, {
+        ...S865_FLASH,
+        allowNonAB1571: true,
+        onProgress: () => {},
+      }),
+    ).rejects.toThrow(/Battery level could not be read.*Headset: unknown/i);
+    expect(write).not.toHaveBeenCalled();
+    await race.close();
+  });
+
+  it("refuses to flash when the earbuds do not report a model, except through the typed recovery override", async () => {
+    // S865, S705 and S605 share the AB1571AM chip and board IDs: the project code is the
+    // only thing that tells their packages apart, so an unreadable one must not pass.
+    const unknown = checkFotaProjectMatch(null, "V310.1.865.10.ULTRA");
+    expect(unknown.ok).toBe(false);
+    expect(unknown.recoveryToken).toBe("S865");
+    expect(unknown.reason).toMatch(/did not report their model/i);
+    expect(checkFotaProjectMatch("", "V310.1.705.59").ok).toBe(false);
+    // Nothing to compare at all: no override is offered.
+    const blind = checkFotaProjectMatch(null, null);
+    expect(blind.ok).toBe(false);
+    expect(blind.recoveryToken).toBeUndefined();
+
+    // The override must name the model the package is for.
+    expect(
+      checkFotaProjectMatch(null, "V310.1.865.10.ULTRA", null, null, "S705").ok,
+    ).toBe(false);
+    expect(
+      checkFotaProjectMatch(null, "V310.1.865.10.ULTRA", null, null, "yes").ok,
+    ).toBe(false);
+    const recovered = checkFotaProjectMatch(
+      null,
+      "V310.1.865.10.ULTRA",
+      null,
+      null,
+      " s865 ",
+    );
+    expect(recovered.ok).toBe(true);
+    expect(recovered.viaRecoveryOverride).toBe(true);
+    // It never overrides a model the earbuds did report.
+    expect(
+      checkFotaProjectMatch(
+        "V310.1.705.59",
+        "V310.1.865.10.ULTRA",
+        null,
+        null,
+        "S865",
+      ).ok,
+    ).toBe(false);
+    // A known, matching model still passes untouched.
+    const normal = checkFotaProjectMatch("V310.1.865.8", "V310.1.865.10.ULTRA");
+    expect(normal.ok).toBe(true);
+    expect(normal.viaRecoveryOverride).toBeUndefined();
+
+    const pkg = new Uint8Array(0x1200).fill(0xff);
+    const dv = new DataView(pkg.buffer);
+    const enc = new TextEncoder();
+    const ver = enc.encode("V310.1.865.10.ULTRA");
+    dv.setUint16(0x100, 0x0013, true);
+    dv.setUint16(0x102, ver.length, true);
+    pkg.set(ver, 0x104);
+    const off2 = 0x104 + ver.length;
+    const chip = enc.encode("AB1571AM_Earbuds");
+    dv.setUint16(off2, 0x0020, true);
+    dv.setUint16(off2 + 2, chip.length, true);
+    pkg.set(chip, off2 + 4);
+    pkg[0x1000] = 0x42;
+    pkg.set(
+      new Uint8Array(await crypto.subtle.digest("SHA-256", pkg.slice(0x100))),
+      0,
+    );
+
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const write = vi.spyOn(transport, "write");
+    const onProgress = () => {};
+    // Every flasher refuses before sending a byte.
+    await expect(
+      flashTwsFota(race, pkg, 88, 84, { onProgress }),
+    ).rejects.toThrow(/did not report their model/i);
+    await expect(
+      flashTwsFota(race, pkg, 88, 84, {
+        expectedDeviceVersion: null,
+        recoveryProjectConfirmation: "S705",
+        onProgress,
+      }),
+    ).rejects.toThrow(/did not report their model/i);
+    await expect(
+      flashSingleFota(race, pkg, 90, { allowNonAB1571: true, onProgress }),
+    ).rejects.toThrow(/did not report their model/i);
+    await expect(
+      flashSingle1562Fota(race, pkg, 90, { onProgress }),
+    ).rejects.toThrow(/did not report their model/i);
+    await expect(
+      flashYfy1562TwsFota(
+        race,
+        pkg,
+        pkg,
+        { type: AWS_PEER_TYPE, id: 6 },
+        [
+          { label: "Primary", value: 90 },
+          { label: "Partner", value: 90 },
+        ],
+        { onProgress },
+      ),
+    ).rejects.toThrow(/did not report their model/i);
+    // The two-bud AB156x entry point also refuses an unread battery level.
+    await expect(
+      flashYfy1562TwsFota(
+        race,
+        pkg,
+        pkg,
+        { type: AWS_PEER_TYPE, id: 6 },
+        [
+          { label: "Primary", value: 90 },
+          { label: "Partner", value: null },
+        ],
+        { expectedDeviceVersion: "V310.1.865.8", onProgress },
+      ),
+    ).rejects.toThrow(/Battery level could not be read.*Partner: unknown/i);
+    expect(write).not.toHaveBeenCalled();
+
+    // Recovery: typing the package's own model code lets the flash through.
+    const { pkg: parsed } = await flashTwsFota(race, pkg, 88, 84, {
+      expectedDeviceVersion: null,
+      recoveryProjectConfirmation: "S865",
+      onProgress,
+    });
+    expect(parsed.targetProject).toBe("S865");
+    expect(write).toHaveBeenCalled();
     await race.close();
   });
 
