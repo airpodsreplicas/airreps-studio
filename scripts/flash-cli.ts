@@ -240,10 +240,11 @@ async function main() {
   // that cannot report their version; it has to equal the package's project.
   const { YfyDevice } = await import("../src/lib/yfy");
   const { info } = await new YfyDevice(race).handshakeAndRead();
-  console.log("device:", info.firmwareVersion, "battery:", info.batteryLeft, info.batteryRight);
+  // The flasher wants the connected bud and its partner, as the firmware tab passes them.
+  console.log("device:", info.firmwareVersion, "battery:", info.batteryAgent, info.batteryPartner);
   const projectArg = args.includes("--project") ? args[args.indexOf("--project") + 1] : null;
   let lastMsg = "";
-  const { commit } = await flashTwsFota(race, data, info.batteryLeft, info.batteryRight, {
+  const { commit } = await flashTwsFota(race, data, info.batteryAgent, info.batteryPartner, {
     expectedDeviceVersion: info.firmwareVersion,
     fallbackPkgHint: path.basename(file),
     recoveryProjectConfirmation: projectArg,

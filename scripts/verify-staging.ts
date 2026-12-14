@@ -22,8 +22,8 @@ try {
   const { pkg, commit } = await flashTwsFota(
     race,
     new Uint8Array(image),
-    info.batteryLeft,
-    info.batteryRight,
+    info.batteryAgent,
+    info.batteryPartner,
     { expectedDeviceVersion: info.firmwareVersion, onProgress: () => {} },
   );
   // Reconstruct from the simulator's independent sector maps, including blank pages.
