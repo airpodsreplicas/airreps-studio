@@ -462,12 +462,13 @@ export class RaceClient {
   ): Promise<RaceFrame> {
     const run = async (): Promise<RaceFrame> => {
       const isRelay = (frame[4] | (frame[5] << 8)) === RACE_CMD.RELAY_PASS_TO_DST;
-      // Do not start an edit without verification. A read timeout between the
-      // local write and its relay must not prevent finishing the paired edit.
-      if (nvkeyChannel === "write" && !isRelay && this.timedOutNvkeys.size > 0) {
+      // Prepared follow-up writes can finish after a read timeout. A write
+      // timeout always blocks both buds, including edits already in progress.
+      const channel = nvkeyChannel === "continue-write" ? "write" : nvkeyChannel;
+      if (nvkeyChannel === "write" && this.timedOutNvkeys.size > 0) {
         throw new Error("Reconnect the earbuds before writing settings after an NVKEY timeout.");
       }
-      if (nvkeyChannel && this.timedOutNvkeys.has(nvkeyChannel)) {
+      if (channel && this.timedOutNvkeys.has(channel)) {
         throw new Error("Reconnect the earbuds before retrying after an NVKEY timeout.");
       }
       const pending = this.waitFor(match, timeoutMs);
@@ -476,7 +477,7 @@ export class RaceClient {
         return await pending;
       } catch (error) {
         if (error instanceof RaceTimeoutError) {
-          if (nvkeyChannel) this.timedOutNvkeys.add(nvkeyChannel);
+          if (channel) this.timedOutNvkeys.add(channel);
           if (isRelay) this.relayTimedOut = true;
         }
         throw error;
@@ -505,12 +506,13 @@ export class RaceClient {
     nvkey: number,
     value: Uint8Array,
     timeoutMs = 1800,
+    continuation = false,
   ): Promise<boolean> {
     const resp = await this.request(
       buildWriteNvkeyFrame(nvkey, value),
       (f) => f.cmd === RACE_CMD.NVKEY_WRITE && f.type === RACE_TYPE_RESPONSE,
       timeoutMs,
-      "write",
+      continuation ? "continue-write" : "write",
     );
     return resp.payload.length > 0 && resp.payload[0] === 0;
   }
@@ -562,7 +564,7 @@ export class RaceClient {
       },
       timeoutMs,
       expectedInnerCmd === RACE_CMD.NVKEY_WRITE
-        ? "write"
+        ? "continue-write"
         : expectedInnerCmd === RACE_CMD.NVKEY_READ ? `read-${peer.type}-${peer.id}` : undefined,
     );
     if (resp.type === RACE_TYPE_RESPONSE) throw new Error("Partner relay rejected.");

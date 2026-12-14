@@ -1331,14 +1331,16 @@ export class YfyDevice {
       throw new Error("Device name must be 1–32 UTF-8 bytes with no null characters.");
     }
     const { peer, records } = await this.readNameRecords();
+    let started = false;
     // The factory fields hold the raw UTF-8 bytes without a trailing NUL.
     for (const { key, agent, partner } of records) {
-      if (agent !== clean && !(await this.race.writeNvkey(key, bytes))) {
+      if (agent !== clean && !(await this.race.writeNvkey(key, bytes, undefined, started))) {
         throw new Error("Primary earbud rejected the name.");
       }
       if (partner !== clean) {
         await this.race.relayFrame(buildWriteNvkeyFrame(key, bytes), peer, RACE_CMD.NVKEY_WRITE);
       }
+      if (agent !== clean || partner !== clean) started = true;
     }
     for (const { key } of records) {
       const agent = decodeName(await this.race.readNvkey(key));

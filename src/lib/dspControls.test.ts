@@ -850,6 +850,26 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
     await race.close();
   });
 
+  it("finishes a prepared group after an unrelated read times out, then blocks new edits", async () => {
+    const transport = new MockRaceTransport();
+    const race = new RaceClient(transport);
+    const peq = new PeqController(race, "ab157x");
+    const { customCoefBase, groupBase } = PEQ_NVKEY_AB157X;
+    const write = race.writeNvkey.bind(race);
+    vi.spyOn(race, "writeNvkey").mockImplementationOnce(async (key, bytes) => {
+      const ok = await write(key, bytes);
+      transport.customHandler = (frame) => frame.cmd === RACE_CMD.NVKEY_READ;
+      await expect(race.readNvkey(0x1002, 10)).rejects.toThrow(/timed out/);
+      return ok;
+    });
+    expect(await peq.saveCustomSlot(1, createDefaultBands())).toBe(true);
+    const expected = upsertPeqSubsetNvkey(null, customCoefBase).bytes;
+    expect(transport.agentNvkeys.get(groupBase)).toEqual(expected);
+    expect(transport.partnerNvkeys.get(groupBase)).toEqual(expected);
+    await expect(peq.saveCustomSlot(2, createDefaultBands())).rejects.toThrow(/reconnect/i);
+    await race.close();
+  });
+
   it("rejects a queued write after an unkeyed timeout but still allows readback", async () => {
     const transport = new MockRaceTransport();
     const race = new RaceClient(transport);

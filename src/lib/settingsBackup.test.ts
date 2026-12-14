@@ -445,14 +445,45 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
-  it("reports an unreadable EQ group without replacing it or blocking other settings", async () => {
+  it.each([false, true])("checks whether a failed slot shares the requested group (shared: %s)", async (shared) => {
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    const { groupBase, coefBase, customCoefBase } = PEQ_NVKEY_AB157X;
+    const groups = shared
+      ? new Uint8Array([1, 0, 2, 0, 0, 0, 0x2c, 0xe4, 1, 0, 0x2d, 0xe4])
+      : upsertPeqSubsetNvkey(null, coefBase).bytes;
+    await race.writeNvkey(groupBase, groups);
+    transport.peerNvkeys.set(groupBase, groups);
+    await peq.saveCustomSlot(1, createDefaultBands());
+    if (shared) await peq.saveCustomSlot(2, createDefaultBands());
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    backup.settings = { eqPresetIndex: 1 };
+    const read = race.readPeerNvkey.bind(race);
+    vi.spyOn(race, "readPeerNvkey").mockImplementation((key, peer) =>
+      key === customCoefBase ? Promise.reject(new Error("Partner read rejected")) : read(key, peer),
+    );
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.failed).toContainEqual(expect.objectContaining({ item: "Custom EQ Slot 1" }));
+    if (shared) {
+      expect(result.skipped).toContain("Active EQ Preset");
+      expect(result.settings.eqPresetIndex).not.toBe(1);
+    } else {
+      expect(result.settings.eqPresetIndex).toBe(1);
+    }
+    await race.close();
+  });
+
+  it.each([1, 15])("skips preset %i when its slot cannot be confirmed without blocking other settings", async (eqPresetIndex) => {
     const race = new RaceClient(new DemoTransport("865.8"));
     const yfy = new YfyDevice(race);
     const peq = new PeqController(race, "ab157x");
     const { info } = await yfy.handshakeAndRead();
     await peq.saveCustomSlot(1, createDefaultBands());
     const backup = await captureYfySettingsBackup(yfy, race, peq, info);
-    backup.settings = { caseChime: false, eqPresetIndex: 15 };
+    backup.settings = { caseChime: false, eqPresetIndex };
     const activate = vi.spyOn(peq, "setGroupIndex");
     const select = vi.spyOn(yfy, "setEqPreset");
     const read = race.readNvkey.bind(race);

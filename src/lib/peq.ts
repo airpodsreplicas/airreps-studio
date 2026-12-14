@@ -979,7 +979,7 @@ export class PeqController {
     const groupIndex = updated?.groupIndex ?? null;
     if (updated?.added) {
       const { subsetNvkey } = updated;
-      const subsetOk = await this.race.writeNvkey(subsetNvkey, updated.bytes);
+      const subsetOk = await this.race.writeNvkey(subsetNvkey, updated.bytes, undefined, true);
       if (!subsetOk) return { ok: false, groupIndex: null, activated: false };
     }
     if (peer && updated?.relay) {

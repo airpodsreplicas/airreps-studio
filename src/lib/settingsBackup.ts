@@ -656,7 +656,7 @@ export function parseSettingsBackup(rawText: string): SettingsBackupSnapshot {
 
 // A settings-only or partial backup can select a slot without rewriting it.
 // Verify the target registration and coefficients independently on each bud.
-async function readCustomGroup(
+async function readExistingGroup(
   read: (key: number) => Promise<Uint8Array | null>,
   family: PeqChipFamily,
   index: number,
@@ -670,10 +670,13 @@ async function readCustomGroup(
   // Studio custom groups contain one phase with ID zero.
   if (!group || group.byteLength !== 4 || group.getUint16(0, true) !== 0) return null;
   const key = group.getUint16(2, true);
+  if (key >= map.coefBase && key < map.customCoefBase) {
+    return { key, slot: null, bytes: null };
+  }
   const slot = key - map.customCoefBase + 1;
   if (slot < 1 || slot > 4) return null;
   const bytes = await read(key);
-  return isValidAirohaPeqBlob(bytes) ? { slot, bytes } : null;
+  return isValidAirohaPeqBlob(bytes) ? { key, slot, bytes } : null;
 }
 
 /**
@@ -757,6 +760,7 @@ async function restoreSettings(
   const targetFamily = await peq.resolveChipFamily();
 
   const registeredGroups = new Set<number>();
+  const failuresBeforeSlots = failed.length;
 
   // 1. Restore custom PEQ slots BEFORE selecting eqPresetIndex so registered custom slots exist.
   if (
@@ -830,7 +834,9 @@ async function restoreSettings(
           }
 
           if (updatedSubset.added) {
-            const subOk = await race.writeNvkey(subsetNvkey, updatedSubset.bytes).catch(async (error) => {
+            const subOk = await race.writeNvkey(
+              subsetNvkey, updatedSubset.bytes, undefined, writeCoef || Boolean(relayCoef),
+            ).catch(async (error) => {
               if (!(error instanceof RaceTimeoutError)) throw error;
               const actual = await race.readNvkey(subsetNvkey);
               if (!bytesEqual(actual, updatedSubset.bytes)) throw error;
@@ -896,6 +902,8 @@ async function restoreSettings(
       }
     }
   }
+
+  const slotFailed = failed.length > failuresBeforeSlots;
 
   // 2. Restore Pro DSP NVKEYs (AB157x-only: 0xE440 latency, 0xE084 chime volume, 0xE1E0 ANC gain trim).
   if (snapshot.dsp) {
@@ -1226,19 +1234,23 @@ async function restoreSettings(
     if (refreshedBeforeEq) current = refreshedBeforeEq;
     const eqIdx = s.eqPresetIndex;
     // A newly registered group may not be reflected in the preset count yet.
-    let inRange = eqIdx === 0 || eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx);
+    // The advertised count alone cannot confirm a slot whose restore failed.
+    const confirmed = registeredGroups.has(eqIdx);
+    let inRange = eqIdx === 0 || (!slotFailed && (eqIdx < current.eqPresetCount || confirmed));
     if (!inRange && targetFamily === snapshot.device.chipFamily) {
-      const group = await readCustomGroup((key) => race.readNvkey(key), targetFamily, eqIdx)
+      const group = await readExistingGroup((key) => race.readNvkey(key), targetFamily, eqIdx)
         .catch(() => null);
       // A failed slot restore must not activate the previous contents of that slot.
       const attempted = options.restoreCustomPeq !== false &&
         snapshot.customPeqSlots?.some((entry) => entry.slot === group?.slot);
-      if (group && !attempted) {
+      if (group && (!attempted || confirmed)) {
         const partner = peer
-          ? await readCustomGroup((key) => race.readPeerNvkey(key, peer), targetFamily, eqIdx)
+          ? await readExistingGroup((key) => race.readPeerNvkey(key, peer), targetFamily, eqIdx)
               .catch(() => null)
           : group;
-        inRange = partner?.slot === group.slot && bytesEqual(partner.bytes, group.bytes);
+        inRange = partner?.key === group.key && (group.slot === null
+          ? eqIdx < current.eqPresetCount
+          : bytesEqual(partner.bytes, group.bytes));
       }
     }
     await runSetting(
