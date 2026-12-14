@@ -81,6 +81,7 @@ import {
 } from "../components/HuilianFotaCard";
 import { HrFotaCard, type HrCatalogPackage } from "../components/HrFotaCard";
 import { SettingsBackupCard } from "../components/SettingsBackupCard";
+import { PostFlashChecklist } from "../components/PostFlashChecklist";
 import { buildDemoFotaPackage } from "../demoFota";
 import { describeSession } from "../deviceView";
 import { useI18n, type MessageKey } from "../i18n";
@@ -91,7 +92,12 @@ type FlashState =
   | { phase: "flashing"; progress: FotaProgress }
   | { phase: "staged"; progress: FotaProgress; commit: () => Promise<void> }
   | { phase: "committing"; progress: FotaProgress }
-  | { phase: "done"; progress: FotaProgress }
+  | {
+      phase: "done";
+      progress: FotaProgress;
+      /** Captured at the moment of success: the session is gone once the device reboots. */
+      after: { headset: boolean; chimePackOnly: boolean };
+    }
   | { phase: "error"; message: string; progress: FotaProgress | null };
 
 const STEPS: Array<{ labelKey: MessageKey; stages: FotaProgress["stage"][] }> = [
@@ -1099,6 +1105,7 @@ export function FirmwareTab() {
         : "";
       setFlash({
         phase: "done",
+        after: { headset: isMaxHeadset, chimePackOnly: rofsOnly },
         progress: {
           stage: "complete",
           percent: 100,
@@ -1142,6 +1149,7 @@ export function FirmwareTab() {
       const rofsOnly = isRofsOnlyFotaPackage(pkg);
       setFlash({
         phase: "done",
+        after: { headset: isMaxHeadset, chimePackOnly: rofsOnly },
         progress: {
           stage: "complete",
           percent: 100,
@@ -2564,9 +2572,16 @@ export function FirmwareTab() {
               )}
 
               {flash.phase === "done" && (
-                <div className="notice notice-ok mt-4">
-                  <CircleCheck size={16} className="mt-0.5 flex-none" />
-                  <span>{flash.progress.message}</span>
+                <div className="mt-4 grid gap-2.5">
+                  <div className="notice notice-ok">
+                    <CircleCheck size={16} className="mt-0.5 flex-none" />
+                    <span>{flash.progress.message}</span>
+                  </div>
+                  <PostFlashChecklist
+                    family="yfy"
+                    headset={flash.after.headset}
+                    chimePackOnly={flash.after.chimePackOnly}
+                  />
                 </div>
               )}
 

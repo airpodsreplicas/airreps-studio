@@ -1228,6 +1228,31 @@ const EN = {
   "firmware.gateWithheldBuild":
     "This build has not been confirmed on real hardware yet, so it is not available to flash from this app. Load the official package or the chime pack for your model instead.",
 
+  // After a flash (post-flash checklist on the three flash cards)
+  "postFlash.title": "After the update: what to expect",
+  "postFlash.yfyReconnect":
+    "The earbuds restart on their own. Give them about 15 seconds, connect to Studio again, and check that this tab shows the build you flashed.",
+  "postFlash.yfyReconnectHeadset":
+    "The headset restarts on its own. Give it about 15 seconds, connect to Studio again, and check that this tab shows the build you flashed.",
+  "postFlash.yfyChimePack":
+    "A chime pack does not change the version number. Listen for the new chimes to confirm it.",
+  "postFlash.yfyCase":
+    "If the two earbuds do not come back together, put both in the case and close the lid for 5 seconds.",
+  "postFlash.yfyIdentity":
+    "The update can reset the Bluetooth name and serial to their defaults. If that happened, open the {tab} tab after reconnecting: Studio saved yours before the update and offers a one-click {restore} there.",
+  "postFlash.yfySettings":
+    "Settings such as gestures, chime volume and custom EQ can reset too. Bring them back with “{backup}” below if you exported a backup, or set them again on the {tab} tab.",
+  "postFlash.hrReconnect":
+    "Both earbuds restart on their own. Connect to Studio again and check the version.",
+  "postFlash.hrRestore":
+    "If the Bluetooth name, serial numbers, case icon or EQ switch were reset, press {restore} in the “{banner}” banner at the top of this card.",
+  "postFlash.huilianCase":
+    "When both earbuds are updated, put them in the case and close the lid for 5 seconds.",
+  "postFlash.huilianReconnect":
+    "Connect to Studio again and check the version on both earbuds.",
+  "postFlash.repair":
+    "When to forget and re-pair: if your phone or computer does not reconnect, still shows the old name, or a feature is missing, forget the device in its Bluetooth settings and pair it again. Anything you had switched on for it on the phone goes back to its default after that, so switch it on again.",
+
   // Pre-flash settings backup & restore
   "backup.eyebrow": "Pre-flash safety · JSON snapshot",
   "backup.title": "Settings Backup & Restore",
@@ -2422,6 +2447,29 @@ const ZH: Record<MessageKey, string> = {
     "已加载成对的左右固件，但另一侧没有响应。两侧必须都已互联，才能各自写入对应的固件。",
   "firmware.gateWithheldBuild":
     "此版本尚未在真机上确认，因此不能通过本应用刷入。请改用对应机型的官方固件或提示音包。",
+
+  // After a flash (post-flash checklist on the three flash cards)
+  "postFlash.title": "更新完成后：接下来会发生什么",
+  "postFlash.yfyReconnect":
+    "耳机会自动重启。等待约 15 秒后重新连接 Studio，并确认本页显示的是刚刷入的版本。",
+  "postFlash.yfyReconnectHeadset":
+    "头戴式耳机会自动重启。等待约 15 秒后重新连接 Studio，并确认本页显示的是刚刷入的版本。",
+  "postFlash.yfyChimePack":
+    "提示音包不会改变版本号，请通过听新的提示音来确认。",
+  "postFlash.yfyCase":
+    "如果两只耳机没有一起恢复连接，请把它们都放回充电仓并合盖 5 秒。",
+  "postFlash.yfyIdentity":
+    "更新可能会把蓝牙名称和序列号重置为默认值。如果出现这种情况，请在重新连接后打开「{tab}」页：Studio 在更新前已保存原来的值，可在那里一键{restore}。",
+  "postFlash.yfySettings":
+    "手势、提示音音量、自定义 EQ 等设置也可能被重置。如果之前导出过备份，可用下方的「{backup}」恢复，否则请在「{tab}」页重新设置。",
+  "postFlash.hrReconnect": "两只耳机会自动重启。请重新连接 Studio 并确认版本号。",
+  "postFlash.hrRestore":
+    "如果蓝牙名称、序列号、充电仓图标或 EQ 开关被重置，请在本卡片顶部的「{banner}」提示中点击「{restore}」。",
+  "postFlash.huilianCase":
+    "两只耳机都更新完成后，请把它们放回充电仓并合盖 5 秒。",
+  "postFlash.huilianReconnect": "重新连接 Studio，并确认两只耳机的版本号。",
+  "postFlash.repair":
+    "何时需要忽略设备并重新配对：如果手机或电脑无法重新连接、仍显示旧名称，或某项功能不见了，请在其蓝牙设置中忽略此设备，然后重新配对。重新配对后，之前在手机上为它开启的选项会恢复默认，请重新开启。",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "刷机前备份 · JSON 快照",

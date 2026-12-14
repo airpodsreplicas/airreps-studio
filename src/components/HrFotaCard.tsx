@@ -62,6 +62,7 @@ import {
 } from "../lib/transport";
 import { LocalBridgeTransport, probeLocalBridge } from "../lib/bridge";
 import { Button, Card, CheckItem, ProgressBar } from "./ui";
+import { PostFlashChecklist } from "./PostFlashChecklist";
 import { copyText, cx, formatBytes } from "../util";
 import { useI18n, type MessageKey } from "../i18n";
 import {
@@ -1510,9 +1511,12 @@ export function HrFotaCard({
           )}
 
           {flash.phase === "done" && (
-            <div className="notice notice-ok mt-4">
-              <CircleCheck size={16} className="mt-0.5 flex-none" />
-              <span>{flash.progress.message}</span>
+            <div className="mt-4 grid gap-2.5">
+              <div className="notice notice-ok">
+                <CircleCheck size={16} className="mt-0.5 flex-none" />
+                <span>{flash.progress.message}</span>
+              </div>
+              <PostFlashChecklist family="hr" />
             </div>
           )}
 
