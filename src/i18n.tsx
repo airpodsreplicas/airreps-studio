@@ -115,16 +115,7 @@ const EN = {
   "connect.connectBridge": "Connect via macOS Bridge",
   "connect.bridgeDetectedReady":
     "macOS Bridge v{version} running · Ready to connect",
-  "connect.macHint":
-    "On macOS, try BLE (Beta) first (for Airoha AB1562AE & Huilian 0xFFF0), or use the lightweight macOS Bridge for Pro 2 V5.2 TB (#1) and V5.4 Huilian (#6).",
-  "connect.macPickerHintTitle": "Didn’t see your earbuds in Chrome’s picker?",
-  "connect.macPickerHintBody":
-    "On macOS, Chrome’s Bluetooth Serial picker often hides paired replicas (especially after sleep, or on AB1562AE / Huilian). Keep both buds out of the case and try Connect via macOS Bridge or BLE (Beta) below — or quit and reopen Chrome once if they were just paired.",
-  "connect.bleHint":
-    "BLE (Beta) fallback for Airoha AB1562AE and Huilian 0xFFF0 earbuds. Open the case in pairing mode so Chrome’s BLE picker can see them.",
   "connect.bridgeTitle": "Start the AirReps macOS Bridge",
-  "connect.bridgeDesc":
-    "macOS blocks browsers from overriding Huilian’s RFCOMM channel (#6) or attaching to already-connected AB1562AE BLE earbuds (#1). Run this one-liner in Terminal (runs locally on 127.0.0.1 only), then click Connect:",
   "connect.copiedCmd": "Copied command",
   "connect.copyCmd": "Copy command",
   "connect.retryBridge": "Retry macOS Bridge",
@@ -158,6 +149,146 @@ const EN = {
   "connect.step2Body": "Keep both buds awake and linked together.",
   "connect.step3Title": "Close the companion app",
   "connect.step3Body": "Quit FlyCC, StarFun or BullSuper on your phone.",
+
+  // Connect guidance: platform- and transport-specific next steps chosen by
+  // lib/connectGuidance.ts, plus the Huilian custom-EQ capability gate (eq.hlCustom*).
+  // Kept together in one block on purpose.
+  "guide.pickerTitle": "Earbuds not in the list?",
+  "guide.whatToTry": "What to try",
+  "guide.otherOptions": "Other things to try",
+  "guide.details": "Technical details",
+  "guide.tryAgain": "Try again",
+  "guide.connectSerial": "Connect earbuds (serial)",
+  "guide.stepBudsOut":
+    "Take both earbuds out of the case so they stay awake and linked to each other.",
+  "guide.stepCloseApps":
+    "Close FlyCC / StarFun / BullSuper on your phone, or switch the phone’s Bluetooth off for a moment. Only one app can talk to the earbuds at a time.",
+  "guide.genericSummary":
+    "The connection attempt failed before Studio could talk to the earbuds. Nothing was changed on them.",
+  "guide.handshakeSummary":
+    "The connection opened, but the earbuds did not answer as TigerBuilder, Huilian or HR, so nothing was changed on them.",
+  "guide.handshakeWrongDevice":
+    "Check that you picked your earbuds and not another Bluetooth device.",
+  "guide.unsupportedSummary": "This browser cannot connect to earbuds.",
+  "guide.useChromeEdge":
+    "Open Studio in Chrome or Edge on a computer or an Android phone.",
+  // macOS: every browser-side failure leads to the Bridge
+  "guide.macPickerTitle": "Earbuds not in the list? Use the macOS Bridge",
+  "guide.macPickerSummary":
+    "On a Mac, Chrome’s list often leaves out paired replicas, and macOS stops the browser from opening the right Bluetooth channel on Huilian and older TigerBuilder (AB1562AE) earbuds. The Bridge is a small helper that runs on this Mac and gets around both.",
+  "guide.macPortSummary":
+    "macOS would not let the browser open the earbuds’ Bluetooth channel. This is a known macOS limit with Huilian and older TigerBuilder (AB1562AE) earbuds. The Bridge, a small helper that runs on this Mac, gets around it.",
+  "guide.macHandshakeSummary":
+    "The port opened but the earbuds never answered, so nothing was changed on them. On a Mac this usually means macOS gave the browser the wrong Bluetooth channel. The Bridge, a small helper that runs on this Mac, opens the right one.",
+  "guide.macBleSummary":
+    "Bluetooth LE did not find or reach the earbuds. On a Mac the Bridge is more reliable: it is a small helper that talks to earbuds already connected to macOS.",
+  "guide.macGenericSummary":
+    "On a Mac, the most reliable way to connect is the Bridge, a small helper that runs on this Mac.",
+  "guide.macBtPermission":
+    "If the list says Bluetooth is off or not allowed, open System Settings → Privacy & Security → Bluetooth, switch your browser on, then quit and reopen the browser.",
+  "guide.macBleAlt":
+    "No Terminal? Try Connect via BLE (Beta): first disconnect the earbuds in macOS Bluetooth settings (or open the lid in pairing mode) so they show up in the Bluetooth LE list. It works with TigerBuilder and Huilian, not HR.",
+  "guide.bridgeWhy":
+    "macOS stops browsers from opening the right Bluetooth channel on Huilian and older TigerBuilder (AB1562AE) earbuds. The Bridge is a small helper that runs only on this Mac (127.0.0.1) and passes the Bluetooth data to this page.",
+  "guide.bridgeReady":
+    "The macOS Bridge (v{version}) is already running on this Mac. Connect through it.",
+  "guide.bridgeStep1":
+    "Connect the earbuds in macOS Bluetooth settings and take both buds out of the case.",
+  "guide.bridgeStep2":
+    "Open Terminal (press ⌘ Space, type Terminal, press Return) and paste this command:",
+  "guide.bridgeStep3":
+    "Leave that Terminal window open. If macOS asks whether Terminal may use Bluetooth, choose Allow.",
+  "guide.bridgeStep4":
+    "Come back to this page and press Connect via macOS Bridge.",
+  "guide.bridgeNoDevicesSummary":
+    "The Bridge is running, but it found no earbuds connected to this Mac.",
+  "guide.bridgeNoDevicesStep":
+    "Open System Settings → Bluetooth and connect the earbuds there. They must show as Connected.",
+  "guide.bridgeFailedSummary":
+    "The Bridge could not open a working connection to the earbuds. Nothing was changed on them.",
+  "guide.bridgeRestartStep":
+    "In the Terminal window press Ctrl+C to stop the Bridge, run the command again, then retry.",
+  // Windows / Linux over Web Serial
+  "guide.winPickerSummary":
+    "This list only shows earbuds that Windows has paired and connected. Nothing was changed on your earbuds.",
+  "guide.winPair":
+    "Open Windows Settings → Bluetooth & devices and pair the earbuds there. Wait until they show as Connected, with both buds out of the case.",
+  "guide.winRepair":
+    "Still empty (“No compatible devices found”)? In Windows Bluetooth settings choose Remove device, pair the earbuds again, then close and reopen the browser.",
+  "guide.linuxPickerSummary":
+    "This list only shows earbuds that are paired and connected in this computer’s Bluetooth settings. Nothing was changed on your earbuds.",
+  "guide.linuxPair":
+    "Pair the earbuds in your system’s Bluetooth settings and wait until they show as Connected, with both buds out of the case.",
+  "guide.linuxRepair":
+    "Still empty? Remove the earbuds in your Bluetooth settings, pair them again, then close and reopen the browser.",
+  "guide.pickEntry":
+    "Back here, press Connect earbuds and pick the entry with your earbuds’ Bluetooth name. If the same name is listed twice, pick the one that ends in 0099-aabbccddeeff.",
+  "guide.bleAlt":
+    "Or use Connect via BLE (Beta). It works with TigerBuilder and Huilian earbuds (not HR) and does not need the serial port.",
+  "guide.portOpenSummary":
+    "The browser found the earbuds but could not open their Bluetooth serial port. Nothing was changed on them.",
+  "guide.portBusy":
+    "Close anything else that may be using the earbuds: other Studio tabs or browsers on this computer, and FlyCC / StarFun / BullSuper on your phone.",
+  // Bluetooth LE (Web Bluetooth)
+  "guide.blePickerSummary":
+    "The Bluetooth LE list shows every device nearby. Entries called “Unknown or unsupported device” are devices that do not broadcast a name, so there is no telling which is which.",
+  "guide.bleStepName":
+    "Look for your earbuds’ own Bluetooth name. The list keeps scanning while it is open, so give it a few seconds.",
+  "guide.bleStepPairingMode":
+    "Not there? Put the earbuds in pairing mode (both buds in the case, lid open) and open the list again. If they still do not appear, disconnect them in this device’s Bluetooth settings and try once more.",
+  "guide.bleStepChipsets":
+    "BLE (Beta) works with TigerBuilder and Huilian earbuds. HR (BullSuper) earbuds need Connect earbuds on a computer.",
+  "guide.serialAlt":
+    "Connect earbuds (serial) is faster and more reliable once the earbuds are paired with this computer.",
+  "guide.androidPerms":
+    "Turn on Bluetooth and Location, and allow the browser to find nearby devices when Android asks.",
+  "guide.androidBuds":
+    "Take both earbuds out of the case and close FlyCC / StarFun on this phone.",
+  "guide.iosBluefy":
+    "On iPhone and iPad only the Bluefy browser can use Bluetooth. Safari and Chrome cannot.",
+  "guide.bleUnavailableSummary":
+    "The browser could not use Bluetooth, so no device list was shown.",
+  "guide.btOn": "Make sure Bluetooth is switched on.",
+  "guide.btPermission":
+    "Allow the browser to use Bluetooth in this device’s settings (on Android: the Nearby devices permission), and check the browser’s site settings for this page.",
+  "guide.bleConnectSummary":
+    "The earbuds were selected, but the Bluetooth LE connection did not complete. Nothing was changed on them.",
+  "guide.bleKeepClose":
+    "Keep the earbuds awake and close to this device, then try again.",
+  "guide.bleNoServiceSummary":
+    "The device you picked does not offer the TigerBuilder or Huilian control service. It may be a different Bluetooth device, or HR (BullSuper) earbuds.",
+  // Brave: Web Bluetooth is disabled by default
+  "guide.braveTitle": "Brave has Web Bluetooth switched off",
+  "guide.braveSummary":
+    "Brave ships with the Web Bluetooth API disabled, so the device list cannot open. Your earbuds are fine. To switch it on:",
+  "guide.braveProactiveSummary":
+    "Brave ships with the Web Bluetooth API disabled, and this page cannot use Bluetooth right now. Switch it on before you connect:",
+  "guide.braveStep1":
+    "Open a new tab and go to {flag} (Brave does not let pages link to it, so use Copy address).",
+  "guide.braveStep2": "Set “Web Bluetooth API” to Enabled, then press Relaunch.",
+  "guide.braveStep3": "Come back to this page and connect again.",
+  "guide.braveAltSerial":
+    "Or skip all this: Connect earbuds (serial) works in Brave as it is.",
+  "guide.braveAltBridge":
+    "Or use Connect via macOS Bridge, which does not need Web Bluetooth.",
+  "guide.braveAltOther":
+    "Or open Studio in Chrome or Edge, where Web Bluetooth is on by default.",
+  "guide.braveCopy": "Copy address",
+  "guide.braveCopied": "Address copied",
+  "guide.bleOffTitle": "Web Bluetooth is switched off in this browser",
+  "guide.bleOffSummary":
+    "This browser has the Web Bluetooth API disabled, so the device list cannot open. Your earbuds are fine.",
+  // Huilian custom-EQ capability gate (Equalizer tab)
+  "eq.presetsOnly": "Presets only",
+  "eq.eyebrowHlPresetsOnly": "10-band curve editor · not sent to these earbuds",
+  "eq.hlCustomChecking": "Checking whether these earbuds support custom EQ…",
+  "eq.hlCustomUnsupportedTitle": "This model does not support custom EQ",
+  "eq.hlCustomUnsupportedBody":
+    "These earbuds did not report a custom EQ, so Studio will not send the 10-band curve to them. Use the built-in presets below. The curve editor still works for share codes and Sound Check.",
+  "eq.hlCustomNoAnswerTitle": "The earbuds did not accept the custom EQ",
+  "eq.hlCustomNoAnswerBody":
+    "They stopped answering the custom EQ command, so live preview is paused instead of failing on every change. This model may only support the built-in presets below.",
+  "eq.hlCustomRecheck": "Check again",
 
   // Device Hero
   "hero.demoSimulated": "Demo · simulated earbuds",
@@ -1274,16 +1405,7 @@ const ZH: Record<MessageKey, string> = {
   "connect.connectingBridge": "正在通过桥接连接…",
   "connect.connectBridge": "通过 macOS 蓝牙桥接连接",
   "connect.bridgeDetectedReady": "macOS 蓝牙桥接 v{version} 运行中 · 可直接连接",
-  "connect.macHint":
-    "在 macOS 上可先尝试 BLE (Beta)（适用于洛达 AB1562AE 及慧联 0xFFF0），或使用轻量级 macOS 蓝牙桥接连接 Pro 2 V5.2 悦虎 (#1) 与 V5.4 慧联 (#6)。",
-  "connect.macPickerHintTitle": "在 Chrome 设备列表中没有看到耳机？",
-  "connect.macPickerHintBody":
-    "在 macOS 上，Chrome 的蓝牙串口选择器经常会隐藏已配对的耳机（尤其是休眠后，或 AB1562AE / 慧联机型）。请将双耳取出充电盒，直接使用下方 macOS 蓝牙桥接或 BLE (Beta) 连接，或在刚配对后完全退出并重新打开 Chrome。",
-  "connect.bleHint":
-    "BLE (Beta) 备用连接适用于洛达 AB1562AE 与慧联 0xFFF0 耳机。请开盖进入配对模式以便 Chrome BLE 列表发现设备。",
   "connect.bridgeTitle": "启动 AirReps macOS 蓝牙桥接",
-  "connect.bridgeDesc":
-    "macOS 会限制浏览器指定慧联 RFCOMM 通道 (#6) 或连接已配对的 AB1562AE BLE 耳机 (#1)。在终端运行以下一行命令（仅本地 127.0.0.1 监听），再点击连接：",
   "connect.copiedCmd": "已复制命令",
   "connect.copyCmd": "复制命令",
   "connect.retryBridge": "重试 macOS 蓝牙桥接",
@@ -1317,6 +1439,139 @@ const ZH: Record<MessageKey, string> = {
   "connect.step2Body": "保持双耳唤醒且主副耳已互联。",
   "connect.step3Title": "关闭手机配套 App",
   "connect.step3Body": "彻底退出手机上的 FlyCC、StarFun 或 BullSuper。",
+
+  // 连接排查指引（按平台与连接方式给出下一步，见 lib/connectGuidance.ts）
+  // 以及慧联自定义均衡器能力判断 (eq.hlCustom*)。特意集中放在同一段。
+  "guide.pickerTitle": "列表里没有你的耳机？",
+  "guide.whatToTry": "可以这样排查",
+  "guide.otherOptions": "其他可尝试的方法",
+  "guide.details": "技术细节",
+  "guide.tryAgain": "重试",
+  "guide.connectSerial": "连接耳机（串口）",
+  "guide.stepBudsOut": "将左右耳机都从充电盒中取出，保持唤醒且彼此互联。",
+  "guide.stepCloseApps":
+    "关闭手机上的 FlyCC / StarFun / BullSuper，或暂时关闭手机蓝牙。同一时间只能有一个应用与耳机通信。",
+  "guide.genericSummary":
+    "连接在 Studio 与耳机建立通信之前就失败了，耳机未被做任何改动。",
+  "guide.handshakeSummary":
+    "连接已打开，但耳机没有以悦虎、慧联或洛达 HR 协议应答，因此未做任何改动。",
+  "guide.handshakeWrongDevice": "确认选中的是你的耳机，而不是其他蓝牙设备。",
+  "guide.unsupportedSummary": "当前浏览器无法连接耳机。",
+  "guide.useChromeEdge": "请在电脑或安卓手机上使用 Chrome 或 Edge 打开 Studio。",
+  // macOS：浏览器侧的任何失败都引导到蓝牙桥接
+  "guide.macPickerTitle": "列表里没有耳机？请使用 macOS 蓝牙桥接",
+  "guide.macPickerSummary":
+    "在 Mac 上，Chrome 的列表经常不显示已配对的耳机，而且 macOS 会阻止浏览器在慧联及老款悦虎 (AB1562AE) 耳机上打开正确的蓝牙通道。蓝牙桥接是在本机运行的小工具，可以同时绕过这两个问题。",
+  "guide.macPortSummary":
+    "macOS 不允许浏览器打开耳机的蓝牙通道。这是 macOS 在慧联及老款悦虎 (AB1562AE) 耳机上的已知限制。蓝牙桥接是在本机运行的小工具，可以绕过它。",
+  "guide.macHandshakeSummary":
+    "端口已打开，但耳机始终没有应答，因此未做任何改动。在 Mac 上这通常是因为 macOS 给了浏览器错误的蓝牙通道。蓝牙桥接是在本机运行的小工具，会打开正确的通道。",
+  "guide.macBleSummary":
+    "低功耗蓝牙 (BLE) 没有找到或连上耳机。在 Mac 上蓝牙桥接更可靠：它是一个小工具，直接与已连接到 macOS 的耳机通信。",
+  "guide.macGenericSummary":
+    "在 Mac 上，最可靠的连接方式是蓝牙桥接，一个在本机运行的小工具。",
+  "guide.macBtPermission":
+    "如果列表提示蓝牙已关闭或未获授权，请打开“系统设置 → 隐私与安全性 → 蓝牙”，为浏览器打开开关，然后退出并重新打开浏览器。",
+  "guide.macBleAlt":
+    "不方便用终端？可以试试“通过 BLE 连接 (Beta)”：先在 macOS 蓝牙设置中断开耳机（或开盖进入配对模式），耳机才会出现在 BLE 列表中。支持悦虎和慧联，不支持洛达 HR。",
+  "guide.bridgeWhy":
+    "macOS 会阻止浏览器在慧联及老款悦虎 (AB1562AE) 耳机上打开正确的蓝牙通道。蓝牙桥接是只在本机 (127.0.0.1) 运行的小工具，负责把蓝牙数据转交给本页面。",
+  "guide.bridgeReady":
+    "macOS 蓝牙桥接 (v{version}) 已在本机运行，直接通过它连接即可。",
+  "guide.bridgeStep1":
+    "在 macOS 蓝牙设置中连接耳机，并将左右耳机都从充电盒中取出。",
+  "guide.bridgeStep2":
+    "打开“终端”（按 ⌘ 空格，输入 Terminal 后回车），粘贴并运行以下命令：",
+  "guide.bridgeStep3":
+    "保持该终端窗口开着。如果 macOS 询问是否允许“终端”使用蓝牙，请选择“允许”。",
+  "guide.bridgeStep4": "回到本页面，点击“通过 macOS 蓝牙桥接连接”。",
+  "guide.bridgeNoDevicesSummary":
+    "蓝牙桥接正在运行，但没有发现已连接到这台 Mac 的耳机。",
+  "guide.bridgeNoDevicesStep":
+    "打开“系统设置 → 蓝牙”，在那里连接耳机，状态需显示为“已连接”。",
+  "guide.bridgeFailedSummary":
+    "蓝牙桥接未能与耳机建立可用的连接，耳机未被做任何改动。",
+  "guide.bridgeRestartStep":
+    "在终端窗口按 Ctrl+C 停止桥接，重新运行命令后再重试。",
+  // Windows / Linux（Web Serial 串口）
+  "guide.winPickerSummary":
+    "这个列表只显示已在 Windows 中配对并连接的耳机。你的耳机未被做任何改动。",
+  "guide.winPair":
+    "打开 Windows“设置 → 蓝牙和其他设备”，在那里配对耳机。将左右耳机取出充电盒，等到状态显示为“已连接”。",
+  "guide.winRepair":
+    "仍然是空的（“未找到兼容设备”）？在 Windows 蓝牙设置中选择“删除设备”，重新配对耳机，然后关闭并重新打开浏览器。",
+  "guide.linuxPickerSummary":
+    "这个列表只显示已在本机系统蓝牙设置中配对并连接的耳机。你的耳机未被做任何改动。",
+  "guide.linuxPair":
+    "在系统蓝牙设置中配对耳机，将左右耳机取出充电盒，等到状态显示为“已连接”。",
+  "guide.linuxRepair":
+    "仍然是空的？在蓝牙设置中移除耳机，重新配对，然后关闭并重新打开浏览器。",
+  "guide.pickEntry":
+    "回到这里点击“连接耳机”，选择以你耳机蓝牙名称显示的条目。如果同一名称出现两次，请选择以 0099-aabbccddeeff 结尾的那一个。",
+  "guide.bleAlt":
+    "或者使用“通过 BLE 连接 (Beta)”。它支持悦虎和慧联耳机（不支持洛达 HR），且不需要串口。",
+  "guide.portOpenSummary":
+    "浏览器找到了耳机，但无法打开它的蓝牙串口。耳机未被做任何改动。",
+  "guide.portBusy":
+    "关闭其他可能占用耳机的程序：本机上其他的 Studio 标签页或浏览器，以及手机上的 FlyCC / StarFun / BullSuper。",
+  // 低功耗蓝牙 (Web Bluetooth)
+  "guide.blePickerSummary":
+    "BLE 列表会显示附近所有的蓝牙设备。显示为“未知或不受支持的设备”的条目是没有广播名称的设备，无法分辨它们是什么。",
+  "guide.bleStepName":
+    "找到以你耳机蓝牙名称显示的条目。列表打开期间会持续扫描，请稍等几秒。",
+  "guide.bleStepPairingMode":
+    "没有出现？让耳机进入配对模式（左右耳机放入充电盒并打开盒盖），然后重新打开列表。如果仍未出现，请在本机蓝牙设置中断开耳机后再试一次。",
+  "guide.bleStepChipsets":
+    "BLE (Beta) 支持悦虎和慧联耳机。洛达 HR (BullSuper) 耳机需要在电脑上使用“连接耳机”。",
+  "guide.serialAlt": "耳机与这台电脑配对后，“连接耳机（串口）”更快也更稳定。",
+  "guide.androidPerms":
+    "打开蓝牙和定位，并在 Android 询问时允许浏览器查找附近设备。",
+  "guide.androidBuds":
+    "将左右耳机从充电盒中取出，并关闭这部手机上的 FlyCC / StarFun。",
+  "guide.iosBluefy":
+    "在 iPhone 和 iPad 上只有 Bluefy 浏览器可以使用蓝牙，Safari 和 Chrome 都不行。",
+  "guide.bleUnavailableSummary": "浏览器无法使用蓝牙，因此没有显示设备列表。",
+  "guide.btOn": "确认蓝牙已打开。",
+  "guide.btPermission":
+    "在本设备的系统设置中允许浏览器使用蓝牙（Android 为“附近设备”权限），并检查浏览器中本页面的网站设置。",
+  "guide.bleConnectSummary":
+    "已选中耳机，但 BLE 连接没有完成。耳机未被做任何改动。",
+  "guide.bleKeepClose": "保持耳机唤醒并靠近本设备，然后重试。",
+  "guide.bleNoServiceSummary":
+    "你选择的设备没有提供悦虎或慧联的控制服务。它可能是其他蓝牙设备，或是洛达 HR (BullSuper) 耳机。",
+  // Brave：默认禁用 Web Bluetooth
+  "guide.braveTitle": "Brave 默认关闭了 Web Bluetooth",
+  "guide.braveSummary":
+    "Brave 出厂即禁用 Web Bluetooth API，因此设备列表无法打开。你的耳机没有问题。开启方法：",
+  "guide.braveProactiveSummary":
+    "Brave 出厂即禁用 Web Bluetooth API，本页面目前无法使用蓝牙。请在连接前先开启：",
+  "guide.braveStep1":
+    "打开新标签页并访问 {flag}（Brave 不允许网页直接链接到该地址，请使用“复制地址”）。",
+  "guide.braveStep2":
+    "将“Web Bluetooth API”设为 Enabled，然后点击 Relaunch 重启浏览器。",
+  "guide.braveStep3": "回到本页面重新连接。",
+  "guide.braveAltSerial":
+    "也可以跳过以上步骤：“连接耳机（串口）”在 Brave 中无需任何设置即可使用。",
+  "guide.braveAltBridge":
+    "或者使用“通过 macOS 蓝牙桥接连接”，它不需要 Web Bluetooth。",
+  "guide.braveAltOther":
+    "或者改用 Chrome 或 Edge 打开 Studio，它们默认开启 Web Bluetooth。",
+  "guide.braveCopy": "复制地址",
+  "guide.braveCopied": "已复制地址",
+  "guide.bleOffTitle": "当前浏览器关闭了 Web Bluetooth",
+  "guide.bleOffSummary":
+    "当前浏览器禁用了 Web Bluetooth API，因此设备列表无法打开。你的耳机没有问题。",
+  // 慧联自定义均衡器能力判断（均衡器页）
+  "eq.presetsOnly": "仅支持预设",
+  "eq.eyebrowHlPresetsOnly": "10 段曲线编辑器 · 不会发送到这款耳机",
+  "eq.hlCustomChecking": "正在检查这款耳机是否支持自定义均衡器 (EQ)…",
+  "eq.hlCustomUnsupportedTitle": "这款耳机不支持自定义均衡器 (EQ)",
+  "eq.hlCustomUnsupportedBody":
+    "这款耳机没有上报自定义均衡器能力，因此 Studio 不会向它发送 10 段曲线。请使用下方的内置预设。曲线编辑器仍可用于分享码和 Sound Check 试听。",
+  "eq.hlCustomNoAnswerTitle": "耳机没有接受自定义均衡器 (EQ)",
+  "eq.hlCustomNoAnswerBody":
+    "耳机不再应答自定义均衡器命令，因此已暂停实时试听，而不是每次调整都报错。这款耳机可能只支持下方的内置预设。",
+  "eq.hlCustomRecheck": "重新检查",
 
   // Device Hero
   "hero.demoSimulated": "演示模式 · 模拟耳机数据",

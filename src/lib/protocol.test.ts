@@ -1418,24 +1418,41 @@ describe("WebBluetoothRaceTransport (Airoha BLE GATT RACE)", () => {
     }
   });
 
-  it("formats macOS IOBluetooth RFCOMM caveats with macOS Bridge & BLE (Beta) guidance", () => {
+  it("formats macOS IOBluetooth RFCOMM caveats with macOS Bridge guidance", () => {
     const sppMsg = formatWebSerialOpenError(
       "Failed to open serial port.",
       "00001101-0000-1000-8000-00805f9b34fb",
+      "macos",
     );
     expect(sppMsg).toContain("SL_SPP");
     expect(sppMsg).toContain("channel 3 as channel 1");
     expect(sppMsg).toContain("Connect via macOS Bridge");
-    expect(sppMsg).toContain("Connect via BLE (Beta)");
 
     const raceMsg = formatWebSerialOpenError(
       "Failed to open serial port.",
       "00000000-0000-0000-0099-aabbccddeeff",
+      "macos",
     );
     expect(raceMsg).toContain("AB1562AE");
     expect(raceMsg).toContain("Headset_HS");
     expect(raceMsg).toContain("Connect via macOS Bridge");
-    expect(raceMsg).toContain("Connect via BLE (Beta)");
+
+    // A Mac is never told to switch to another operating system.
+    for (const msg of [sppMsg, raceMsg]) {
+      expect(msg).not.toMatch(/Windows|Linux|Android/);
+    }
+    // Other systems get the facts only: the macOS cause does not apply to them.
+    for (const os of ["windows", "linux", "chromeos"] as const) {
+      expect(
+        formatWebSerialOpenError(
+          "Failed to open serial port.",
+          "00000000-0000-0000-0099-aabbccddeeff",
+          os,
+        ),
+      ).toBe(
+        "Failed to open serial port. (service: 00000000-0000-0000-0099-aabbccddeeff)",
+      );
+    }
   });
 
   it("parses AB1562 FOTA version (0x1C07) and AE company/module info (0x1C09) payloads", () => {

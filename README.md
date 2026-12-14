@@ -57,11 +57,17 @@ Instead of juggling separate, closed-source phone apps (**FlyCC**, **StarFun**, 
 1. Pair your earbuds with your computer in Bluetooth settings.
 2. Take both earbuds out of the charging case so left and right stay linked.
 3. Close any companion app (`FlyCC`, `StarFun`, or `BullSuper`) on your phone.
-4. Open **[studio.airpodsreplicas.com](https://studio.airpodsreplicas.com)** in **Google Chrome**, **Microsoft Edge**, or **Brave** and click **Connect earbuds**. *(On macOS, use **Connect via macOS Bridge** for Huilian or older AB1562AE models.)*
+4. Open **[studio.airpodsreplicas.com](https://studio.airpodsreplicas.com)** in **Google Chrome**, **Microsoft Edge**, or **Brave** and click **Connect earbuds**.
 
-### Android (Chrome / Edge / Brave — no computer needed)
-1. Open **[studio.airpodsreplicas.com](https://studio.airpodsreplicas.com)** directly in **Chrome**, **Edge**, or **Brave** on Android.
-2. Take both earbuds out of the case (close FlyCC / StarFun first) and tap **Connect via BLE (Beta)**.
+If the connection fails or the device list is empty, Studio shows the next steps for your system:
+
+- **macOS:** use **Connect via macOS Bridge**. macOS stops browsers from opening the right Bluetooth channel on Huilian and older TigerBuilder (AB1562AE) earbuds, and Chrome's list often leaves paired replicas out. Studio shows the one Terminal command that starts the Bridge; leave that window open and connect again.
+- **Windows / Linux:** the list only shows earbuds that are paired and connected in the system's Bluetooth settings. Pick the entry with your earbuds' name (if it is listed twice, the one ending in `0099-aabbccddeeff`). Still empty? Remove the earbuds in Bluetooth settings, pair them again and restart the browser.
+- **Brave:** **Connect earbuds** works as it is. **Connect via BLE (Beta)** needs `brave://flags/#brave-web-bluetooth-api` set to *Enabled*, because Brave ships with Web Bluetooth switched off.
+
+### Android (Chrome / Edge — no computer needed)
+1. Open **[studio.airpodsreplicas.com](https://studio.airpodsreplicas.com)** directly in **Chrome** or **Edge** on Android. *(Brave works only after you enable `brave://flags/#brave-web-bluetooth-api` and relaunch.)*
+2. Take both earbuds out of the case (close FlyCC / StarFun first) and tap **Connect via BLE (Beta)**. The list shows every Bluetooth LE device nearby; pick the entry with your earbuds' name, not an "Unknown or unsupported device" row.
 3. **TigerBuilder (Airoha)** supports controls, ANC, 10-band EQ, popup, Pro Live Tuning, and BLE firmware updates *(~15–20 min over BLE vs ~8 min on desktop RFCOMM)*; **Huilian** supports BLE controls/settings. *(HR BullSuper primary AT controls require desktop Classic SPP.)*
 
 ### iPhone / iPad (via Bluefy — experimental, no computer needed)
@@ -97,6 +103,7 @@ For UI testing and screenshots without live hardware, append a query parameter:
 
 - `/?demo=tb` — TigerBuilder (Airoha AB1571AM) simulator
 - `/?demo=huilian` — Huilian StarFun simulator (includes simulated `55 AA` OTA)
+- `/?demo=huilian-presets-only` — Huilian simulator whose firmware has built-in EQ presets but no custom EQ
 - `/?demo=hr` — HR BullSuper simulator
 
 ---

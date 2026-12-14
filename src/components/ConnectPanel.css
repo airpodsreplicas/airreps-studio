@@ -417,6 +417,22 @@
   line-height: 1.5;
 }
 
+/* Platform picker steps inside the help body (resets the 3-column setup list above). */
+.studio-setup .studio-help-steps {
+  display: block;
+  margin: 8px 0 4px;
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--studio-hint);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.studio-setup .studio-help-steps li {
+  display: list-item;
+  margin-top: 4px;
+}
+
 .studio-help-body button {
   color: var(--studio-peach);
   font-size: 13.5px;

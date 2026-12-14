@@ -48,6 +48,19 @@ import {
   type HrSettings,
 } from "./lib/hr";
 import { PeqController, detectPeqChipFamily } from "./lib/peq";
+import {
+  ConnectError,
+  classifyConnectError,
+  detectHostEnv,
+  detectHostOs,
+  isChooserDismissal,
+  isIosNavigator,
+  probeBluetoothAvailability,
+  type BluetoothAvailability,
+  type ConnectFailureReason,
+  type ConnectTransport,
+  type HostEnv,
+} from "./lib/connectGuidance";
 import { readStore, writeStore } from "./util";
 
 export type TabId = "controls" | "eq" | "identity" | "firmware" | "lab";
@@ -64,19 +77,27 @@ export const MAIN_TAB_IDS: TabId[] = ["controls", "eq", "identity", "firmware"];
 
 export type Chipset = "yfy" | "huilian" | "hr";
 export type ConnectTarget = "airoha" | "spp" | "ble" | "bridge";
-export type DemoProfile = DemoFirmwareProfile | "huilian-377h3" | "hr-v53";
+export type DemoProfile =
+  | DemoFirmwareProfile
+  | "huilian-377h3"
+  | "huilian-presets-only"
+  | "hr-v53";
 
 /**
  * Parse `?demo=...` from the URL query string for direct QA / recording access
  * without exposing a demo button in the UI.
- * Supports `?demo=tb`, `?demo=huilian`, `?demo=hr`, `?demo=1`, `?demo=865.10`,
- * `?demo=865.10-patched`, `?demo=865.10-ultra`, `?demo=705.59-ultra`, or bare `?demo`.
+ * Supports `?demo=tb`, `?demo=huilian`, `?demo=huilian-presets-only` (a Huilian model
+ * without custom EQ), `?demo=hr`, `?demo=1`, `?demo=865.10`, `?demo=865.10-patched`,
+ * `?demo=865.10-ultra`, `?demo=705.59-ultra`, or bare `?demo`.
  */
 export function parseDemoQuery(search: string): DemoProfile | null {
   const raw = new URLSearchParams(search).get("demo");
   if (raw === null) return null;
   const v = raw.trim().toLowerCase();
   if (v === "0" || v === "false" || v === "off") return null;
+  if (v === "huilian-presets-only" || v === "huilian-noeq") {
+    return "huilian-presets-only";
+  }
   if (
     v === "huilian" ||
     v === "hl" ||
@@ -155,11 +176,24 @@ export interface BatteryReading {
   partner: number | null;
 }
 
+/** Why the last connect attempt did not produce a session (also set for a dismissed picker). */
+export interface ConnectFailure {
+  transport: ConnectTransport | "demo";
+  reason: ConnectFailureReason;
+  /** Raw technical error text; empty for a dismissed picker. */
+  detail: string;
+}
+
 interface SessionContextValue {
   support: WebSerialSupport;
   bleSupport: WebSerialSupport;
+  /** Operating system and Brave detection, for platform-specific connect guidance. */
+  host: HostEnv;
+  /** Whether the browser says Web Bluetooth is usable right now (probed on Brave only). */
+  bleAvailability: BluetoothAvailability;
   isMacOs: boolean;
-  macPickerHint: boolean;
+  /** The last failed or abandoned connect attempt; `connectGuidance()` turns it into next steps. */
+  connectFailure: ConnectFailure | null;
   bridgeDetected: { version: string; deviceCount: number } | null;
   bridgeNeedsSetup: boolean;
   bridgeDevices: BridgeDeviceInfo[];
@@ -218,11 +252,12 @@ function errorMessage(e: unknown): string {
   return String(e);
 }
 
+/**
+ * The device chooser was closed without a choice. Chromium also uses `NotFoundError` when
+ * the chooser never opened (Web Bluetooth disabled, no adapter); those are real failures.
+ */
 function isUserCancel(e: unknown): boolean {
-  return (
-    e instanceof DOMException &&
-    (e.name === "NotFoundError" || e.name === "AbortError")
-  );
+  return e instanceof DOMException && isChooserDismissal(e);
 }
 
 /**
@@ -278,22 +313,18 @@ class LeasedTransport implements ByteTransport {
 
 // iPadOS in desktop mode reports MacIntel, but cannot run the macOS Bridge.
 export function isIosHost(): boolean {
-  return (
-    typeof navigator !== "undefined" &&
-    (/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
-  );
+  return isIosNavigator();
 }
 
 function isMacOsHost(): boolean {
-  if (typeof navigator === "undefined" || isIosHost()) return false;
-  return /Mac|Macintosh/i.test(navigator.platform || navigator.userAgent || "");
+  return detectHostOs() === "macos";
 }
 
 /**
  * Format the error shown when auto-connect opened a port but none of the three
- * chipsets answered its handshake. Includes macOS IOBluetooth SL_SPP guidance
- * when a standard SPP (0x1101) port timed out on macOS (Issue #6).
+ * chipsets answered its handshake. Includes the macOS IOBluetooth SL_SPP cause
+ * when a standard SPP (0x1101) port timed out on macOS (Issue #6), and points
+ * Mac users at the Bridge rather than at another operating system.
  */
 export function formatAutoHandshakeError(
   hint: "airoha" | "spp",
@@ -302,7 +333,7 @@ export function formatAutoHandshakeError(
 ): string {
   const macSppNote =
     isMac && hint === "spp"
-      ? " On macOS, IOBluetooth misreads Huilian’s SL_SPP SDP record (opening RFCOMM channel 1 / Handsfree instead of channel 3), causing all handshakes to time out — use Chrome/Edge on Windows or Linux, or StarFun / BullSuper on Android."
+      ? " On macOS, IOBluetooth misreads Huilian’s SL_SPP SDP record (opening RFCOMM channel 1 / Handsfree instead of channel 3), causing all handshakes to time out. Connect via macOS Bridge opens the right channel."
       : "";
   return (
     "These earbuds didn’t answer the TigerBuilder (YFY), Huilian (StarFun), or HR (BullSuper) handshake, so nothing was modified. " +
@@ -349,8 +380,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [bleSupport] = useState<WebSerialSupport>(() =>
     checkWebBluetoothSupport(),
   );
-  const [isMacOs] = useState<boolean>(() => isMacOsHost());
-  const [macPickerHint, setMacPickerHint] = useState(false);
+  const [host] = useState<HostEnv>(() => detectHostEnv());
+  const isMacOs = host.os === "macos";
+  const [bleAvailability, setBleAvailability] =
+    useState<BluetoothAvailability>("unknown");
+  const [connectFailure, setConnectFailure] = useState<ConnectFailure | null>(
+    null,
+  );
+  // A dismissed picker is a hint, not an error, so it never shows as error text.
+  const connectError =
+    connectFailure && connectFailure.reason !== "picker-dismissed"
+      ? connectFailure.detail
+      : null;
   const [bridgeDetected, setBridgeDetected] = useState<{
     version: string;
     deviceCount: number;
@@ -362,7 +403,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [connecting, setConnecting] = useState<
     "airoha" | "spp" | "ble" | "bridge" | "demo" | null
   >(null);
-  const [connectError, setConnectError] = useState<string | null>(null);
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const logBuffer = useRef<LogEntry[]>([]);
@@ -458,14 +498,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           : kind === "bridge"
             ? "bridge"
             : (opts.target ?? "airoha");
-      setConnectError(null);
-      setMacPickerHint(false);
+      setConnectFailure(null);
       if (kind !== "bridge") {
         setBridgeNeedsSetup(false);
         setBridgeDevices([]);
       }
       setConnecting(kind === "demo" ? "demo" : target);
       let closer: (() => Promise<void>) | null = null;
+      // True once a transport is open, so a later failure is a handshake failure.
+      let linkOpened = false;
       try {
         const id = ++sessionSeq.current;
         const base: SessionBase = {
@@ -560,8 +601,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         let transport: ByteTransport;
 
         if (kind === "demo") {
-          if (profile === "huilian-377h3") {
-            transport = new HuilianDemoTransport();
+          if (
+            profile === "huilian-377h3" ||
+            profile === "huilian-presets-only"
+          ) {
+            transport = new HuilianDemoTransport({
+              customEq: profile !== "huilian-presets-only",
+            });
             closer = () => transport.close();
             next = await openHuilian(transport, transport.name);
           } else if (profile === "hr-v53") {
@@ -584,7 +630,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             setBridgeNeedsSetup(false);
             if (probe.devices.length === 0) {
               setBridgeDevices([]);
-              throw new Error(
+              throw new ConnectError(
+                "bridge-no-devices",
                 "macOS Bridge is running, but no connected AirPods replicas were found. " +
                   "Connect your earbuds in macOS Bluetooth Settings with both buds out of the case, close FlyCC / StarFun / BullSuper on your phone, then retry.",
               );
@@ -602,6 +649,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setBridgeDevices([]);
           transport = bridgeTransport;
           closer = () => bridgeTransport.close();
+          linkOpened = true;
           if (bridgeTransport.protocol === "huilian") {
             next = await openHuilian(bridgeTransport, bridgeTransport.name);
           } else if (bridgeTransport.protocol === "airoha") {
@@ -637,6 +685,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const bleTransport = await WebBluetoothRaceTransport.connect();
           transport = bleTransport;
           closer = () => bleTransport.close();
+          linkOpened = true;
           next =
             bleTransport.protocol === "huilian"
               ? await openHuilian(
@@ -651,6 +700,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const serialTransport = await WebSerialTransport.connect();
           transport = serialTransport;
           closer = () => serialTransport.close();
+          linkOpened = true;
           next = await openYfy(
             serialTransport,
             "Bluetooth RFCOMM · Airoha RACE",
@@ -660,6 +710,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const auto = await WebSerialTransport.connectAuto(HUILIAN_SPP_UUID);
           transport = auto.transport;
           closer = () => auto.transport.close();
+          linkOpened = true;
           const order: Chipset[] =
             auto.hint === "spp"
               ? ["huilian", "hr", "yfy"]
@@ -726,9 +777,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setBridgeDetected(null);
           setBridgeNeedsSetup(true);
           setBridgeDevices([]);
-        } else if (!isUserCancel(e)) {
-          setConnectError(errorMessage(e));
-          if (kind === "webserial" && isMacOs) {
+        } else {
+          // Every failure, and a picker closed without a choice, becomes platform- and
+          // transport-specific guidance in the Connect panel (see lib/connectGuidance.ts).
+          setConnectFailure({
+            transport: kind,
+            reason: isUserCancel(e)
+              ? "picker-dismissed"
+              : classifyConnectError(e, linkOpened),
+            detail: isUserCancel(e) ? "" : errorMessage(e),
+          });
+          // On a Mac the guidance leads to the Bridge, so find out whether it is running.
+          if (isMacOs && (kind === "webserial" || kind === "webbluetooth")) {
             void probeLocalBridge({ connectTimeoutMs: 450, openTimeoutMs: 1200 })
               .then((res) => {
                 setBridgeDetected({
@@ -741,19 +801,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 setBridgeDetected(null);
               });
           }
-        } else if (kind === "webserial" && isMacOs) {
-          setMacPickerHint(true);
-          void probeLocalBridge({ connectTimeoutMs: 450, openTimeoutMs: 1200 })
-            .then((res) => {
-              setBridgeDetected({
-                version: res.version,
-                deviceCount: res.devices.length,
-              });
-              setBridgeNeedsSetup(false);
-            })
-            .catch(() => {
-              setBridgeDetected(null);
-            });
         }
       } finally {
         setConnecting(null);
@@ -1028,12 +1075,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [isMacOs, session]);
 
+  // Brave ships with Web Bluetooth disabled; ask the browser up front so the Connect
+  // panel can say so before the first click instead of after a failed one.
+  useEffect(() => {
+    if (!host.brave) return;
+    let cancelled = false;
+    void probeBluetoothAvailability().then((availability) => {
+      if (!cancelled) setBleAvailability(availability);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [host.brave]);
+
   const value = useMemo<SessionContextValue>(
     () => ({
       support,
       bleSupport,
+      host,
+      bleAvailability,
       isMacOs,
-      macPickerHint,
+      connectFailure,
       bridgeDetected,
       bridgeNeedsSetup,
       bridgeDevices,
@@ -1069,8 +1131,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [
       support,
       bleSupport,
+      host,
+      bleAvailability,
       isMacOs,
-      macPickerHint,
+      connectFailure,
       bridgeDetected,
       bridgeNeedsSetup,
       bridgeDevices,

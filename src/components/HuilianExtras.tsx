@@ -630,14 +630,27 @@ export function HuilianCustomEqFlashPanel({
   );
 }
 
-/** StarFun built-in EQ list (C090) + Custom EQ pre-gain & flash persistence (C092–C0A4). */
-export function HuilianEqPresetPicker() {
+/**
+ * StarFun built-in EQ list (C090) + Custom EQ pre-gain & flash persistence (C092–C0A4).
+ * `allowCustom` is false on models without a custom EQ: the "Custom" entry and the flash
+ * panel are then left out so nothing offers a curve the earbuds cannot take.
+ */
+export function HuilianEqPresetPicker({
+  allowCustom = true,
+}: {
+  allowCustom?: boolean;
+}) {
   const { act, pending } = useSession();
   const [presets, setPresets] = useHlRead<HuilianEqPresets | null>(
     "hlEqList",
     (hl) => hl.readEqPresets(),
   );
   if (!presets) return null;
+  const ids = allowCustom
+    ? presets.ids
+    : presets.ids.filter(
+        (id) => id !== HUILIAN_EQ_CUSTOM_ID || id === presets.current,
+      );
   return (
     <div>
       <div className="eyebrow mb-2.5">Earbud EQ preset · commands 0x90 & 0xA0</div>
@@ -645,7 +658,7 @@ export function HuilianEqPresetPicker() {
         label="Earbud EQ preset"
         value={presets.current}
         pending={pending.hlEqPreset}
-        options={presets.ids.map((id) => ({
+        options={ids.map((id) => ({
           value: id,
           label: HUILIAN_EQ_PRESET_NAMES[id] ?? `Preset ${id}`,
         }))}
@@ -661,16 +674,22 @@ export function HuilianEqPresetPicker() {
           ).then((ok) => ok && setPresets({ ...presets, current: id }))
         }
       />
-      <p className="mt-2 text-[12px] text-ink-3">
-        {presets.current === HUILIAN_EQ_CUSTOM_ID
-          ? "Custom is active: the 10-band curve above is what you hear."
-          : "Pick Custom to make the 10-band curve above the active EQ."}
-      </p>
-      <HuilianCustomEqFlashPanel
-        onSelectCustom={() =>
-          setPresets((p) => (p ? { ...p, current: HUILIAN_EQ_CUSTOM_ID } : p))
-        }
-      />
+      {allowCustom && (
+        <>
+          <p className="mt-2 text-[12px] text-ink-3">
+            {presets.current === HUILIAN_EQ_CUSTOM_ID
+              ? "Custom is active: the 10-band curve above is what you hear."
+              : "Pick Custom to make the 10-band curve above the active EQ."}
+          </p>
+          <HuilianCustomEqFlashPanel
+            onSelectCustom={() =>
+              setPresets((p) =>
+                p ? { ...p, current: HUILIAN_EQ_CUSTOM_ID } : p,
+              )
+            }
+          />
+        </>
+      )}
       <div className="divider my-5" />
     </div>
   );

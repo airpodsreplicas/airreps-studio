@@ -32,6 +32,7 @@ import {
 import type { HrAncMode, HrSettings } from "./hr";
 import {
   HUILIAN_EQ_CUSTOM_ID,
+  huilianCustomEqSupport,
   type HuilianNoiseMode,
   type HuilianSettings,
   type HuilianSpatialMode,
@@ -1426,8 +1427,19 @@ export function buildWebMcpTools(
                   "Connected Huilian earbuds do not advertise custom EQ support.",
                 );
               }
+              // `supportsEq` (C0 17) only says the earbuds have EQ presets. The custom EQ
+              // has its own capability read (C0 92), the same gate the Equalizer tab uses.
+              const caps = await session.hl.readCustomEqCapabilities();
+              if (huilianCustomEqSupport(caps) !== "supported") {
+                return errResult(
+                  "UNSUPPORTED_FEATURE",
+                  "Connected Huilian earbuds have built-in EQ presets only; they did not report a custom EQ.",
+                );
+              }
               const padded = padBandsToTen(bands);
-              await session.hl.applyCustomEqGains(padded);
+              await session.hl.applyCustomEqGains(padded, {
+                paramTypes: caps?.paramTypes,
+              });
               await session.hl.selectEqPreset(HUILIAN_EQ_CUSTOM_ID);
               return okResult({
                 ok: true,
