@@ -1248,6 +1248,9 @@ export class YfyDevice {
     const readBack = decodeAscii(
       await this.safeReadNvkey(YFY_NVKEY.SERIAL_MAIN),
     );
+    if (!readBack) {
+      throw new Error("The serial may have changed. Reconnect the earbuds to verify it before retrying.");
+    }
     if (readBack !== clean) {
       throw new Error(
         `Read-back mismatch: expected "${clean}", got "${readBack ?? "empty"}".`,

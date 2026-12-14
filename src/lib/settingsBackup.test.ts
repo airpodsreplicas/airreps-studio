@@ -26,6 +26,7 @@ import {
   restoreYfySettingsBackup,
   serializeSettingsBackup,
 } from "./settingsBackup";
+import { verifyInstalledFirmware } from "./firmwareVerify";
 import { DemoTransport } from "./transport";
 import { YfyDevice } from "./yfy";
 
@@ -356,6 +357,35 @@ describe("Pre-flash settings backup & post-flash restore", () => {
       await race.close();
     },
   );
+
+  it("does not export an incomplete backup or start unverifiable operations after a read timeout", async () => {
+    const race = new RaceClient(new DemoTransport("865.8"));
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    const read = race.readNvkey.bind(race);
+    vi.spyOn(race, "readNvkey").mockImplementation((key, timeout) => {
+      if (key === PEQ_NVKEY_AB157X.customCoefBase) {
+        vi.spyOn(race, "waitFor").mockRejectedValueOnce(new RaceTimeoutError("Read timeout"));
+      }
+      return read(key, timeout);
+    });
+    await expect(captureYfySettingsBackup(yfy, race, peq, info)).rejects.toThrow(/reconnect/i);
+    const send = vi.spyOn(race, "sendRaw");
+    await expect(yfy.setSerial("ABC123")).rejects.toThrow(/reconnect/i);
+    expect(send.mock.calls.some(([frame]) => (frame[4] | (frame[5] << 8)) === RACE_CMD.NVKEY_WRITE)).toBe(false);
+    await expect(verifyInstalledFirmware(race)).rejects.toThrow(/reconnect/i);
+    await race.close();
+  });
+
+  it("reports an unconfirmed serial write when its verification read fails", async () => {
+    const race = new RaceClient(new DemoTransport("865.8"));
+    const yfy = new YfyDevice(race);
+    await yfy.handshakeAndRead();
+    vi.spyOn(race, "readNvkey").mockRejectedValueOnce(new RaceTimeoutError("Read timeout"));
+    await expect(yfy.setSerial("ABC123")).rejects.toThrow(/may have changed.*reconnect/i);
+    await race.close();
+  });
 
   it("stops preset writes after a partner read timeout can leave an unkeyed reply in flight", async () => {
     const transport = new DemoTransport("865.8");

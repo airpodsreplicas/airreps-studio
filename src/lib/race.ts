@@ -461,6 +461,10 @@ export class RaceClient {
     nvkeyChannel?: string,
   ): Promise<RaceFrame> {
     const run = async (): Promise<RaceFrame> => {
+      // Do not start a write when its verification read is already blocked.
+      if (nvkeyChannel === "write" && this.timedOutNvkeys.size > 0) {
+        throw new Error("Reconnect the earbuds before writing settings after an NVKEY timeout.");
+      }
       if (nvkeyChannel && this.timedOutNvkeys.has(nvkeyChannel)) {
         throw new Error("Reconnect the earbuds before retrying after an NVKEY timeout.");
       }
@@ -481,6 +485,10 @@ export class RaceClient {
     const next = this.reqChain.then(run, run);
     this.reqChain = next.catch(() => {});
     return next;
+  }
+
+  get localReadTimedOut(): boolean {
+    return this.timedOutNvkeys.has("local-read");
   }
 
   async readNvkey(nvkey: number, timeoutMs = 1500): Promise<Uint8Array | null> {

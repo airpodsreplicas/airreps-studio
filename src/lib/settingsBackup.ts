@@ -355,6 +355,10 @@ export async function captureYfySettingsBackup(
     }
   }
 
+  if (race.localReadTimedOut) {
+    throw new Error("Backup incomplete. Reconnect the earbuds and export the settings again.");
+  }
+
   const btName =
     info.bluetoothName && !isFactoryName(info.bluetoothName)
       ? info.bluetoothName.trim()

@@ -192,6 +192,9 @@ export async function verifyInstalledFirmware(
     firmwareVersion = decodeAscii(
       await race.readNvkey(YFY_NVKEY_FW_VERSION, 1200).catch(() => null),
     );
+    if (!firmwareVersion && race.localReadTimedOut) {
+      throw new Error("Reconnect the earbuds to read the model and verify firmware.");
+    }
   }
 
   const { modelId, projectCode } = resolveModelIdForVerification({
