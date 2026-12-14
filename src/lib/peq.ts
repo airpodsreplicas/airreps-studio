@@ -21,7 +21,6 @@ import {
   RACE_CMD,
   RACE_TYPE_RESPONSE,
   RaceClient,
-  type PeerDestination,
   buildRaceFrame,
   buildWriteNvkeyFrame,
 } from "./race";
@@ -128,7 +127,7 @@ export function decodeEqShareCode(code: string): {
   const raw = decodeURIComponent(escape(atob(trimmed.slice(prefix.length))));
   const parsed = JSON.parse(raw) as {
     v: number;
-    n?: string;
+    n?: unknown;
     b: Array<Array<number | string>>;
   };
   if (
@@ -137,6 +136,9 @@ export function decodeEqShareCode(code: string): {
     parsed.b.length > 10
   ) {
     throw new Error("Invalid EQ band array");
+  }
+  if (parsed.n != null && typeof parsed.n !== "string") {
+    throw new Error("Invalid EQ preset name");
   }
   const bands: EqBand[] = parsed.b.map((row, idx) => {
     const rawType = typeof row[4] === "string" ? row[4].toLowerCase() : "";
@@ -706,24 +708,6 @@ export function parsePeqAudioPathSubsetKey(
   return fallbackGroupBase;
 }
 
-/** Validate the entire list before using any group. Each phase is a pair of LE uint16s. */
-export function parsePeqGroups(raw: Uint8Array): DataView[] {
-  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-  if (raw.length < 2) throw new Error("Incomplete EQ preset list.");
-  const count = view.getUint16(0, true);
-  const groups: DataView[] = [];
-  let pos = 2;
-  for (let i = 0; i < count; i++) {
-    if (pos + 2 > raw.length) throw new Error("Incomplete EQ preset list.");
-    const size = view.getUint16(pos, true) * 4;
-    pos += 2;
-    if (pos + size > raw.length) throw new Error("Incomplete EQ preset list.");
-    groups.push(new DataView(raw.buffer, raw.byteOffset + pos, size));
-    pos += size;
-  }
-  return groups;
-}
-
 /**
  * Ensure `targetCoefNvkey` is registered in the PEQ subset group NVKEY (`0xE402` / `0xF234`),
  * matching `PeqStageReadPeqSubset.java` & `PeqStageUpdatePeqSubset.java`.
@@ -751,13 +735,28 @@ export function upsertPeqSubsetNvkey(
     };
   }
 
-  const groups = parsePeqGroups(existing);
-  const numSets = groups.length;
-  for (const [index, group] of groups.entries()) {
-    for (let offset = 0; offset < group.byteLength; offset += 4) {
-      if (group.getUint16(offset + 2, true) === (targetCoefNvkey & 0xffff)) {
-        return { bytes: existing.slice(), groupIndex: index + 1, added: false };
+  const dv = new DataView(
+    existing.buffer,
+    existing.byteOffset,
+    existing.byteLength,
+  );
+  const numSets = dv.getUint16(0, true);
+  let pos = 2;
+  for (let idx = 0; idx < numSets; idx++) {
+    if (pos + 2 > existing.length) throw new Error("Incomplete EQ preset list.");
+    const numPhases = dv.getUint16(pos, true);
+    pos += 2;
+    for (let p = 0; p < numPhases; p++) {
+      if (pos + 4 > existing.length) throw new Error("Incomplete EQ preset list.");
+      const coefKey = dv.getUint16(pos + 2, true);
+      if (coefKey === (targetCoefNvkey & 0xffff)) {
+        return {
+          bytes: new Uint8Array(existing),
+          groupIndex: idx + 1,
+          added: false,
+        };
       }
+      pos += 4;
     }
   }
 
@@ -773,15 +772,11 @@ export function upsertPeqSubsetNvkey(
   };
 }
 
-export class MissingEarlierPeqGroupError extends Error {}
-
 /** A successful empty read can initialize a group. A failed read must never replace it. */
 export async function preparePeqGroupUpdate(
   race: RaceClient,
   map: PeqNvkeyMap,
   coefNvkey: number,
-  peer: PeerDestination | null,
-  pending?: ReadonlyMap<number, { subsetNvkey: number; groupIndex: number }>,
 ) {
   const path = await race.readNvkey(map.audioPath);
   if (!path) throw new Error("Could not read the EQ audio path.");
@@ -790,49 +785,7 @@ export async function preparePeqGroupUpdate(
   if (!subset || subset.length === 1) {
     throw new Error("Could not read the EQ preset list.");
   }
-  const update = upsertPeqSubsetNvkey(subset, coefNvkey);
-  if (!peer) return { subsetNvkey, ...update, partner: null, relay: null };
-
-  const partnerPath = await race.readPeerNvkey(map.audioPath, peer);
-  if (!partnerPath || parsePeqAudioPathSubsetKey(partnerPath, map.groupBase) !== subsetNvkey) {
-    throw new Error("Could not confirm a matching EQ audio path on the partner.");
-  }
-  const partner = await race.readPeerNvkey(subsetNvkey, peer);
-  if (!partner || partner.length === 1) {
-    throw new Error("Could not read the partner EQ preset list.");
-  }
-  let match = upsertPeqSubsetNvkey(partner, coefNvkey);
-  // Only bridge a gap with slots whose coefficients this restore already confirmed.
-  if (match.added && match.groupIndex < update.groupIndex && pending) {
-    let groups = partner;
-    for (const [key, slot] of pending) {
-      if (slot.subsetNvkey !== subsetNvkey || slot.groupIndex !== match.groupIndex) continue;
-      groups = upsertPeqSubsetNvkey(groups, key).bytes;
-      match = upsertPeqSubsetNvkey(groups, coefNvkey);
-      if (match.groupIndex === update.groupIndex) break;
-    }
-  }
-  if (match.added && match.groupIndex < update.groupIndex) {
-    if (!partner.every((byte) => byte === 0) &&
-        !partner.subarray(2).every((byte, i) => byte === update.bytes[i + 2])) {
-      throw new Error("The earbuds have conflicting EQ preset lists.");
-    }
-    for (let slot = 1; slot <= 4; slot++) {
-      const earlier = upsertPeqSubsetNvkey(subset, map.customCoefBase + slot - 1);
-      if (!earlier.added && earlier.groupIndex === match.groupIndex) {
-        throw new MissingEarlierPeqGroupError(
-          `Save Custom EQ Slot ${slot} first. Its earlier group is missing on the partner.`,
-        );
-      }
-    }
-    throw new MissingEarlierPeqGroupError("The partner is missing an earlier EQ group.");
-  }
-  if (match.groupIndex !== update.groupIndex ||
-      (match.added && !match.bytes.subarray(2).every((byte, i) => byte === update.bytes[i + 2]))) {
-    throw new Error("The earbuds have conflicting EQ preset lists.");
-  }
-  // Append only through the requested slot. Later groups may have no partner coefficients.
-  return { subsetNvkey, ...update, partner, relay: match.added ? match.bytes : null };
+  return { subsetNvkey, ...upsertPeqSubsetNvkey(subset, coefNvkey) };
 }
 
 export interface SaveCustomSlotOptions {
@@ -926,30 +879,6 @@ export class PeqController {
     masterGainDb?: number,
     options?: SaveCustomSlotOptions,
   ): Promise<SaveCustomSlotResult> {
-    return this.withPresetWrite(() => this.writeCustomSlot(slot, bands, masterGainDb, options));
-  }
-
-  private presetWriteInProgress = false;
-
-  // RACE serializes individual commands, but saves and restores share a read-modify-write.
-  async withPresetWrite<T>(write: () => Promise<T>): Promise<T> {
-    if (this.presetWriteInProgress) {
-      throw new Error("An EQ save or restore is already in progress. Try again when it finishes.");
-    }
-    this.presetWriteInProgress = true;
-    try {
-      return await write();
-    } finally {
-      this.presetWriteInProgress = false;
-    }
-  }
-
-  private async writeCustomSlot(
-    slot: number,
-    bands: EqBand[],
-    masterGainDb?: number,
-    options?: SaveCustomSlotOptions,
-  ): Promise<SaveCustomSlotResult> {
     if (!Number.isInteger(slot) || slot < 1 || slot > 4) {
       throw new Error("Custom EQ slot must be 1–4");
     }
@@ -958,15 +887,15 @@ export class PeqController {
     const nvkey = map.customCoefBase + (slot - 1);
     const coefPayload = buildSavePeqCoefPayload(bands, masterGainDb);
 
-    const peer = await this.race.getPeerDestination();
     const updated =
       options?.registerGroup === false
         ? null
-        : await preparePeqGroupUpdate(this.race, map, nvkey, peer);
+        : await preparePeqGroupUpdate(this.race, map, nvkey);
 
     const ok = await this.race.writeNvkey(nvkey, coefPayload);
     if (!ok) return { ok: false, groupIndex: null, activated: false };
 
+    const peer = await this.race.getPeerDestination();
     if (peer) {
       await this.race.relayFrame(
         buildWriteNvkeyFrame(nvkey, coefPayload),
@@ -979,16 +908,16 @@ export class PeqController {
     const groupIndex = updated?.groupIndex ?? null;
     if (updated?.added) {
       const { subsetNvkey } = updated;
-      const subsetOk = await this.race.writeNvkey(subsetNvkey, updated.bytes, undefined, true);
+      const subsetOk = await this.race.writeNvkey(subsetNvkey, updated.bytes);
       if (!subsetOk) return { ok: false, groupIndex: null, activated: false };
-    }
-    if (peer && updated?.relay) {
-      await this.race.relayFrame(
-        buildWriteNvkeyFrame(updated.subsetNvkey, updated.relay),
-        peer,
-        RACE_CMD.NVKEY_WRITE,
-        2000,
-      );
+      if (peer) {
+        await this.race.relayFrame(
+          buildWriteNvkeyFrame(subsetNvkey, updated.bytes),
+          peer,
+          RACE_CMD.NVKEY_WRITE,
+          2000,
+        );
+      }
     }
 
     let activated = false;

@@ -27,15 +27,11 @@ import {
 import { isFactoryName } from "./identityGuard";
 import {
   getPeqNvkeyMap,
-  MissingEarlierPeqGroupError,
-  parsePeqAudioPathSubsetKey,
-  parsePeqGroups,
   preparePeqGroupUpdate,
-  upsertPeqSubsetNvkey,
   type PeqChipFamily,
   type PeqController,
 } from "./peq";
-import { RACE_CMD, RaceTimeoutError, buildWriteNvkeyFrame, type RaceClient } from "./race";
+import { RACE_CMD, buildWriteNvkeyFrame, type RaceClient } from "./race";
 import {
   YFY_SETTING_ID,
   type AncMode,
@@ -355,10 +351,6 @@ export async function captureYfySettingsBackup(
     }
   }
 
-  if (race.localReadTimedOut) {
-    throw new Error("Backup incomplete. Reconnect the earbuds and export the settings again.");
-  }
-
   const btName =
     info.bluetoothName && !isFactoryName(info.bluetoothName)
       ? info.bluetoothName.trim()
@@ -654,35 +646,6 @@ export function parseSettingsBackup(rawText: string): SettingsBackupSnapshot {
   };
 }
 
-// A settings-only or partial backup can select a slot without rewriting it.
-// Verify the target registration and coefficients independently on each bud.
-async function readExistingGroup(
-  read: (key: number) => Promise<Uint8Array | null>,
-  family: PeqChipFamily,
-  index: number,
-) {
-  const map = getPeqNvkeyMap(family);
-  const path = await read(map.audioPath);
-  if (!path) return null;
-  const groups = await read(parsePeqAudioPathSubsetKey(path, map.groupBase));
-  if (!groups || groups.length < 2) return null;
-  const group = parsePeqGroups(groups)[index - 1];
-  if (!group?.byteLength) return null;
-  const coefficients = new Map<number, Uint8Array>();
-  for (let offset = 2; offset < group.byteLength; offset += 4) {
-    const key = group.getUint16(offset, true);
-    if (key >= map.coefBase && key < map.customCoefBase) continue;
-    const slot = key - map.customCoefBase + 1;
-    if (slot < 1 || slot > 4) return null;
-    if (coefficients.has(slot)) continue;
-    const bytes = await read(key);
-    if (!isValidAirohaPeqBlob(bytes)) return null;
-    coefficients.set(slot, bytes);
-  }
-  const phases = new Uint8Array(group.buffer, group.byteOffset, group.byteLength);
-  return { phases, coefficients };
-}
-
 /**
  * Diff-based, capability-gated restore of a TigerBuilder / Airoha settings backup.
  *
@@ -696,16 +659,6 @@ export async function restoreYfySettingsBackup(
   race: RaceClient,
   peq: PeqController,
   options: RestoreBackupOptions = {},
-): Promise<RestoreBackupResult> {
-  return peq.withPresetWrite(() => restoreSettings(snapshot, yfy, race, peq, options));
-}
-
-async function restoreSettings(
-  snapshot: SettingsBackupSnapshot,
-  yfy: YfyDevice,
-  race: RaceClient,
-  peq: PeqController,
-  options: RestoreBackupOptions,
 ): Promise<RestoreBackupResult> {
   let current = await yfy.readSettings();
   if (!current) {
@@ -763,10 +716,7 @@ async function restoreSettings(
   const peer = await race.getPeerDestination();
   const targetFamily = await peq.resolveChipFamily();
 
-  const confirmedKeys = new Set<number>();
-  const requestedKeys = new Set<number>();
-  let requestedGroupMismatch = false;
-  const failuresBeforeSlots = failed.length;
+  const registeredGroups = new Set<number>();
 
   // 1. Restore custom PEQ slots BEFORE selecting eqPresetIndex so registered custom slots exist.
   if (
@@ -781,47 +731,7 @@ async function restoreSettings(
       );
     } else {
       const map = getPeqNvkeyMap(targetFamily);
-      // Each phase in the requested group can reference a different slot.
-      // Keep that evidence even if a later timeout prevents another table read.
-      let requestedGroup: Uint8Array | undefined;
-      const rememberGroup = (table: Uint8Array) => {
-        if (!s.eqPresetIndex) return;
-        const group = parsePeqGroups(table)[s.eqPresetIndex - 1];
-        if (!group) return;
-        const phases = new Uint8Array(group.buffer, group.byteOffset, group.byteLength);
-        if (requestedGroup && !bytesEqual(requestedGroup, phases)) {
-          requestedGroupMismatch = true;
-          return;
-        }
-        requestedGroup = phases;
-        for (let offset = 2; offset < group.byteLength; offset += 4) {
-          const key = group.getUint16(offset, true);
-          if (key >= map.customCoefBase && key < map.customCoefBase + 4) requestedKeys.add(key);
-        }
-      };
-      const pendingRelays = new Map<number, {
-        subsetNvkey: number;
-        groupIndex: number;
-        item: string;
-        error: string;
-      }>();
-      const confirmRegistrations = (subsetNvkey: number, groups: Uint8Array) => {
-        for (const [key, pending] of pendingRelays) {
-          if (pending.subsetNvkey !== subsetNvkey) continue;
-          const match = upsertPeqSubsetNvkey(groups, key);
-          if (match.added || match.groupIndex !== pending.groupIndex) continue;
-          if (match.groupIndex === s.eqPresetIndex) rememberGroup(groups);
-          confirmedKeys.add(key);
-          restored.push(pending.item);
-          pendingRelays.delete(key);
-        }
-      };
-      // Backup slot order can differ from registration order. Defer only before
-      // any write, and stop rotating once a full pass makes no progress.
-      const slots = [...snapshot.customPeqSlots];
-      let deferred = 0;
-      while (slots.length) {
-        const entry = slots.shift()!;
+      for (const entry of snapshot.customPeqSlots) {
         assertConnected();
         const label = `Custom EQ Slot ${entry.slot}`;
         try {
@@ -830,109 +740,58 @@ async function restoreSettings(
             throw new Error("Invalid Airoha PEQ coefficient header.");
           }
           const nvkey = map.customCoefBase + (entry.slot - 1);
-          const existingCoef = await race.readNvkey(nvkey, 1200);
-          const updatedSubset = await preparePeqGroupUpdate(race, map, nvkey, peer, pendingRelays);
-          deferred = 0;
-          const { subsetNvkey, partner } = updatedSubset;
-          if (updatedSubset.groupIndex === s.eqPresetIndex) {
-            rememberGroup(updatedSubset.bytes);
-            if (partner && !updatedSubset.relay) rememberGroup(partner);
-          }
-          // A lost reply can hide a successful write until the next read.
-          if (partner) confirmRegistrations(subsetNvkey, partner);
+          const existingCoef = await race.readNvkey(nvkey, 1200).catch(() => null);
+          const updatedSubset = await preparePeqGroupUpdate(race, map, nvkey);
+          const { subsetNvkey } = updatedSubset;
 
-          const writeCoef = !bytesEqual(existingCoef, coefBytes);
-          const relayCoef = peer && (writeCoef || !bytesEqual(await race.readPeerNvkey(nvkey, peer), coefBytes));
-          if (!writeCoef && !relayCoef && !updatedSubset.added && !updatedSubset.relay) {
-            confirmedKeys.add(nvkey);
+          if (bytesEqual(existingCoef, coefBytes) && !updatedSubset.added) {
+            registeredGroups.add(updatedSubset.groupIndex);
             unchanged.push(label);
             continue;
           }
 
-          if (writeCoef) {
+          if (!bytesEqual(existingCoef, coefBytes)) {
             const ok = await race.writeNvkey(nvkey, coefBytes);
             if (!ok) throw new Error(`Earbuds rejected NVKEY 0x${nvkey.toString(16)}`);
-          }
-          if (peer && relayCoef) {
-            await race.relayFrame(
-              buildWriteNvkeyFrame(nvkey, coefBytes),
-              peer,
-              RACE_CMD.NVKEY_WRITE,
-              2000,
-            );
+            if (peer) {
+              await race.relayFrame(
+                buildWriteNvkeyFrame(nvkey, coefBytes),
+                peer,
+                RACE_CMD.NVKEY_WRITE,
+                2000,
+              );
+            }
           }
 
           if (updatedSubset.added) {
-            const subOk = await race.writeNvkey(
-              subsetNvkey, updatedSubset.bytes, undefined, writeCoef || Boolean(relayCoef),
-            ).catch(async (error) => {
-              if (!(error instanceof RaceTimeoutError)) throw error;
-              const actual = await race.readNvkey(subsetNvkey);
-              if (!bytesEqual(actual, updatedSubset.bytes)) throw error;
-              return true;
-            });
+            const subOk = await race.writeNvkey(subsetNvkey, updatedSubset.bytes);
             if (!subOk) {
               throw new Error(
                 `Earbuds rejected PEQ group NVKEY 0x${subsetNvkey.toString(16)}`,
               );
             }
-          }
-          if (peer && updatedSubset.relay) {
-            try {
+            if (peer) {
               await race.relayFrame(
-                buildWriteNvkeyFrame(subsetNvkey, updatedSubset.relay),
+                buildWriteNvkeyFrame(subsetNvkey, updatedSubset.bytes),
                 peer,
                 RACE_CMD.NVKEY_WRITE,
                 2000,
               );
-            } catch (e) {
-              assertConnected();
-              pendingRelays.set(nvkey, {
-                subsetNvkey,
-                groupIndex: updatedSubset.groupIndex,
-                item: label,
-                error: e instanceof Error ? e.message : String(e),
-              });
-              continue;
             }
-            confirmRegistrations(subsetNvkey, updatedSubset.relay);
           }
 
-          confirmedKeys.add(nvkey);
+          registeredGroups.add(updatedSubset.groupIndex);
           restored.push(label);
         } catch (e) {
           assertConnected();
-          if (e instanceof MissingEarlierPeqGroupError && deferred < slots.length) {
-            slots.push(entry);
-            deferred++;
-            continue;
-          }
           failed.push({
             item: label,
             error: e instanceof Error ? e.message : String(e),
           });
         }
       }
-      // A timeout on the last write leaves no subsequent slot to confirm it.
-      if (peer && pendingRelays.size) {
-        const keys = new Set(Array.from(pendingRelays.values(), (slot) => slot.subsetNvkey));
-        for (const key of keys) {
-          try {
-            const groups = await race.readPeerNvkey(key, peer);
-            if (groups) confirmRegistrations(key, groups);
-          } catch {
-            // Keep the original relay error if readback fails or is malformed.
-            assertConnected();
-          }
-        }
-      }
-      for (const { item, error } of pendingRelays.values()) {
-        failed.push({ item, error });
-      }
     }
   }
-
-  const slotFailed = failed.length > failuresBeforeSlots;
 
   // 2. Restore Pro DSP NVKEYs (AB157x-only: 0xE440 latency, 0xE084 chime volume, 0xE1E0 ANC gain trim).
   if (snapshot.dsp) {
@@ -1263,31 +1122,7 @@ async function restoreSettings(
     if (refreshedBeforeEq) current = refreshedBeforeEq;
     const eqIdx = s.eqPresetIndex;
     // A newly registered group may not be reflected in the preset count yet.
-    // The advertised count alone cannot confirm a slot whose restore failed.
-    const confirmed = requestedKeys.size > 0 &&
-      Array.from(requestedKeys).every((key) => confirmedKeys.has(key));
-    let inRange = eqIdx === 0 || (!requestedGroupMismatch &&
-      (confirmed || (!slotFailed && eqIdx < current.eqPresetCount)));
-    if (!inRange && !requestedGroupMismatch && targetFamily === snapshot.device.chipFamily) {
-      const group = await readExistingGroup((key) => race.readNvkey(key), targetFamily, eqIdx)
-        .catch(() => null);
-      // A failed slot restore must not activate the previous contents of that slot.
-      const failedDependency = options.restoreCustomPeq !== false &&
-        snapshot.customPeqSlots?.some(({ slot }) =>
-          group?.coefficients.has(slot) &&
-          !confirmedKeys.has(getPeqNvkeyMap(targetFamily).customCoefBase + slot - 1),
-        );
-      if (group && !failedDependency && (group.coefficients.size || eqIdx < current.eqPresetCount)) {
-        const partner = peer
-          ? await readExistingGroup((key) => race.readPeerNvkey(key, peer), targetFamily, eqIdx)
-              .catch(() => null)
-          : group;
-        inRange = !!partner && bytesEqual(partner.phases, group.phases) &&
-          Array.from(group.coefficients).every(([slot, bytes]) =>
-            bytesEqual(partner.coefficients.get(slot) ?? null, bytes),
-          );
-      }
-    }
+    const inRange = eqIdx === 0 || eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx);
     await runSetting(
       "Active EQ Preset",
       inRange,

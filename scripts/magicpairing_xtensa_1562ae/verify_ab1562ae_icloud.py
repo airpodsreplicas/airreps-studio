@@ -10,7 +10,7 @@ Verifies all 4 built binaries (H25 L/R & S505 L/R):
   6. mover[1] exact byte-diff audit + relay table & hook site disassembly check.
   7. mover[2] packed NVKEY CRC-8 + exact {0xF202, 0x3900, 0x3901} name fix + BLE ADV <= 31B.
   8. mover[3] ROFS Block 0 bit-exact + Block 1 alignment/bounds + ffmpeg/ffprobe 48kHz MP3 check.
-  9. Real AirReps Studio `src/lib/fota.ts` parseFotaPackage() + checkFotaProjectMatch() + side check.
+  9. Real AirReps Studio `src/lib/fota.ts` inspectFotaPackage() + checkFotaProjectMatch() + side check.
 """
 from __future__ import annotations
 
@@ -33,7 +33,6 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 from build_max_chimes import (
     CHIME_MAP_48K,
-    DEFAULT_OUT_DIR,
     DEFAULT_STOCK_DIR,
     ensure_stock_file,
     parse_unencrypted_fota,
@@ -48,26 +47,27 @@ from build_ab1562ae_icloud import (
     RELAY_LOW,
     TARGET_SPECS,
     TOOLCHAIN,
-    WORK_DIR,
     TargetSpec,
     crc16_ccitt,
     get_elf_symbols,
 )
 
+WORK_DIR: Path
 OBJDUMP = str(TOOLCHAIN / "xtensa-esp32-elf-objdump")
 
 
 def run_host_unit_tests() -> None:
     print("================ 1. HOST C UNIT TESTS ================")
-    bin_out = WORK_DIR / "test_1562ae_host"
-    subprocess.run([
-        "cc", "-Wall", "-Wextra", "-Werror", "-O2", "-DMP_HOST_TEST",
-        f"-I{SCRIPT_DIR}",
-        str(SCRIPT_DIR / "magicpairing_1562ae.c"),
-        str(SCRIPT_DIR / "test_1562ae_host.c"),
-        "-o", str(bin_out),
-    ], check=True)
-    res = subprocess.run([str(bin_out)], capture_output=True, text=True, check=True)
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+        bin_out = Path(tmp) / "test_1562ae_host"
+        subprocess.run([
+            "cc", "-Wall", "-Wextra", "-Werror", "-O2", "-DMP_HOST_TEST",
+            f"-I{SCRIPT_DIR}",
+            str(SCRIPT_DIR / "magicpairing_1562ae.c"),
+            str(SCRIPT_DIR / "test_1562ae_host.c"),
+            "-o", str(bin_out),
+        ], check=True)
+        res = subprocess.run([str(bin_out)], capture_output=True, text=True, check=True)
     for line in res.stdout.strip().splitlines():
         print("  " + line)
     require("ALL 12 AB1562AE MAGICPAIRING HOST UNIT TESTS PASSED!" in res.stdout, "Host unit tests did not pass!")
@@ -407,7 +407,7 @@ def run_studio_fota_ts_check(out_dir: Path) -> None:
         ts_path.write_text(f"""
 import fs from "node:fs";
 import path from "node:path";
-import {{ parseFotaPackage, checkFotaProjectMatch, detectFotaSideHint }} from {json.dumps(str(fota_ts))};
+import {{ inspectFotaPackage, checkFotaProjectMatch, detectFotaSideHint }} from {json.dumps(str(fota_ts))};
 
 const fwDir = {json.dumps(str(out_dir))};
 const cases = [
@@ -419,7 +419,7 @@ const cases = [
 
 for (const c of cases) {{
   const buf = new Uint8Array(fs.readFileSync(path.join(fwDir, c.file)));
-  const pkg = await parseFotaPackage(buf);
+  const pkg = await inspectFotaPackage(buf);
   const side = detectFotaSideHint(c.file, pkg);
   const match = checkFotaProjectMatch(c.devVer, pkg.version, c.file);
   const cross = checkFotaProjectMatch("V310.1.865.10", pkg.version, c.file);
@@ -463,12 +463,35 @@ def run_privacy_audit() -> None:
     print(f"  [PASS] Audited {checked} source files & compiled binaries: 0 personal paths or email identifiers.")
 
 
+def check_build_set(out_dir: Path, work: Path) -> None:
+    summary = work / "build_summary.json"
+    require(summary.is_file(), f"Missing completed build summary: {summary}")
+    entries = json.loads(summary.read_text())
+    require(len(entries) == len(TARGET_SPECS), "Incomplete build summary")
+    for spec, entry in zip(TARGET_SPECS, entries):
+        manifest = work / f"manifest_{spec.build_id}.json"
+        require(entry == json.loads(manifest.read_text()), f"{spec.build_id}: build manifest mismatch")
+        require(entry["build_id"] == spec.build_id and entry["file"] == spec.out_name,
+                f"{spec.build_id}: unexpected build target")
+        for suffix in ("elf", "bin"):
+            artifact = work / f"mp_{spec.c_define}.{suffix}"
+            require(artifact.is_file() and Path(entry[f"mp_{suffix}"]).resolve() == artifact,
+                    f"{spec.build_id}: expected local artifact {artifact}")
+        require(entry["full_sha256"] == sha256_hex((out_dir / spec.out_name).read_bytes()),
+                f"{spec.build_id}: image does not match this build")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Verify all 4 AB1562AE Dual-Bud MagicPairing Beta FOTA Packs")
     parser.add_argument("--stock-dir", type=Path, default=DEFAULT_STOCK_DIR)
-    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--out-dir", type=Path, required=True, help="Completed build directory printed by the builder")
+    parser.add_argument("--work-dir", type=Path, required=True, help="Private work directory printed by the same build")
     args = parser.parse_args()
 
+    global WORK_DIR
+    args.out_dir = args.out_dir.resolve()
+    WORK_DIR = args.work_dir.resolve()
+    check_build_set(args.out_dir, WORK_DIR)
     run_host_unit_tests()
 
     print("\n================ 2. FIRMWARE BINARY & OPCODE/BRANCH/NVKEY/ROFS AUDIT ================")

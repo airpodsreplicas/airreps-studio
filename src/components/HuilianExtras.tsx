@@ -171,11 +171,11 @@ export function HuilianHearingCard({ className }: { className?: string }) {
       void act(
         "hlHearing",
         async (s) => {
-          if (s.chipset !== "huilian") throw new Error("Needs a Huilian connection.");
+          if (s.chipset !== "huilian") throw new Error(t("extras.hlNeedsConnection"));
           await s.hl.writeHearing(next);
           return true;
         },
-        { errorTitle: "Hearing settings not saved" },
+        { errorTitle: t("extras.hearingNotSaved") },
       );
     }, debounce);
   };
@@ -194,11 +194,11 @@ export function HuilianHearingCard({ className }: { className?: string }) {
     void act(
       "hlNoise",
       async (s) => {
-        if (s.chipset !== "huilian") throw new Error("Needs a Huilian connection.");
+        if (s.chipset !== "huilian") throw new Error(t("extras.hlNeedsConnection"));
         await s.hl.setNoiseMode("transparency");
         return true;
       },
-      { success: "Switched to Transparency mode" },
+      { success: t("extras.hearingSwitchedTrans") },
     ).then((ok) => ok && patchHlSettings({ noiseMode: "transparency" }));
 
   const h = hearing;
@@ -373,7 +373,8 @@ export function HuilianHearingCard({ className }: { className?: string }) {
                 {(
                   [
                     {
-                      title: "Ear A (Primary)",
+                      key: "a",
+                      title: t("extras.hearingEarA"),
                       gain: h.aGain,
                       tone: h.aTone,
                       nr: h.aAmbientNr,
@@ -384,7 +385,8 @@ export function HuilianHearingCard({ className }: { className?: string }) {
                       onConv: (v: boolean) => push({ ...h, aConvBoost: v }),
                     },
                     {
-                      title: "Ear B (Partner)",
+                      key: "b",
+                      title: t("extras.hearingEarB"),
                       gain: h.bGain,
                       tone: h.bTone,
                       nr: h.bAmbientNr,
@@ -397,15 +399,15 @@ export function HuilianHearingCard({ className }: { className?: string }) {
                   ] as const
                 ).map((ear) => (
                   <div
-                    key={ear.title}
+                    key={ear.key}
                     className="grid gap-4 rounded-2xl border border-line bg-well p-4"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="eyebrow">{ear.title}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="eyebrow min-w-0">{ear.title}</span>
                       <label className="flex items-center gap-2 text-[12px] text-ink-2">
-                        Voice Boost
+                        {t("extras.hearingVoiceBoost")}
                         <Switch
-                          label={`${ear.title} conversation boost`}
+                          label={t("extras.hearingVoiceBoostAria", { ear: ear.title })}
                           checked={ear.conv}
                           disabled={!h.enable}
                           onChange={ear.onConv}
@@ -680,47 +682,48 @@ export function HuilianEqPresetPicker() {
  */
 export function HuilianInfoStrip() {
   const { session, setTab } = useSession();
+  const { t } = useI18n();
   const [x] = useHlRead<HuilianExtraInfo>("hlExtraInfo", (hl) => hl.readExtraInfo());
   const info = session?.chipset === "huilian" ? session.info : null;
 
   const items: Array<{ key: string; val: string; tone?: "warn" | "ok"; onClick?: () => void }> = [];
   if (info?.productType) {
-    items.push({ key: "Form", val: huilianProductTypeName(info.productType) });
+    items.push({ key: t("extras.infoForm"), val: huilianProductTypeName(info.productType) });
   }
-  if (x?.deviceId) items.push({ key: "Device ID", val: x.deviceId });
-  if (x?.product) items.push({ key: "Product", val: x.product });
-  if (x?.productionDate) items.push({ key: "Made", val: x.productionDate });
+  if (x?.deviceId) items.push({ key: t("extras.infoDeviceId"), val: x.deviceId });
+  if (x?.product) items.push({ key: t("extras.infoProduct"), val: x.product });
+  if (x?.productionDate) items.push({ key: t("extras.infoMade"), val: x.productionDate });
   if (x && x.otaSupported !== null) {
     items.push({
-      key: "Firmware updates",
-      val: x.otaSupported ? "Supported" : "Not supported",
+      key: t("extras.infoFwUpdates"),
+      val: x.otaSupported ? t("common.supported") : t("common.notSupported"),
     });
   }
 
   const chargingSides: string[] = [];
   if (info?.leftCharging) chargingSides.push("L");
   if (info?.rightCharging) chargingSides.push("R");
-  if (info?.caseCharging) chargingSides.push("Case");
+  if (info?.caseCharging) chargingSides.push(t("common.case"));
 
   if (x?.inOtaMode) {
     items.push({
-      key: "Recovery",
-      val: "Incomplete firmware update — open Firmware tab",
+      key: t("extras.infoRecovery"),
+      val: t("extras.infoRecoveryVal"),
       tone: "warn",
       onClick: () => setTab("firmware"),
     });
   }
   if (x?.versionMismatch) {
     items.push({
-      key: "Warning",
-      val: "Left and right firmware differ",
+      key: t("extras.infoWarning"),
+      val: t("extras.infoVersionMismatch"),
       tone: "warn",
     });
   }
   if (x?.singleBudOnly) {
     items.push({
-      key: "Warning",
-      val: "Only one bud connected — take both out",
+      key: t("extras.infoWarning"),
+      val: t("extras.infoSingleBud"),
       tone: "warn",
     });
   }
@@ -758,7 +761,8 @@ export function HuilianInfoStrip() {
           )}
           {chargingSides.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 font-mono text-emerald-300">
-              <BatteryCharging size={12} /> Charging {chargingSides.join(" / ")}
+              <BatteryCharging size={12} />{" "}
+              {t("extras.infoCharging", { sides: chargingSides.join(" / ") })}
             </span>
           )}
         </div>

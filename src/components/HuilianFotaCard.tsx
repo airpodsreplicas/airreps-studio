@@ -95,8 +95,10 @@ function downloadBlob(bytes: Uint8Array, filename: string): void {
 
 export function HuilianFotaCard({
   catalogPackage,
+  catalogLoading = false,
   onClearCatalogPackage,
 }: {
+  catalogLoading?: boolean;
   catalogPackage?: HuilianCatalogPackage | null;
   onClearCatalogPackage?: () => void;
 } = {}) {
@@ -109,7 +111,7 @@ export function HuilianFotaCard({
   const [pkg, setPkg] = useState<HuilianUpPackageInfo | null>(null);
   const [loadedCatalogEntry, setLoadedCatalogEntry] =
     useState<CommunityFirmwareEntry | null>(null);
-  const [parsing, setParsing] = useState(false);
+  const [parsingFile, setParsingFile] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [ack, setAck] = useState(false);
@@ -147,7 +149,9 @@ export function HuilianFotaCard({
   const abortRef = useRef<AbortController | null>(null);
   const dumpAbortRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const appliedCatalogAtRef = useRef<number | null>(null);
+  const [appliedCatalogAt, setAppliedCatalogAt] = useState<number | null>(null);
+  const catalogPending = Boolean(catalogPackage && appliedCatalogAt !== catalogPackage.loadedAt);
+  const parsing = parsingFile || catalogPending;
 
   const busy = flash.phase === "flashing" || dumping;
   useEffect(() => {
@@ -209,12 +213,9 @@ export function HuilianFotaCard({
   // 1-click Load & Verify from the catalog in FirmwareTab
   const connectedProductModel = huilian?.info.productModel ?? null;
   useEffect(() => {
-    if (!catalogPackage || !huilian) return;
-    if (appliedCatalogAtRef.current === catalogPackage.loadedAt) return;
-    appliedCatalogAtRef.current = catalogPackage.loadedAt;
+    if (!catalogPackage || !catalogPending || busy) return;
     let cancelled = false;
     void (async () => {
-      setParsing(true);
       setParseError(null);
       setFlash({ phase: "idle" });
       setAck(false);
@@ -258,14 +259,14 @@ export function HuilianFotaCard({
         }
       } finally {
         if (!cancelled) {
-          setParsing(false);
+          setAppliedCatalogAt(catalogPackage.loadedAt);
         }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [catalogPackage, huilian, connectedProductModel]);
+  }, [catalogPackage, catalogPending, busy, connectedProductModel]);
 
   const checkStarfunOta = async () => {
     if (!huilian || busy || otaChecking) return;
@@ -292,15 +293,16 @@ export function HuilianFotaCard({
       const bytes = await downloadOtaBinary(res.file.proxyPath, (loaded, total) =>
         setOtaDownloading({ loaded, total }),
       );
-      await loadFile(
+      const loaded = await loadFile(
         new File([bytes], res.file.filename, {
           type: "application/octet-stream",
         }),
       );
+      if (!loaded) return;
       toast({
         tone: "success",
         title: `Official StarFun ${res.latestVersion ?? ""} .up loaded`,
-        body: "Parsed & CRC/SHA-256 verified locally.",
+        body: "The package passed local integrity checks.",
       });
     } catch (e) {
       toast({
@@ -322,15 +324,16 @@ export function HuilianFotaCard({
     setParseError(null);
     setFlash({ phase: "idle" });
     setAck(false);
-    setParsing(true);
+    setParsingFile(true);
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
       const parsed = await parseHuilianUpPackage(bytes);
       setPkg(parsed);
+      return parsed;
     } catch (e) {
       setParseError(errorMessage(e));
     } finally {
-      setParsing(false);
+      setParsingFile(false);
     }
   };
 
@@ -399,7 +402,9 @@ export function HuilianFotaCard({
   const modelChipLockOk = Boolean(
     safetyGates?.productModeOk && safetyGates?.chipLockOk,
   );
+  const packageLoading = catalogLoading || Boolean(otaDownloading) || parsing;
   const allOk =
+    !busy && !packageLoading &&
     Boolean(huilian) &&
     bothConnected &&
     batteryOk &&
@@ -1103,7 +1108,7 @@ export function HuilianFotaCard({
               type="checkbox"
               className="mt-0.5 size-4 flex-none accent-[#f0b44c]"
               checked={ack}
-              disabled={busy}
+              disabled={busy || packageLoading}
               onChange={(e) => setAck(e.target.checked)}
             />
             <span>

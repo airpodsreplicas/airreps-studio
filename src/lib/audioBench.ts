@@ -306,6 +306,7 @@ export class AudioBench {
   private disposed = false;
 
   private state: BenchSnapshot;
+  private lastAudibleVolume: number;
 
   constructor(options: AudioBenchOptions = {}) {
     this.createContextFn = options.createContext ?? (() => {
@@ -333,6 +334,7 @@ export class AudioBench {
       browserEqEnabled: options.browserEqEnabled ?? false,
       supported,
     };
+    this.lastAudibleVolume = this.state.volume || DEFAULT_VOLUME;
   }
 
   getSnapshot(): BenchSnapshot {
@@ -465,10 +467,15 @@ export class AudioBench {
   /** Set UI master volume (0..1) with smooth anti-pop ramp and safe gain cap. */
   setVolume(volume: number): void {
     const clamped = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0;
+    if (clamped > 0) this.lastAudibleVolume = clamped;
     this.setState({ volume: clamped });
     if (this.ctx && this.masterGain) {
       rampParam(this.masterGain.gain, volumeToSafeGain(clamped), this.ctx.currentTime, 0.035);
     }
+  }
+
+  toggleMute(): void {
+    this.setVolume(this.state.volume === 0 ? this.lastAudibleVolume : 0);
   }
 
   /** Update 10-band EQ curve used when browserEqEnabled is active on the Reference Loop. */

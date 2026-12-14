@@ -115,6 +115,33 @@ describe("i18n dictionary & helpers", () => {
     ).toBe("zh");
   });
 
+  it("describes press sensitivity as higher % = lighter press, default 75%", () => {
+    // Verified on Pro 3 V7 TB: 1% = firmest press, 100% = lightest press.
+    expect(MESSAGES.en["controls.firm"]).toBe("Firm");
+    expect(MESSAGES.en["controls.light"]).toBe("Light");
+    for (const locale of ["en", "zh"] as const) {
+      expect(MESSAGES[locale]["controls.pressSensDesc"]).toContain("75%");
+    }
+    expect(MESSAGES.en["controls.pressSensDesc"]).toMatch(/Higher % = more sensitive/);
+    expect(MESSAGES.zh["controls.pressSensDesc"]).toContain("数值越高越灵敏");
+  });
+
+  it("localizes the Controls tab extras (no English-only labels)", () => {
+    const keys: MessageKey[] = [
+      "extras.leftBud",
+      "extras.rightBud",
+      "extras.headDetection",
+      "extras.inEarSensDesc",
+      "extras.hrSensDesc",
+      "extras.infoCharging",
+      "extras.hearingVoiceBoost",
+    ];
+    for (const key of keys) {
+      expect(MESSAGES.zh[key], key).not.toBe(MESSAGES.en[key]);
+    }
+    expect(translate("zh", "extras.infoCharging", { sides: "L / R" })).toBe("充电中 L / R");
+  });
+
   it("uses idiomatic Simplified Chinese AirReps terminology", () => {
     expect(MESSAGES.zh["chipset.tigerbuilder"]).toBe("悦虎 (TigerBuilder)");
     expect(MESSAGES.zh["chipset.huilian"]).toBe("慧联 (Huilian)");

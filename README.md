@@ -73,7 +73,7 @@ Apple blocks Web Bluetooth in Safari and all standard iOS browsers. If you don't
 
 ## Local Development
 
-Requires **Node.js 22+**.
+Use **Node.js 22** (the CI version) or **24+**. Vitest 4 does not support Node.js 23.
 
 ```bash
 git clone https://github.com/airpodsreplicas/airreps-studio.git

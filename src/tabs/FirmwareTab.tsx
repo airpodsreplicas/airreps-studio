@@ -215,7 +215,7 @@ async function fetchWithProgress(
 }
 
 export function FirmwareTab() {
-  const { session, toast, setFotaLock, refreshBattery, pending } =
+  const { session, toast, fotaLock, setFotaLock, refreshBattery, pending } =
     useSession();
   const { t } = useI18n();
   const [file, setFile] = useState<File | null>(null);
@@ -329,6 +329,8 @@ export function FirmwareTab() {
   );
   const busy = flash.phase === "flashing" || flash.phase === "committing";
   const locked = busy || flash.phase === "staged";
+  // HR and Huilian own their transfer state and publish it through the session.
+  const catalogLocked = locked || fotaLock;
   useEffect(() => {
     if (!huilian && !hr) setFotaLock(locked);
   }, [huilian, hr, locked, setFotaLock]);
@@ -537,7 +539,7 @@ export function FirmwareTab() {
     Boolean(entry.bundledUrl || (entry.bundledLeftUrl && entry.bundledRightUrl));
 
   const loadFromCatalog = async (entry: CommunityFirmwareEntry) => {
-    if (busy || !hasBundledBinary(entry) || fetching) return;
+    if (catalogLocked || !hasBundledBinary(entry) || fetching) return;
     if (!isEntryCompatible(entry)) {
       toast({
         tone: "error",
@@ -855,7 +857,9 @@ export function FirmwareTab() {
     (pkg
       ? pkg.headerSha256.toLowerCase() === catalogEntry.sha256.toLowerCase()
       : false);
+  const packageLoading = Boolean(fetching || otaDownloading || parsing);
   const allOk =
+    !packageLoading &&
     Boolean(yfy) &&
     (isMaxHeadset || linked) &&
     batteryOk &&
@@ -927,7 +931,11 @@ export function FirmwareTab() {
           ? await (async () => {
               const agentSide = await yfy.race.getAudioChannel(1500);
               if (!agentSide) {
-                throw new Error("Cannot identify the primary earbud. Reconnect before installing left and right firmware.");
+                // Never guess: writing the left image to the right bud (or the
+                // reverse) is not recoverable from the app.
+                throw new Error(
+                  "Could not tell whether the connected earbud is left or right. Nothing was written. Reconnect and try again.",
+                );
               }
               const agentBytes =
                 agentSide === "right" ? dualSideData.right : dualSideData.left;
@@ -1112,7 +1120,7 @@ export function FirmwareTab() {
         size={size}
         icon={loaded ? CircleCheck : CloudDownload}
         loading={mine || (parsing && catalogEntry?.id === entry.id)}
-        disabled={busy || (fetching !== null && !mine)}
+        disabled={(!loaded && catalogLocked) || (fetching !== null && !mine)}
         className={className}
         onClick={() =>
           loaded
@@ -1151,6 +1159,7 @@ export function FirmwareTab() {
       {huilian && (
         <div ref={flashRef} className="scroll-mt-24">
           <HuilianFotaCard
+            catalogLoading={Boolean(fetching)}
             catalogPackage={huilianCatalogPkg}
             onClearCatalogPackage={() => setHuilianCatalogPkg(null)}
           />
@@ -1454,7 +1463,7 @@ export function FirmwareTab() {
                                     size="sm"
                                     variant="primary"
                                     icon={Sparkles}
-                                    disabled={locked || Boolean(fetching)}
+                                    disabled={catalogLocked || Boolean(fetching)}
                                     onClick={() =>
                                       void loadFromCatalog(
                                         verifyResult.latestRecommended!,
@@ -1551,8 +1560,7 @@ export function FirmwareTab() {
             </>
           ) : (
             <p className="text-[13.5px] text-ink-3">
-              Connect your earbuds to read the installed version. You can still
-              load and inspect firmware without earbuds.
+              {t("firmware.offlineHint")}
             </p>
           )}
         </Card>
@@ -1894,6 +1902,7 @@ export function FirmwareTab() {
       {hr && (
         <div ref={flashRef} className="scroll-mt-24">
           <HrFotaCard
+            catalogLoading={Boolean(fetching)}
             catalogPackage={hrCatalogPkg}
             onClearCatalogPackage={() => setHrCatalogPkg(null)}
           />
@@ -2233,7 +2242,7 @@ export function FirmwareTab() {
                   type="checkbox"
                   className="mt-0.5 size-4 flex-none accent-[#ec645d]"
                   checked={ack}
-                  disabled={busy}
+                  disabled={locked || packageLoading}
                   onChange={(e) => setAck(e.target.checked)}
                 />
                 <span>{t("firmware.ackText")}</span>
@@ -2385,7 +2394,7 @@ export function FirmwareTab() {
                     variant="secondary"
                     onClick={() => setFlash({ phase: "idle" })}
                   >
-                    Start over
+                    {t("common.startOver")}
                   </Button>
                 </div>
               )}

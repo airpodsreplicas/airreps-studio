@@ -319,13 +319,30 @@ function readAscii(bytes: Uint8Array): string {
   return s.trim();
 }
 
-/**
- * Parse and cryptographically verify an Airoha AB157x FOTA `.bin` file.
- * Header[0..32] must match SHA-256(file[0x100..]).
- */
-export async function parseFotaPackage(
-  data: Uint8Array,
-): Promise<FotaPackageInfo> {
+// Payload hashes from the AB1562AE iCloud beta withdrawn in cd70531.
+// The supported chime packs use the same base versions but different payloads.
+const WITHDRAWN_ICLOUD_PAYLOADS = new Set([
+  // H25, left and right
+  "30a22cd1b4d8459f9d88e3fe0e55355bb6812d829367447621829b7cec6f264c",
+  "777e22579b7ce0a12049111de61030ce1e58c5860b8db6882fc63293d84d2e4a",
+  // S505, left and right
+  "7d50a27fba3383dea640adb41f68256d1dd9a994e7c5a5ea5b886734af680284",
+  "d2c859209d4ecf1031ed7837dc886820f81f51c0de78d2d0c56a022c134d9204",
+]);
+
+/** Shared by file import and flash preflight, including previously downloaded files. */
+export async function parseFotaPackage(data: Uint8Array): Promise<FotaPackageInfo> {
+  const pkg = await inspectFotaPackage(data);
+  if (WITHDRAWN_ICLOUD_PAYLOADS.has(pkg.computedSha256)) {
+    throw new Error(
+      "This iCloud Connect beta was withdrawn after reports of device problems. Choose a current package from the firmware catalog.",
+    );
+  }
+  return pkg;
+}
+
+/** Read-only inspection for the offline build verifier. Does not authorize installation. */
+export async function inspectFotaPackage(data: Uint8Array): Promise<FotaPackageInfo> {
   if (data.length < 0x1100) {
     throw new Error("File is too small to be a valid Airoha FOTA package.");
   }
@@ -1611,6 +1628,16 @@ export async function flashSingle1562Fota(
   fotaData: Uint8Array,
   battery: number | null,
   options: FlashOptions,
+): Promise<{ pkg: FotaPackageInfo; commit: () => Promise<void> }> {
+  return runSingle1562Fota(race, fotaData, battery, options);
+}
+
+// Only the internal dispatcher may reuse the package it just validated.
+async function runSingle1562Fota(
+  race: RaceClient,
+  fotaData: Uint8Array,
+  battery: number | null,
+  options: FlashOptions,
   preverifiedPkg?: FotaPackageInfo,
 ): Promise<{ pkg: FotaPackageInfo; commit: () => Promise<void> }> {
   const { onProgress, signal, minBatteryPercent = 20 } = options;
@@ -2174,7 +2201,7 @@ export async function flashSingleFota(
     (singleProtocol === "auto" &&
       (pkg.chipFamily === "AB1562" || versionIndicates1561M))
   ) {
-    return flashSingle1562Fota(race, fotaData, battery, options, pkg);
+    return runSingle1562Fota(race, fotaData, battery, options, pkg);
   }
 
   onProgress({
@@ -2198,7 +2225,7 @@ export async function flashSingleFota(
     partResp.payload[0] === 0 &&
     partResp.payload[1] === 0
   ) {
-    return flashSingle1562Fota(race, fotaData, battery, options, pkg);
+    return runSingle1562Fota(race, fotaData, battery, options, pkg);
   }
   if (partResp.payload.length < 11) {
     throw new Error(

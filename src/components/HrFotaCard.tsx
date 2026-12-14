@@ -107,8 +107,10 @@ function stepIndex(stage: FotaProgress["stage"]): number {
 
 export function HrFotaCard({
   catalogPackage,
+  catalogLoading = false,
   onClearCatalogPackage,
 }: {
+  catalogLoading?: boolean;
   catalogPackage?: HrCatalogPackage | null;
   onClearCatalogPackage?: () => void;
 } = {}) {
@@ -125,7 +127,7 @@ export function HrFotaCard({
   const [loadedCatalogEntry, setLoadedCatalogEntry] =
     useState<CommunityFirmwareEntry | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
-  const [parsing, setParsing] = useState(false);
+  const [parsingFile, setParsingFile] = useState(false);
 
   const [raceClient, setRaceClient] = useState<RaceClient | null>(null);
   const [raceProbe, setRaceProbe] = useState<HrFotaProbe | null>(null);
@@ -183,15 +185,14 @@ export function HrFotaCard({
     };
   }, [setFotaLock, closeRaceChannel]);
 
-  const appliedCatalogAtRef = useRef<number | null>(null);
+  const [appliedCatalogAt, setAppliedCatalogAt] = useState<number | null>(null);
+  const catalogPending = Boolean(catalogPackage && appliedCatalogAt !== catalogPackage.loadedAt);
+  const parsing = parsingFile || catalogPending;
   const hrOtaVersion = hr?.info.otaVersion ?? null;
   useEffect(() => {
-    if (!catalogPackage || !hr) return;
-    if (appliedCatalogAtRef.current === catalogPackage.loadedAt) return;
-    appliedCatalogAtRef.current = catalogPackage.loadedAt;
+    if (!catalogPackage || !catalogPending || busy) return;
     let cancelled = false;
     void (async () => {
-      setParsing(true);
       setParseError(null);
       setFlash({ phase: "idle" });
       setAck(false);
@@ -237,14 +238,14 @@ export function HrFotaCard({
         }
       } finally {
         if (!cancelled) {
-          setParsing(false);
+          setAppliedCatalogAt(catalogPackage.loadedAt);
         }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [catalogPackage, hr, hrOtaVersion]);
+  }, [catalogPackage, catalogPending, busy, hrOtaVersion]);
 
   if (!hr) return null;
 
@@ -271,6 +272,15 @@ export function HrFotaCard({
     setParseError(null);
     setFlash({ phase: "idle" });
     setAck(false);
+    const parseDownload = async (bytes: Uint8Array<ArrayBuffer>, filename: string) => {
+      const loaded = await parseFile(
+        new File([bytes], filename, { type: "application/octet-stream" }),
+      );
+      if (!loaded.pkg.sha256Valid) {
+        throw new Error(`${filename} failed SHA-256 verification.`);
+      }
+      return loaded;
+    };
     try {
       const leftFile = res.files.find((f) => f.role === "left");
       const rightFile = res.files.find((f) => f.role === "right");
@@ -284,16 +294,8 @@ export function HrFotaCard({
           setOtaDownloading({ label: "Right bud (.bin)", loaded, total }),
         );
         const [lLoaded, rLoaded] = await Promise.all([
-          parseFile(
-            new File([lBytes], leftFile.filename, {
-              type: "application/octet-stream",
-            }),
-          ),
-          parseFile(
-            new File([rBytes], rightFile.filename, {
-              type: "application/octet-stream",
-            }),
-          ),
+          parseDownload(lBytes, leftFile.filename),
+          parseDownload(rBytes, rightFile.filename),
         ]);
         setMode("dual");
         setLeftBin(lLoaded);
@@ -309,11 +311,7 @@ export function HrFotaCard({
         const bytes = await downloadOtaBinary(primary.proxyPath, (loaded, total) =>
           setOtaDownloading({ label: primary.filename, loaded, total }),
         );
-        const loaded = await parseFile(
-          new File([bytes], primary.filename, {
-            type: "application/octet-stream",
-          }),
-        );
+        const loaded = await parseDownload(bytes, primary.filename);
         setMode("unified");
         setUnifiedBin(loaded);
         toast({
@@ -349,7 +347,7 @@ export function HrFotaCard({
     f: File,
   ) => {
     if (busy) return;
-    setParsing(true);
+    setParsingFile(true);
     setParseError(null);
     setFlash({ phase: "idle" });
     setAck(false);
@@ -363,19 +361,20 @@ export function HrFotaCard({
     } catch (e) {
       setParseError(errorMessage(e));
     } finally {
-      setParsing(false);
+      setParsingFile(false);
     }
   };
 
   const handleDropSlot =
     (slot: "left" | "right" | "unified") => (e: DragEvent) => {
       e.preventDefault();
+      if (busy || parsing) return;
       const files = Array.from(e.dataTransfer.files ?? []);
       if (files.length === 0) return;
       if (slot !== "unified" && files.length >= 2) {
         // Smart auto-assign if user drops both L + R files at once!
         void (async () => {
-          setParsing(true);
+          setParsingFile(true);
           setParseError(null);
           try {
             const [a, b] = await Promise.all([
@@ -392,7 +391,7 @@ export function HrFotaCard({
           } catch (err) {
             setParseError(errorMessage(err));
           } finally {
-            setParsing(false);
+            setParsingFile(false);
           }
         })();
         return;
@@ -402,7 +401,7 @@ export function HrFotaCard({
 
   const loadDemoPackages = async () => {
     if (busy) return;
-    setParsing(true);
+    setParsingFile(true);
     setParseError(null);
     try {
       const chip = raceProbe?.chipName || hr.info.chipModel || "AB1562AE";
@@ -435,7 +434,7 @@ export function HrFotaCard({
     } catch (e) {
       setParseError(errorMessage(e));
     } finally {
-      setParsing(false);
+      setParsingFile(false);
     }
   };
 
@@ -570,7 +569,10 @@ export function HrFotaCard({
   const peerLinked = Boolean(raceProbe?.peer);
   const sideOk = mode === "unified" || Boolean(raceProbe?.agentSide);
 
-  const allOk = packagesLoaded && packagesOk && raceReady && peerLinked && sideOk && batteryOk;
+  const packageLoading = catalogLoading || Boolean(otaDownloading) || parsing;
+  const allOk =
+    !busy && !packageLoading &&
+    packagesLoaded && packagesOk && raceReady && peerLinked && sideOk && batteryOk;
 
   const startFlash = async () => {
     if (!allOk || !ack || !raceClient || !raceProbe) return;
@@ -1249,7 +1251,7 @@ export function HrFotaCard({
               type="checkbox"
               className="mt-0.5 size-4 flex-none accent-[#ec645d]"
               checked={ack}
-              disabled={busy}
+              disabled={busy || packageLoading}
               onChange={(e) => setAck(e.target.checked)}
             />
             <span>{t("hrFota.ackBody")}</span>

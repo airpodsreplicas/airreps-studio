@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RACE_CMD, RaceClient, fromHex, toHex } from "./race";
+import { RACE_CMD, RaceClient, RaceStreamParser, fromHex, toHex } from "./race";
 import { DemoTransport } from "./transport";
 import {
   ANC_BUTTON_LABELS,
@@ -13,9 +13,16 @@ import {
   PRESS_SENSITIVITY_DEFAULT,
   YFY_PROJECT_MAX_1MIC,
   YFY_PROJECT_MAX_2MIC,
+  YFY_865_10_NOOP_SETTING_IDS,
+  YFY_NVKEY,
   YFY_SETTING_ID,
   YfyDevice,
   buildFindMeFrame,
+  buildSetSettingFrame,
+  inferPreSpatialEqIndex,
+  isYfy86510,
+  parseYfyHeadTrackingWearEvent,
+  spatialEqSlotIndex,
   buildLegacyConfigFrame,
   parseYfyCheckDevice,
   parseYfyGyroCalEvent,
@@ -385,22 +392,25 @@ describe("YFY extended settings (FlyCC SettingFragment)", () => {
     ).toBe("pro3-v6-tb");
   });
 
-  it("reads live EMP status from NVKEY 0xF204 when setting 36 returns 0xFF and polls spatial head-tracking settle", async () => {
+  it("never reports NVKEY 0xF204 (AAC codec flag) as multipoint and confirms spatial modes through readback", async () => {
     const transport = new DemoTransport("865.10");
     const race = new RaceClient(transport);
     const dev = new YfyDevice(race);
+    const nvkeyReads = vi.spyOn(race, "readNvkey");
 
     const { settings } = await dev.handshakeAndRead();
-    // Setting 36 is 0xFF on 865.10, so empSwitchSupported stays false,
-    // while NVKEY 0xF204 = 0x01 populates empEnabled = true.
+    // 865.10 hard-codes setting 36 = 0xFF and ignores writes to it; multipoint state is unknown.
     expect(settings.empSwitchSupported).toBe(false);
-    expect(settings.empEnabled).toBe(true);
+    expect(settings.empEnabled).toBeNull();
+    expect(YFY_NVKEY.AAC_ENABLE).toBe(0xf204);
 
-    // Flipping NVKEY 0xF204 to 0x00 reports empEnabled = false.
+    // Flipping the AAC flag must not change the multipoint report, and readSettings never reads it.
     await race.writeNvkey(0xf204, new Uint8Array([0x00]));
+    nvkeyReads.mockClear();
     const refreshed = await dev.readSettings();
     expect(refreshed?.empSwitchSupported).toBe(false);
-    expect(refreshed?.empEnabled).toBe(false);
+    expect(refreshed?.empEnabled).toBeNull();
+    expect(nvkeyReads.mock.calls.map((c) => c[0])).not.toContain(0xf204);
 
     // Spatial head-tracking transitions confirm through settle polling.
     const htFixed = await dev.setHeadTracking("fixed");
@@ -410,6 +420,211 @@ describe("YFY extended settings (FlyCC SettingFragment)", () => {
     const htOff = await dev.setHeadTracking("off");
     expect(htOff.headTracking).toBe("off");
 
+    await race.close();
+  });
+});
+
+/**
+ * DemoTransport that reproduces the decoded 865.10 setting-20 handler (`0x0825b91c`):
+ * "Fixed" saves the active PEQ group to RAM and jumps to the reserved spatial group; Off /
+ * Head Tracked restore the RAM copy only when it is non-zero. `reboot()` drops that RAM copy,
+ * which is what happens when the buds go back into the case.
+ */
+class Spatial86510Transport extends DemoTransport {
+  private readonly spy = new RaceStreamParser();
+  /** RAM-only saved PEQ group (1-based), lost on reboot. */
+  savedGroup = 0;
+  eqWrites: number[] = [];
+
+  constructor(profile: "865.10" | "705.59" = "865.10", private readonly emulateEqSlot = true) {
+    super(profile);
+  }
+
+  private get cfg(): Uint8Array {
+    return (this as unknown as { settings: Uint8Array }).settings;
+  }
+
+  set eqIndex(idx: number) {
+    this.cfg[10] = (this.cfg[10] & 0xf0) | (idx & 0x0f);
+  }
+
+  get eqIndex(): number {
+    return this.cfg[10] & 0x0f;
+  }
+
+  set storedHeadTracking(mode: number) {
+    this.cfg[20] = mode;
+  }
+
+  reboot(): void {
+    this.savedGroup = 0;
+  }
+
+  async write(data: Uint8Array): Promise<void> {
+    for (const f of this.spy.feed(data)) {
+      if (f.cmd !== RACE_CMD.YFY_VENDOR || f.payload[0] !== 0x0f) continue;
+      const id = f.payload[1];
+      const mode = f.payload[4];
+      if (id === YFY_SETTING_ID.EQ_PRESET) this.eqWrites.push(mode);
+      if (id !== YFY_SETTING_ID.SPATIAL_HEAD_TRACKING || !this.emulateEqSlot) continue;
+      if (this.cfg[20] === mode) continue; // firmware early-returns when unchanged
+      const count = this.cfg[10] >> 4;
+      const group = this.eqIndex + 1;
+      if (mode === 3) {
+        this.savedGroup = group;
+        const slot = spatialEqSlotIndex(count, this.eqIndex);
+        if (slot !== null) this.eqIndex = slot;
+      } else if ((mode === 1 || mode === 2) && this.savedGroup !== 0) {
+        if (this.savedGroup !== group && this.savedGroup <= count) {
+          this.eqIndex = this.savedGroup - 1;
+        }
+      }
+    }
+    return super.write(data);
+  }
+}
+
+describe("865.10 spatial audio (setting 20) EQ-slot behaviour", () => {
+  it("maps the firmware spatial PEQ slot and its inverse for 2..5 presets", () => {
+    expect(spatialEqSlotIndex(5, 0)).toBe(3);
+    expect(spatialEqSlotIndex(4, 3)).toBe(2);
+    expect(spatialEqSlotIndex(3, 0)).toBe(2);
+    expect(spatialEqSlotIndex(3, 2)).toBe(1);
+    expect(spatialEqSlotIndex(2, 0)).toBe(1);
+    expect(spatialEqSlotIndex(2, 1)).toBe(0);
+    expect(spatialEqSlotIndex(1, 0)).toBeNull();
+    expect(inferPreSpatialEqIndex(5, 2)).toBe(3);
+    expect(inferPreSpatialEqIndex(5, 3)).toBeNull();
+    expect(inferPreSpatialEqIndex(3, 1)).toBe(2);
+    expect(inferPreSpatialEqIndex(2, 0)).toBe(1);
+    expect(isYfy86510("V310.1.865.10.ULTRA.v1.5.0")).toBe(true);
+    expect(isYfy86510("V310.1.705.59")).toBe(false);
+  });
+
+  it("builds the exact FlyCC setting-20 frame for Off / Head Tracked / Fixed", () => {
+    expect(toHex(buildSetSettingFrame(YFY_SETTING_ID.SPATIAL_HEAD_TRACKING, 1))).toBe(
+      toHex(fromHex("05 5A 08 00 00 21 0F 14 00 00 01 00")),
+    );
+    expect(toHex(buildSetSettingFrame(YFY_SETTING_ID.SPATIAL_HEAD_TRACKING, 3))).toBe(
+      toHex(fromHex("05 5A 08 00 00 21 0F 14 00 00 03 00")),
+    );
+  });
+
+  it("parses the 0x0D/0x03 head-tracking wear push (0x11 = both buds in-ear)", () => {
+    expect(parseYfyHeadTrackingWearEvent(new Uint8Array([0x0d, 0x03, 0x11]))).toEqual({
+      bothInEar: true,
+      raw: 0x11,
+    });
+    expect(parseYfyHeadTrackingWearEvent(new Uint8Array([0x0d, 0x03, 0x10]))).toEqual({
+      bothInEar: false,
+      raw: 0x10,
+    });
+    expect(parseYfyHeadTrackingWearEvent(new Uint8Array([0x0d, 0x02, 0x11]))).toBeNull();
+    expect(parseYfyHeadTrackingWearEvent(new Uint8Array([0x0a, 0x03, 0x11]))).toBeNull();
+  });
+
+  it("lists the setting IDs 865.10 ACKs but ignores (EMP 21/36, double tap, gyro 100/101)", () => {
+    for (const id of [4, 5, 21, 36, 100, 101]) {
+      expect(YFY_865_10_NOOP_SETTING_IDS).toContain(id);
+    }
+    for (const id of [1, 3, 9, 10, 17, 18, 20, 22, 23, 26, 30, 33, 34]) {
+      expect(YFY_865_10_NOOP_SETTING_IDS).not.toContain(id);
+    }
+  });
+
+  it("leaves the EQ alone when the firmware restores it within the same session", async () => {
+    const transport = new Spatial86510Transport();
+    const race = new RaceClient(transport);
+    const dev = new YfyDevice(race);
+    await dev.handshakeAndRead();
+    await dev.setEqPreset(1);
+    transport.eqWrites = [];
+
+    const fixed = await dev.setHeadTracking("fixed");
+    expect(fixed.headTracking).toBe("fixed");
+    expect(fixed.eqPresetIndex).toBe(3); // firmware jumped to the spatial PEQ group
+
+    const off = await dev.setHeadTracking("off");
+    expect(off.headTracking).toBe("off");
+    expect(off.eqPresetIndex).toBe(1);
+    expect(transport.eqWrites).toEqual([]); // no host-side EQ write needed
+    await race.close();
+  });
+
+  it("restores the pre-spatial EQ when the buds rebooted while in Fixed (Off used to do nothing)", async () => {
+    const transport = new Spatial86510Transport();
+    const race = new RaceClient(transport);
+    const dev = new YfyDevice(race);
+    await dev.handshakeAndRead();
+    await dev.setEqPreset(1);
+    await dev.setHeadTracking("fixed");
+    transport.reboot();
+    transport.eqWrites = [];
+
+    const off = await dev.setHeadTracking("off");
+    expect(off.headTracking).toBe("off");
+    expect(off.eqPresetIndex).toBe(1);
+    expect(transport.eqWrites).toEqual([1]);
+    await race.close();
+  });
+
+  it("recovers a stuck spatial EQ on a fresh connection (Head Tracked) without session memory", async () => {
+    const transport = new Spatial86510Transport();
+    transport.storedHeadTracking = 3;
+    transport.eqIndex = 3; // persisted spatial PEQ group from an earlier session
+    const race = new RaceClient(transport);
+    const dev = new YfyDevice(race);
+    const { settings } = await dev.handshakeAndRead();
+    expect(settings.headTracking).toBe("fixed");
+
+    const tracked = await dev.setHeadTracking("head-tracked");
+    expect(tracked.headTracking).toBe("head-tracked");
+    expect(tracked.eqPresetIndex).toBe(0);
+    expect(transport.eqWrites).toEqual([0]);
+    await race.close();
+  });
+
+  it("infers the original preset when the firmware had to use the second spatial slot", async () => {
+    const transport = new Spatial86510Transport();
+    transport.storedHeadTracking = 3;
+    transport.eqIndex = 2; // user was on preset 4 (index 3), so Fixed used index 2
+    const race = new RaceClient(transport);
+    const dev = new YfyDevice(race);
+    await dev.handshakeAndRead();
+
+    const off = await dev.setHeadTracking("off");
+    expect(off.eqPresetIndex).toBe(3);
+    expect(transport.eqWrites).toEqual([3]);
+    await race.close();
+  });
+
+  it("does not touch a user-chosen EQ that cannot be the spatial slot", async () => {
+    const transport = new Spatial86510Transport();
+    transport.storedHeadTracking = 3;
+    transport.eqIndex = 1;
+    const race = new RaceClient(transport);
+    const dev = new YfyDevice(race);
+    await dev.handshakeAndRead();
+
+    const off = await dev.setHeadTracking("off");
+    expect(off.headTracking).toBe("off");
+    expect(off.eqPresetIndex).toBe(1);
+    expect(transport.eqWrites).toEqual([]);
+    await race.close();
+  });
+
+  it("never rewrites the EQ on other firmware unless Fixed was seen moving it", async () => {
+    const transport = new Spatial86510Transport("705.59", false);
+    transport.storedHeadTracking = 3;
+    transport.eqIndex = 3;
+    const race = new RaceClient(transport);
+    const dev = new YfyDevice(race);
+    await dev.handshakeAndRead();
+
+    const off = await dev.setHeadTracking("off");
+    expect(off.headTracking).toBe("off");
+    expect(off.eqPresetIndex).toBe(3);
+    expect(transport.eqWrites).toEqual([]);
     await race.close();
   });
 });

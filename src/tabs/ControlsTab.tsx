@@ -144,7 +144,7 @@ function PopupCard({
   const { t } = useI18n();
   return (
     <Card
-      className="lg:col-span-12"
+      className="min-w-0 lg:col-span-12"
       icon={Smartphone}
       eyebrow={eyebrow}
       title={t("controls.popupTitle")}
@@ -333,7 +333,7 @@ function StemRemapper<T extends string | number>({
   const { t } = useI18n();
   return (
     <Card
-      className="lg:col-span-12"
+      className="min-w-0 lg:col-span-12"
       icon={Hand}
       eyebrow={eyebrow}
       title={t("controls.stemRemapperTitle")}
@@ -760,7 +760,7 @@ function YfyControls({ session }: { session: YfySession }) {
 
       {/* Noise control */}
       <Card
-        className="lg:col-span-7"
+        className="min-w-0 lg:col-span-7"
         icon={Waves}
         eyebrow="Setting 9"
         title={t("controls.noiseControl")}
@@ -909,7 +909,7 @@ function YfyControls({ session }: { session: YfySession }) {
 
       {/* Multipoint */}
       <Card
-        className="lg:col-span-5"
+        className="min-w-0 lg:col-span-5"
         icon={MonitorSmartphone}
         eyebrow="EMP · settings 21 & 36"
         title={t("controls.multipoint")}
@@ -1076,8 +1076,8 @@ function YfyControls({ session }: { session: YfySession }) {
       <Card
         className={
           settings.pressSensitivitySupported || settings.pressTimingSupported
-            ? "lg:col-span-7"
-            : "lg:col-span-12"
+            ? "min-w-0 lg:col-span-7"
+            : "min-w-0 lg:col-span-12"
         }
         icon={Rotate3d}
         eyebrow="Settings 20, 30 & 34"
@@ -1234,7 +1234,7 @@ function YfyControls({ session }: { session: YfySession }) {
       {/* Press sensitivity */}
       {(settings.pressSensitivitySupported || settings.pressTimingSupported) && (
         <Card
-          className="lg:col-span-5"
+          className="min-w-0 lg:col-span-5"
           icon={AudioLines}
           eyebrow="Settings 17, 18 & 19"
           title={t("controls.pressSensTiming")}
@@ -1478,7 +1478,7 @@ function HuilianControls({ session }: { session: HuilianSession }) {
 
       {info.supportsAnc && (
         <Card
-          className="lg:col-span-7"
+          className="min-w-0 lg:col-span-7"
           icon={Waves}
           eyebrow="StarFun · command 0x69"
           title={t("controls.noiseControl")}
@@ -1537,7 +1537,7 @@ function HuilianControls({ session }: { session: HuilianSession }) {
       )}
 
       <Card
-        className={info.supportsAnc ? "lg:col-span-5" : "lg:col-span-12"}
+        className={cx("min-w-0", info.supportsAnc ? "lg:col-span-5" : "lg:col-span-12")}
         icon={Rotate3d}
         eyebrow="StarFun · commands 0x62–0x68"
         title={t("controls.spatialAndFeatures")}
@@ -1608,7 +1608,7 @@ function HuilianControls({ session }: { session: HuilianSession }) {
         <ShieldCheck size={16} className="mt-0.5 flex-none" />
         <span>{t("controls.huilianHandshakeNote")}</span>
       </div>
-      <HuilianHearingCard className="lg:col-span-12" />
+      <HuilianHearingCard className="min-w-0 lg:col-span-12" />
     </div>
   );
 }
@@ -1650,7 +1650,7 @@ function HrControls({ session }: { session: HrSession }) {
       <HrInfoStrip />
       {info.supportsAnc && (
         <Card
-          className="lg:col-span-7"
+          className="min-w-0 lg:col-span-7"
           icon={Waves}
           eyebrow="BullSuper AT · AT+CE="
           title={t("controls.noiseControl")}
@@ -1669,7 +1669,7 @@ function HrControls({ session }: { session: HrSession }) {
       )}
 
       <Card
-        className={info.supportsAnc ? "lg:col-span-5" : "lg:col-span-12"}
+        className={cx("min-w-0", info.supportsAnc ? "lg:col-span-5" : "lg:col-span-12")}
         icon={Headphones}
         eyebrow="BullSuper AT"
         title={t("controls.sensorsAndFeatures")}

@@ -167,6 +167,19 @@ body::before {
     font-size: 15px;
     border-radius: 14px;
   }
+  .btn-wrap,
+  .wrap-buttons .btn {
+    max-width: 100%;
+    height: auto;
+    min-height: 38px;
+    padding-block: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .btn-wrap > svg,
+  .wrap-buttons .btn > svg {
+    flex-shrink: 0;
+  }
   .btn-primary {
     background: var(--color-coral);
     color: #fff;

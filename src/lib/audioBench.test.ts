@@ -246,6 +246,24 @@ describe("AudioBench state transitions and lifecycle", () => {
     vi.useRealTimers();
   });
 
+  it("restores quiet output levels after muting or moving the slider to zero", () => {
+    const mock = createMockAudioContext();
+    const bench = new AudioBench({ createContext: () => mock.ctx, initialVolume: 0.05 });
+    bench.playStereoChime("center");
+
+    bench.toggleMute();
+    expect(mock.gains[0].gain.value).toBe(0);
+    bench.toggleMute();
+    expect(bench.getSnapshot().volume).toBe(0.05);
+    expect(mock.gains[0].gain.value).toBeCloseTo(volumeToSafeGain(0.05), 8);
+
+    bench.setVolume(0.01);
+    bench.setVolume(0);
+    bench.toggleMute();
+    expect(bench.getSnapshot().volume).toBe(0.01);
+    bench.dispose();
+  });
+
   it("transitions cleanly across stereo chimes, L->C->R sequence, noise, sweep, tone, and reference loop", () => {
     const mock = createMockAudioContext();
     const bench = new AudioBench({

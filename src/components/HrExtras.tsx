@@ -38,12 +38,7 @@ import {
 } from "./ui";
 import { BudGlyph } from "./Earbuds";
 import { cx } from "../util";
-import { useI18n } from "../i18n";
-
-const HEAD_ACCEPT_OPTIONS: SegOption<HrHeadGestureAction>[] = [
-  { value: "nod", label: "Nod accepts" },
-  { value: "shake", label: "Shake accepts" },
-];
+import { useI18n, type MessageKey } from "../i18n";
 
 const EQ_OPTIONS: SelectOption<number>[] = HR_EQ_PRESETS.map((p) => ({
   value: p.id,
@@ -60,28 +55,30 @@ const TAP_KEY_OPTIONS: SelectOption<number>[] = HR_TAP_GESTURE_OPTIONS.map(
 
 const CYCLE_ITEMS: Array<{
   key: keyof HrAncCycleModes;
-  label: string;
+  labelKey: MessageKey;
   icon: typeof CircleOff;
 }> = [
-  { key: "off", label: "Off", icon: CircleOff },
-  { key: "anc", label: "ANC", icon: Headphones },
-  { key: "transparency", label: "Transparency", icon: Ear },
-  { key: "adaptive", label: "Adaptive", icon: Sparkles },
+  { key: "off", labelKey: "common.off", icon: CircleOff },
+  { key: "anc", labelKey: "controls.ancOn", icon: Headphones },
+  { key: "transparency", labelKey: "controls.transparency", icon: Ear },
+  { key: "adaptive", labelKey: "controls.adaptive", icon: Sparkles },
 ];
 
 /** Read-only BullSuper hardware info pill strip (`PRO=`, `MANU=`, `HD=`, `CHGHD=`, `CHGSF=`). */
 export function HrInfoStrip() {
   const { session } = useSession();
+  const { t } = useI18n();
   if (session?.chipset !== "hr") return null;
   const { info } = session;
   const infoItems: Array<[string, string]> = [];
-  if (info.productModel) infoItems.push(["Product", info.productModel]);
-  if (info.manufacturer) infoItems.push(["Maker", info.manufacturer]);
-  if (info.hardwareVersion) infoItems.push(["Earbud HW", info.hardwareVersion]);
+  if (info.productModel) infoItems.push([t("extras.infoProduct"), info.productModel]);
+  if (info.manufacturer) infoItems.push([t("extras.infoMaker"), info.manufacturer]);
+  if (info.hardwareVersion)
+    infoItems.push([t("extras.infoEarbudHw"), info.hardwareVersion]);
   if (info.caseHardwareVersion)
-    infoItems.push(["Case HW", info.caseHardwareVersion]);
+    infoItems.push([t("extras.infoCaseHw"), info.caseHardwareVersion]);
   if (info.caseSoftwareVersion)
-    infoItems.push(["Case FW", info.caseSoftwareVersion]);
+    infoItems.push([t("extras.infoCaseFw"), info.caseSoftwareVersion]);
   if (infoItems.length === 0) return null;
 
   return (
@@ -230,8 +227,8 @@ export function HrExtras() {
     if (!next.off && !next.anc && !next.transparency && !next.adaptive) {
       toast({
         tone: "info",
-        title: "Keep at least one mode selected",
-        body: "BullSuper requires at least one Noise Control mode in the stem cycle.",
+        title: t("extras.hrKeepOneMode"),
+        body: t("extras.hrKeepOneModeBody"),
       });
       return;
     }
@@ -258,14 +255,13 @@ export function HrExtras() {
     <>
       {info.supportsAnc && (
         <Card
-          className="lg:col-span-7"
+          className="min-w-0 lg:col-span-7"
           icon={Waves}
           eyebrow="BullSuper AT · AT+CF= & AT+CG="
           title={t("extras.hrNoiseStrengthTitle")}
         >
           <p className="text-[13.5px] leading-relaxed text-ink-2">
-            Fine-tune cancellation depth and transparency pass-through level.
-            Each slider applies when its mode is active.
+            {t("extras.hrStrengthDesc")}
           </p>
           <div className="mt-5 grid gap-6">
             <div>
@@ -293,8 +289,8 @@ export function HrExtras() {
                 onCommit={() => commitNow("hrAncStr")}
               />
               <div className="mt-1 flex justify-between text-[11px] text-ink-3">
-                <span>Gentle</span>
-                <span>Maximum</span>
+                <span>{t("extras.hrGentle")}</span>
+                <span>{t("extras.hrMaximum")}</span>
               </div>
             </div>
 
@@ -315,7 +311,7 @@ export function HrExtras() {
                 </span>
               </div>
               <RangeSlider
-                label="Transparency level"
+                label={t("extras.hrTransLevel")}
                 min={0}
                 max={100}
                 value={transStrength}
@@ -323,8 +319,8 @@ export function HrExtras() {
                 onCommit={() => commitNow("hrTransStr")}
               />
               <div className="mt-1 flex justify-between text-[11px] text-ink-3">
-                <span>Subtle</span>
-                <span>Full pass-through</span>
+                <span>{t("extras.hrSubtle")}</span>
+                <span>{t("extras.hrFullPassThrough")}</span>
               </div>
             </div>
           </div>
@@ -332,7 +328,7 @@ export function HrExtras() {
       )}
 
       <Card
-        className={info.supportsAnc ? "lg:col-span-5" : "lg:col-span-12"}
+        className={cx("min-w-0", info.supportsAnc ? "lg:col-span-5" : "lg:col-span-12")}
         icon={SlidersHorizontal}
         eyebrow="BullSuper AT · CH / CK / CL / CO"
         title={t("extras.hrAudioExtrasTitle")}
@@ -350,7 +346,9 @@ export function HrExtras() {
                 "hrEq",
                 { eqPreset: id },
                 (hr) => hr.setEqPreset(id),
-                `EQ set to ${HR_EQ_PRESETS[id]?.label ?? `Preset ${id}`}`,
+                t("extras.hrEqSet", {
+                  name: HR_EQ_PRESETS[id]?.label ?? `#${id}`,
+                }),
               );
             }}
           />
@@ -399,8 +397,11 @@ export function HrExtras() {
             {t("controls.answerCallsWith")} · AT+YES= & AT+NO=
           </div>
           <Segmented
-            label="Head gesture that accepts a call"
-            options={HEAD_ACCEPT_OPTIONS}
+            label={t("controls.answerCallsWith")}
+            options={[
+              { value: "nod", label: t("controls.nodAccepts") },
+              { value: "shake", label: t("controls.shakeAccepts") },
+            ] satisfies SegOption<HrHeadGestureAction>[]}
             value={settings.headGestureAccept}
             pending={pending.hrHeadAction}
             disabled={!settings.headGestures}
@@ -412,14 +413,14 @@ export function HrExtras() {
           />
           <p className="mt-1.5 text-[11.5px] leading-snug text-ink-3">
             {settings.headGestures
-              ? "The opposite motion declines or dismisses."
-              : "Turn on Head Gestures above to choose nod vs shake."}
+              ? t("controls.otherMotionDeclines")
+              : t("extras.hrGestureOff")}
           </p>
         </div>
       </Card>
 
       <Card
-        className="lg:col-span-12"
+        className="min-w-0 lg:col-span-12"
         icon={Hand}
         eyebrow="BullSuper AT · AT+CI= & AT+CJ="
         title={t("extras.hrStemPressTitle")}
@@ -428,15 +429,17 @@ export function HrExtras() {
           {/* Stem action remapping + ANC cycle mask */}
           <div className="min-w-0">
             <div className="eyebrow mb-3">
-              {info.isTapLayout ? "Double-tap action" : "Press & hold action"}
+              {info.isTapLayout
+                ? t("extras.hrDoubleTapAction")
+                : t("extras.hrHoldAction")}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="grid gap-1.5">
                 <span className="flex items-center gap-2 text-[13px] font-medium text-ink-2">
-                  <BudGlyph side="L" size={16} /> Left bud
+                  <BudGlyph side="L" size={16} /> {t("extras.leftBud")}
                 </span>
                 <Select
-                  label="Left bud stem action"
+                  label={t("extras.hrStemActionAria", { side: t("extras.leftBud") })}
                   value={settings.keyLeft}
                   options={keyOptions}
                   pending={pending.hrKeyL}
@@ -450,10 +453,10 @@ export function HrExtras() {
               </label>
               <label className="grid gap-1.5">
                 <span className="flex items-center gap-2 text-[13px] font-medium text-ink-2">
-                  <BudGlyph side="R" size={16} /> Right bud
+                  <BudGlyph side="R" size={16} /> {t("extras.rightBud")}
                 </span>
                 <Select
-                  label="Right bud stem action"
+                  label={t("extras.hrStemActionAria", { side: t("extras.rightBud") })}
                   value={settings.keyRight}
                   options={keyOptions}
                   pending={pending.hrKeyR}
@@ -470,10 +473,11 @@ export function HrExtras() {
             {showAncCycle && (
               <div className="mt-5">
                 <div className="eyebrow mb-2.5">
-                  Modes included in stem cycle
+                  {t("extras.hrCycleModes")}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {CYCLE_ITEMS.map(({ key, label, icon: Icon }) => {
+                  {CYCLE_ITEMS.map(({ key, labelKey, icon: Icon }) => {
+                    const label = t(labelKey);
                     const active = cycleModes[key];
                     return (
                       <button
@@ -512,8 +516,7 @@ export function HrExtras() {
                   })}
                 </div>
                 <p className="mt-2 text-[12px] text-ink-3">
-                  Holding the stem cycles through the checked modes. At least
-                  one must stay enabled.
+                  {t("extras.hrCycleDesc")}
                 </p>
               </div>
             )}
@@ -523,25 +526,25 @@ export function HrExtras() {
           <div className="min-w-0 border-t border-line pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
             <div className="eyebrow mb-3 flex items-center gap-1.5">
               <AudioLines size={12} />{" "}
-              {info.isTapLayout ? "Tap sensitivity" : "Press sensitivity"} ·
+              {info.isTapLayout ? t("extras.hrTapSens") : t("extras.hrPressSens")} ·
               AT+CJ=
             </div>
             <div className="grid gap-5">
               {(
                 [
-                  ["L", "Left stem", pressL],
-                  ["R", "Right stem", pressR],
+                  ["L", t("controls.leftStem"), pressL],
+                  ["R", t("controls.rightStem"), pressR],
                 ] as const
               ).map(([side, label, val]) => (
                 <div key={side}>
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-[13.5px] font-medium">
-                      <span className="grid size-7 place-items-center rounded-lg border border-line bg-well text-ink-2">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-2 text-[13.5px] font-medium">
+                      <span className="grid size-7 flex-none place-items-center rounded-lg border border-line bg-well text-ink-2">
                         <BudGlyph side={side} size={15} />
                       </span>
-                      {label}
+                      <span className="truncate">{label}</span>
                     </span>
-                    <span className="flex items-center gap-2 font-mono text-[13px] tabular-nums text-ink-2">
+                    <span className="flex flex-none items-center gap-2 font-mono text-[13px] tabular-nums text-ink-2">
                       {pending.hrPress && (
                         <span className="text-[11px] text-ink-3">{t("common.saving")}</span>
                       )}
@@ -549,7 +552,7 @@ export function HrExtras() {
                     </span>
                   </div>
                   <RangeSlider
-                    label={`${label} sensitivity`}
+                    label={t("extras.hrSensAria", { side: label })}
                     min={0}
                     max={100}
                     value={val}
@@ -557,15 +560,14 @@ export function HrExtras() {
                     onCommit={() => commitNow("hrPress")}
                   />
                   <div className="mt-1 flex justify-between text-[11px] text-ink-3">
-                    <span>Firm</span>
-                    <span>Sensitive</span>
+                    <span>{t("controls.firm")}</span>
+                    <span>{t("controls.sensitive")}</span>
                   </div>
                 </div>
               ))}
             </div>
             <p className="mt-3 text-[12px] leading-snug text-ink-3">
-              Higher values are more sensitive. Put the buds back in the case
-              and take them out if a sensitivity change doesn’t apply right away.
+              {t("extras.hrSensDesc")}
             </p>
           </div>
         </div>

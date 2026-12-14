@@ -30,7 +30,7 @@ export const NVKEY_A2DP_LATENCY = 0xe440;
 /** ANC / Transparency runtime status & user gain NVKEY (12 bytes; never touches 0xE1E5/0xE1C0). */
 export const NVKEY_ANC_STATUS = 0xe1e0;
 
-/** Global Voice Prompt / Chime volume table NVKEY (20 bytes). */
+/** Voice prompt / chime volume table NVKEY (20 bytes on 865.10; see `parseChimeVolume`). */
 export const NVKEY_CHIME_VOLUME = 0xe084;
 
 /** Subcommand of `RACE 0x0E06` (`DSP_REALTIME_ANC`) that sets live runtime gain. */
@@ -132,12 +132,41 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
+function nvkeyLabel(nvkey: number): string {
+  return `NVKEY 0x${nvkey.toString(16).toUpperCase()}`;
+}
+
+/**
+ * Read the record that is about to be rewritten and refuse when it is missing or does not
+ * have the AB157x layout. This keeps a direct call on another chip (AB1562, AB1585, …) from
+ * writing an 865.10-shaped default table over an unrelated record.
+ */
+async function readExistingForWrite(
+  race: RaceClient,
+  nvkey: number,
+  isValidLayout: (raw: Uint8Array) => boolean,
+): Promise<Uint8Array> {
+  const raw = await race.readNvkey(nvkey, 1500);
+  if (!raw || raw.length === 0) {
+    throw new Error(`${nvkeyLabel(nvkey)} is missing on this firmware; nothing was written.`);
+  }
+  if (!isValidLayout(raw)) {
+    throw new Error(
+      `${nvkeyLabel(nvkey)} has an unexpected ${raw.length}-byte layout (not AB157x); nothing was written.`,
+    );
+  }
+  return raw;
+}
+
 async function writeNvkeyDualAndVerify(
   race: RaceClient,
-  peer: PeerDestination | null,
+  peerHint: PeerDestination | null,
   nvkey: number,
   payload: Uint8Array,
-): Promise<Uint8Array> {
+): Promise<{ raw: Uint8Array; partnerSynced: boolean }> {
+  // A null peer from the handshake is often a transient probe miss; ask again so the partner bud
+  // is not left on the old value (each bud plays prompts from its own NVDM copy).
+  const peer = peerHint ?? (await race.getPeerDestination(1500).catch(() => null));
   const ok = await race.writeNvkey(nvkey, payload);
   if (!ok) {
     throw new Error(`Agent rejected NVKEY 0x${nvkey.toString(16).toUpperCase()} write.`);
@@ -164,7 +193,7 @@ async function writeNvkeyDualAndVerify(
       );
     }
   }
-  return verifyAgent;
+  return { raw: verifyAgent, partnerSynced: peer !== null };
 }
 
 // ---------------------------------------------------------------------------
@@ -177,6 +206,22 @@ export interface A2dpLatencyConfig {
   gameMs: number;
   gameExtMs: number;
   raw: Uint8Array;
+  /** Set by writes: true when the partner bud copy was written and read back too. */
+  partnerSynced?: boolean;
+}
+
+/**
+ * AB157x `0xE440` layout (865.10 NVDM record, 21 bytes): byte 0 flags, then little-endian
+ * u16 normal / normal-ext / game / game-ext / 4 vendor / 2 speaker latencies in ms.
+ * Every u16 of a genuine table is a non-zero 5 ms multiple, which also rejects foreign layouts.
+ */
+export function isAb157xA2dpLatencyLayout(raw: Uint8Array): boolean {
+  if (raw.length !== STOCK_A2DP_LATENCY_RAW.length) return false;
+  for (let off = 1; off + 1 < raw.length; off += 2) {
+    const ms = readUint16LE(raw, off);
+    if (ms === 0 || ms > 2000 || ms % 5 !== 0) return false;
+  }
+  return true;
 }
 
 export interface A2dpLatencyUpdate {
@@ -243,14 +288,10 @@ export function encodeA2dpLatency(
   baseRaw: Uint8Array | null,
   update: A2dpLatencyUpdate,
 ): Uint8Array {
+  // Keep the record's own length: padding a short record with 865.10 bytes would change its size.
   const out = new Uint8Array(
-    baseRaw && baseRaw.length >= STOCK_A2DP_LATENCY_RAW.length
-      ? baseRaw
-      : STOCK_A2DP_LATENCY_RAW,
+    baseRaw && baseRaw.length >= 9 ? baseRaw : STOCK_A2DP_LATENCY_RAW,
   );
-  if (baseRaw && baseRaw.length >= 9 && baseRaw.length < STOCK_A2DP_LATENCY_RAW.length) {
-    out.set(baseRaw, 0);
-  }
 
   const current = parseA2dpLatency(out);
 
@@ -323,15 +364,15 @@ export async function writeA2dpLatency(
   peer: PeerDestination | null,
   update: A2dpLatencyUpdate,
 ): Promise<A2dpLatencyConfig> {
-  const existing = await race.readNvkey(NVKEY_A2DP_LATENCY, 1500);
+  const existing = await readExistingForWrite(race, NVKEY_A2DP_LATENCY, isAb157xA2dpLatencyLayout);
   const nextRaw = encodeA2dpLatency(existing, update);
-  const verified = await writeNvkeyDualAndVerify(
+  const { raw, partnerSynced } = await writeNvkeyDualAndVerify(
     race,
     peer,
     NVKEY_A2DP_LATENCY,
     nextRaw,
   );
-  return parseA2dpLatency(verified);
+  return { ...parseA2dpLatency(raw), partnerSynced };
 }
 
 // ---------------------------------------------------------------------------
@@ -354,6 +395,8 @@ export interface SetAncRuntimeGainOptions {
 export interface SetAncRuntimeGainResult extends AncRuntimeGain {
   appliedLive: boolean;
   persisted: boolean;
+  /** Present when persisted: true when the partner bud copy was written and read back too. */
+  partnerSynced?: boolean;
 }
 
 function roundToCentiDb(db: number): number {
@@ -491,6 +534,14 @@ export async function setAncRuntimeGain(
     existingRaw = null;
   }
 
+  // Persist only over a genuine 12-byte AB157x record (865.10 NVDM:
+  // 00 01 00 00 00 00 00 00 00 00 00 00). AB1562 keeps a different 0xE1E0 layout.
+  if (options.persist && (!existingRaw || !isAb157xAncStatusLayout(existingRaw))) {
+    throw new Error(
+      "NVKEY 0xE1E0 is missing or not the 12-byte AB157x layout; nothing was changed.",
+    );
+  }
+
   // Decide which gain to send over live 0x0E06 subcmd 0x0F:
   // If only one gain was specified, send it directly; if both were specified,
   // inspect NVKEY 0xE1E0 byte 1 (filter >= 5 indicates PassThru/Transparency mode).
@@ -526,14 +577,17 @@ export async function setAncRuntimeGain(
   });
 
   let persisted = false;
+  let partnerSynced: boolean | undefined;
   let finalRaw = nextRaw;
   if (options.persist) {
-    finalRaw = await writeNvkeyDualAndVerify(
+    const written = await writeNvkeyDualAndVerify(
       race,
       peer,
       NVKEY_ANC_STATUS,
       nextRaw,
     );
+    finalRaw = written.raw;
+    partnerSynced = written.partnerSynced;
     persisted = true;
   }
 
@@ -542,7 +596,13 @@ export async function setAncRuntimeGain(
     ...parsed,
     appliedLive,
     persisted,
+    ...(partnerSynced !== undefined ? { partnerSynced } : {}),
   };
+}
+
+/** AB157x `0xE1E0` record: exactly 12 bytes (865.10 NVDM). */
+export function isAb157xAncStatusLayout(raw: Uint8Array): boolean {
+  return raw.length === DEFAULT_ANC_STATUS_RAW.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -550,48 +610,99 @@ export async function setAncRuntimeGain(
 // ---------------------------------------------------------------------------
 
 export interface ChimeVolumeConfig {
+  /** Prompt level the firmware plays every voice prompt / chime at (`byte[1]`). */
   level: number;
+  /** Highest legal level (`byte[0] - 1`; 15 on 865.10). */
   maxLevel: number;
+  /** Percent of the prompt gain table used at `level` (`byte[4 + level]`, 0..100). */
+  percent: number;
+  /** Approximate digital prompt gain at `level` on 865.10 (NVKEY 0xE014 curve), in dB. */
+  approxGainDb: number | null;
   raw: Uint8Array;
+  /** Set by writes: true when the partner bud copy was written and read back too. */
+  partnerSynced?: boolean;
 }
 
-export function clampChimeVolumeLevel(level: number): number {
+/**
+ * Stock 865.10 prompt digital gain table (NVKEY 0xE014: u16 count = 16, then 16 x int16 in
+ * 0.01 dB). The firmware picks entry `floor(count * percent / 100)` (clamped to count - 1).
+ */
+export const STOCK_PROMPT_GAIN_TABLE_CDB = [
+  -5850, -5550, -5250, -4950, -4650, -4350, -4050, -3750,
+  -3550, -3250, -2950, -2650, -2350, -2050, -1750, -1550,
+] as const;
+
+/** Prompt dB the 865.10 firmware derives from a curve percentage (`0x082281e8`). */
+export function promptGainDbForPercent(percent: number): number {
+  const count = STOCK_PROMPT_GAIN_TABLE_CDB.length;
+  let idx = Math.floor((count * Math.max(0, Math.min(100, percent))) / 100);
+  if (idx >= count) idx = count - 1;
+  return STOCK_PROMPT_GAIN_TABLE_CDB[idx] / 100;
+}
+
+/**
+ * AB157x `0xE084` layout, from the 865.10 firmware reader (`0x08227adc`):
+ *   byte 0 = number of levels N (asserted 2..101), byte 1 = prompt level (asserted < N),
+ *   bytes 2..3 = reserved, bytes 4..4+N-1 = percent curve (0..100, non-decreasing).
+ */
+export function isAb157xChimeVolumeLayout(raw: Uint8Array): boolean {
+  if (raw.length < 4) return false;
+  const levels = raw[0];
+  if (levels < 2 || levels > 101 || raw.length < 4 + levels) return false;
+  if (raw[1] >= levels) return false;
+  for (let i = 0; i < levels; i++) {
+    const pct = raw[4 + i];
+    if (pct > 100) return false;
+    if (i > 0 && pct < raw[3 + i]) return false;
+  }
+  return true;
+}
+
+export function clampChimeVolumeLevel(level: number, maxLevel = CHIME_VOLUME_MAX_LEVEL): number {
   if (!Number.isFinite(level)) return 0;
-  return Math.max(0, Math.min(CHIME_VOLUME_MAX_LEVEL, Math.round(level)));
+  return Math.max(0, Math.min(maxLevel, Math.round(level)));
 }
 
-/** Decode 20-byte `NVKEY 0xE084` chime/VP volume table (`byte[1]` = active default level `0..15`). */
+/**
+ * Decode `NVKEY 0xE084` (the prompt / chime volume table; 20 bytes on 865.10).
+ *
+ * Verified in 865.10: the prompt start path (`0x0833bdde` -> `0x08235a30`) takes the level from
+ * `byte[1]`, maps it through this curve, and indexes the 0xE014 / 0xE024 gain tables. So
+ * `byte[1]` is the knob for every connect / ANC / low-battery / touch chime (all played as
+ * MP3 voice prompts). Level 13 = 87 % ≈ -20.5 dB; level 6 = 40 % ≈ -40.5 dB; level 0 = -58.5 dB.
+ */
 export function parseChimeVolume(raw: Uint8Array): ChimeVolumeConfig {
   if (raw.length < 4) {
     throw new Error(
       `NVKEY 0xE084 payload too short (${raw.length} bytes, expected >= 4)`,
     );
   }
-  const maxLevel = raw[2] > 0 && raw[2] <= 15 ? raw[2] : CHIME_VOLUME_MAX_LEVEL;
+  const valid = isAb157xChimeVolumeLayout(raw);
+  const maxLevel = valid ? raw[0] - 1 : CHIME_VOLUME_MAX_LEVEL;
+  const level = Math.min(raw[1], maxLevel);
+  const percent = valid ? raw[4 + level] : 0;
   return {
-    level: Math.min(raw[1], maxLevel),
+    level,
     maxLevel,
+    percent,
+    approxGainDb: valid ? promptGainDbForPercent(percent) : null,
     raw: new Uint8Array(raw),
   };
 }
 
 /**
- * Encode an updated 20-byte `NVKEY 0xE084` payload, clamping `level` to `0..15`
- * and preserving byte 0 and bytes 2..19 (step count, bounds, percentage curve).
+ * Encode an updated `NVKEY 0xE084` payload: only `byte[1]` changes, clamped to the record's own
+ * level range, and the record keeps its length. A null base uses the stock 865.10 table
+ * (preview only; `setChimeVolume` always rewrites the record read from the buds).
  */
 export function encodeChimeVolume(
   baseRaw: Uint8Array | null,
   level: number,
 ): Uint8Array {
   const out = new Uint8Array(
-    baseRaw && baseRaw.length >= STOCK_CHIME_VOLUME_RAW.length
-      ? baseRaw
-      : STOCK_CHIME_VOLUME_RAW,
+    baseRaw && isAb157xChimeVolumeLayout(baseRaw) ? baseRaw : STOCK_CHIME_VOLUME_RAW,
   );
-  if (baseRaw && baseRaw.length >= 4 && baseRaw.length < STOCK_CHIME_VOLUME_RAW.length) {
-    out.set(baseRaw, 0);
-  }
-  out[1] = clampChimeVolumeLevel(level);
+  out[1] = clampChimeVolumeLevel(level, out[0] - 1);
   return out;
 }
 
@@ -603,27 +714,36 @@ export async function readChimeVolume(
   if (!raw || raw.length < 4) {
     throw new Error("Unable to read chime volume table (NVKEY 0xE084).");
   }
+  if (!isAb157xChimeVolumeLayout(raw)) {
+    throw new Error(
+      `NVKEY 0xE084 has an unexpected ${raw.length}-byte layout (not an AB157x prompt volume table).`,
+    );
+  }
   return parseChimeVolume(raw);
 }
 
 /**
- * Update global chime / voice prompt volume level (`0..15`) in `NVKEY 0xE084`
- * on Agent + Partner (`0x0D01`), preserving all other bytes and verifying read-back.
+ * Set the prompt / chime level (`0..maxLevel`) in `NVKEY 0xE084` on Agent + Partner
+ * (`0x0D01`), changing only `byte[1]` and verifying read-back on both buds.
+ *
+ * No reload command exists or is needed: the firmware re-reads 0xE084 whenever it computes a
+ * prompt gain. It reads its cached level just before that refresh, though, so the very next
+ * prompt can still play at the old level; the new level applies from the following one.
  */
 export async function setChimeVolume(
   race: RaceClient,
   peer: PeerDestination | null,
   level: number,
 ): Promise<ChimeVolumeConfig> {
-  const existing = await race.readNvkey(NVKEY_CHIME_VOLUME, 1500);
+  const existing = await readExistingForWrite(race, NVKEY_CHIME_VOLUME, isAb157xChimeVolumeLayout);
   const nextRaw = encodeChimeVolume(existing, level);
-  const verified = await writeNvkeyDualAndVerify(
+  const { raw, partnerSynced } = await writeNvkeyDualAndVerify(
     race,
     peer,
     NVKEY_CHIME_VOLUME,
     nextRaw,
   );
-  return parseChimeVolume(verified);
+  return { ...parseChimeVolume(raw), partnerSynced };
 }
 
 // ---------------------------------------------------------------------------

@@ -10,8 +10,6 @@ import {
 import { asYfy, useSession, type YfySession } from "../session";
 import {
   ANC_BUTTON_LABELS,
-  DIGITAL_CROWN_LABELS,
-  END_CALL_LABELS,
   IN_EAR_SENSITIVITY_DEFAULT,
   MAX2_COLOR_LABELS,
   MAX_COLOR_LABELS,
@@ -34,16 +32,6 @@ import {
   type SegOption,
   type SelectOption,
 } from "./ui";
-
-const END_CALL_OPTIONS: SegOption<EndCallMode>[] = [
-  { value: 0, label: END_CALL_LABELS[0], hint: "Single press ends an active call" },
-  { value: 1, label: END_CALL_LABELS[1], hint: "Double press ends an active call" },
-];
-
-const CROWN_OPTIONS: SegOption<DigitalCrownDirection>[] = [
-  { value: 0, label: DIGITAL_CROWN_LABELS[0] },
-  { value: 1, label: DIGITAL_CROWN_LABELS[1] },
-];
 
 const ANC_BUTTON_OPTIONS: SelectOption<AncButtonMode>[] = ANC_BUTTON_LABELS.map(
   (label, value) => ({ value: value as AncButtonMode, label }),
@@ -79,6 +67,15 @@ export function YfyExtras({
     sessionProp ?? (ctxSession?.chipset === "yfy" ? ctxSession : null);
 
   const settings = activeSession?.settings ?? null;
+
+  const endCallOptions: SegOption<EndCallMode>[] = [
+    { value: 0, label: t("extras.endCallOnce"), hint: t("extras.endCallOnceHint") },
+    { value: 1, label: t("extras.endCallTwice"), hint: t("extras.endCallTwiceHint") },
+  ];
+  const crownOptions: SegOption<DigitalCrownDirection>[] = [
+    { value: 0, label: t("extras.crownBackToFront") },
+    { value: 1, label: t("extras.crownFrontToBack") },
+  ];
 
   const [inEarL, setInEarL] = useState(
     settings?.inEarSensitivityL ?? IN_EAR_SENSITIVITY_DEFAULT,
@@ -126,6 +123,13 @@ export function YfyExtras({
     return next;
   };
 
+  const inEarSideLabel = (side: "L" | "R") =>
+    settings.isAirPodsMax
+      ? t("extras.headDetection")
+      : side === "L"
+        ? t("extras.leftBud")
+        : t("extras.rightBud");
+
   const scheduleInEarSens = (side: "L" | "R", value: number) => {
     if (side === "L") setInEarL(value);
     else setInEarR(value);
@@ -133,7 +137,15 @@ export function YfyExtras({
     window.clearTimeout(timersRef.current[key]);
     const run = () => {
       delete pendingWritesRef.current[key];
-      void write(key, (y) => y.setInEarSensitivity(side, value));
+      delete timersRef.current[key];
+      void write(key, (y) => y.setInEarSensitivity(side, value)).then(
+        (res) =>
+          res &&
+          toast({
+            tone: "success",
+            title: t("extras.inEarSaved", { side: inEarSideLabel(side), value }),
+          }),
+      );
     };
     pendingWritesRef.current[key] = run;
     timersRef.current[key] = window.setTimeout(run, 450);
@@ -159,9 +171,10 @@ export function YfyExtras({
         res &&
         toast({
           tone: "success",
-          title: settings.isAirPodsMax
-            ? `Head detection reset to ${IN_EAR_SENSITIVITY_DEFAULT}%`
-            : `${side === "L" ? "Left" : "Right"} in-ear sensitivity reset to ${IN_EAR_SENSITIVITY_DEFAULT}%`,
+          title: t("extras.inEarResetDone", {
+            side: inEarSideLabel(side),
+            value: IN_EAR_SENSITIVITY_DEFAULT,
+          }),
         }),
     );
   };
@@ -184,17 +197,17 @@ export function YfyExtras({
 
   const inEarSides: ReadonlyArray<readonly ["L" | "R", string, number]> =
     settings.isAirPodsMax
-      ? ([["L", "Head detection", inEarL]] as const)
+      ? ([["L", inEarSideLabel("L"), inEarL]] as const)
       : ([
-          ["L", "Left bud", inEarL],
-          ["R", "Right bud", inEarR],
+          ["L", inEarSideLabel("L"), inEarL],
+          ["R", inEarSideLabel("R"), inEarR],
         ] as const);
 
   return (
     <>
       {hasPrimary && (
         <Card
-          className={cx(hasMax ? "lg:col-span-7" : "lg:col-span-12", className)}
+          className={cx("min-w-0", hasMax ? "lg:col-span-7" : "lg:col-span-12", className)}
           icon={showInEarSens ? SlidersHorizontal : PhoneOff}
           eyebrow={`FlyCC · ${primaryEyebrowParts.join(" & ")}`}
           title={
@@ -221,16 +234,16 @@ export function YfyExtras({
                       <PhoneOff size={12} /> {t("extras.endCallGesture")}
                     </div>
                     <Segmented
-                      label="End call gesture"
-                      options={END_CALL_OPTIONS}
+                      label={t("extras.endCallAria")}
+                      options={endCallOptions}
                       value={settings.endCall}
                       pending={pending.endCall}
                       onChange={(v) => void write("endCall", (y) => y.setEndCall(v))}
                     />
                     <p className="mt-2 text-[12.5px] leading-snug text-ink-3">
                       {settings.endCall === 0
-                        ? "Press the stem once to hang up during a phone call."
-                        : "Press the stem twice to hang up, preventing accidental disconnects."}
+                        ? t("extras.endCallOnceDesc")
+                        : t("extras.endCallTwiceDesc")}
                     </p>
                   </div>
                 )}
@@ -239,8 +252,8 @@ export function YfyExtras({
                   <div className={cx(showCall && "border-t border-line pt-3")}>
                     <ToggleRow
                       icon={ArrowLeftRight}
-                      title="Left / Right Ear Adapt"
-                      desc="Automatically adapts audio channels if buds are swapped."
+                      title={t("extras.lrAdaptTitle")}
+                      desc={t("extras.lrAdaptDesc")}
                       checked={settings.leftRightAdapt}
                       pending={pending.lrAdapt}
                       onChange={(v) =>
@@ -262,8 +275,7 @@ export function YfyExtras({
                   <Ear size={12} /> {t("extras.inEarSensorSens")}
                 </div>
                 <p className="text-[13px] leading-relaxed text-ink-2">
-                  Adjusts the proximity sensor threshold for wear detection. Default is{" "}
-                  {IN_EAR_SENSITIVITY_DEFAULT}%.
+                  {t("extras.inEarSensDesc", { value: IN_EAR_SENSITIVITY_DEFAULT })}
                 </p>
                 <div className="mt-4 grid gap-5">
                   {inEarSides.map(([side, label, val]) => {
@@ -277,7 +289,7 @@ export function YfyExtras({
                                 <BudGlyph side={side} size={16} />
                               </span>
                             )}
-                            {label}
+                            <span className="truncate">{label}</span>
                           </span>
                           <span className="flex flex-none items-center gap-2">
                             <span className="font-mono text-[13px] tabular-nums text-ink-2">
@@ -293,7 +305,10 @@ export function YfyExtras({
                               variant="ghost"
                               icon={RotateCcw}
                               disabled={busy || val === IN_EAR_SENSITIVITY_DEFAULT}
-                              title={`Reset ${label.toLowerCase()} to ${IN_EAR_SENSITIVITY_DEFAULT}%`}
+                              title={t("controls.pressResetTitle", {
+                                side: label,
+                                value: IN_EAR_SENSITIVITY_DEFAULT,
+                              })}
                               onClick={() => resetInEarSide(side)}
                             >
                               {t("common.reset")}
@@ -301,7 +316,7 @@ export function YfyExtras({
                           </span>
                         </div>
                         <RangeSlider
-                          label={`${label} in-ear sensitivity`}
+                          label={t("extras.inEarSliderAria", { side: label })}
                           min={0}
                           max={100}
                           value={val}
@@ -309,9 +324,13 @@ export function YfyExtras({
                           onCommit={() => flushInEarSens(side)}
                         />
                         <div className="mt-1 flex justify-between gap-2 text-[11px] text-ink-3">
-                          <span>Less sensitive (0%)</span>
-                          <span>Default ({IN_EAR_SENSITIVITY_DEFAULT}%)</span>
-                          <span>More sensitive (100%)</span>
+                          <span>{t("extras.lessSensitive")}</span>
+                          <span>
+                            {t("controls.pressDefaultMark", {
+                              value: IN_EAR_SENSITIVITY_DEFAULT,
+                            })}
+                          </span>
+                          <span>{t("extras.moreSensitive")}</span>
                         </div>
                       </div>
                     );
@@ -325,7 +344,7 @@ export function YfyExtras({
 
       {hasMax && (
         <Card
-          className={cx(hasPrimary ? "lg:col-span-5" : "lg:col-span-12", className)}
+          className={cx("min-w-0", hasPrimary ? "lg:col-span-5" : "lg:col-span-12", className)}
           icon={Headphones}
           eyebrow={`AirPods Max · settings ${maxEyebrowParts.join(", ")}`}
           title={t("extras.maxControlsTitle")}
@@ -333,32 +352,32 @@ export function YfyExtras({
           <div className="grid gap-5">
             {showCrown && (
               <div>
-                <div className="eyebrow mb-2.5">Digital Crown · setting 24</div>
+                <div className="eyebrow mb-2.5">{t("extras.crownEyebrow")}</div>
                 <Segmented
-                  label="Digital Crown volume direction"
-                  options={CROWN_OPTIONS}
+                  label={t("extras.crownAria")}
+                  options={crownOptions}
                   value={settings.digitalCrown}
                   pending={pending.crown}
                   onChange={(v) => void write("crown", (y) => y.setDigitalCrown(v))}
                 />
                 <p className="mt-1.5 text-[12px] leading-snug text-ink-3">
-                  Rotation direction to increase volume.
+                  {t("extras.crownDesc")}
                 </p>
               </div>
             )}
 
             {showAncBtn && (
               <div className={cx(showCrown && "border-t border-line pt-4")}>
-                <div className="eyebrow mb-2.5">ANC Button Cycle · setting 25</div>
+                <div className="eyebrow mb-2.5">{t("extras.ancBtnEyebrow")}</div>
                 <Select
-                  label="Noise control button cycle"
+                  label={t("extras.ancBtnAria")}
                   value={settings.ancButton}
                   options={ANC_BUTTON_OPTIONS}
                   pending={pending.ancBtn}
                   onChange={(v) => void write("ancBtn", (y) => y.setAncButton(v))}
                 />
                 <p className="mt-1.5 text-[12px] leading-snug text-ink-3">
-                  Modes cycled when pressing the noise control button.
+                  {t("extras.ancBtnDesc")}
                 </p>
               </div>
             )}
@@ -369,9 +388,9 @@ export function YfyExtras({
                   (showCrown || showAncBtn) && "border-t border-line pt-4",
                 )}
               >
-                <div className="eyebrow mb-2.5">Headset Style · setting 27</div>
+                <div className="eyebrow mb-2.5">{t("extras.maxStyleEyebrow")}</div>
                 <Select
-                  label="AirPods Max headset style"
+                  label={t("extras.maxStyleAria")}
                   value={settings.maxColor}
                   options={colorOptions}
                   pending={pending.maxColor}
