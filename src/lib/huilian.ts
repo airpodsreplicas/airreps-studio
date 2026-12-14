@@ -253,6 +253,70 @@ export interface HuilianCustomEqConfig {
   bands: HuilianCustomEqBand[];
 }
 
+export type HuilianCustomEqSupport = "checking" | "supported" | "unsupported";
+
+/**
+ * Decide whether the 10-band custom EQ (`C0 A3`) may be offered, from the `C0 92`
+ * capability read. StarFun itself reads `C0 92` before it opens its custom EQ screen and
+ * then sends only the parameter types the earbuds listed (`HomeActivity2.java:2973-2982`,
+ * `CustomEqActivity.java:304-368`), so earbuds that do not answer it, or report no bands
+ * or no gain parameter, are presets-only as far as the vendor protocol goes.
+ *
+ * `undefined` means the read has not finished yet; `null` means the earbuds did not answer.
+ */
+export function huilianCustomEqSupport(
+  caps: HuilianCustomEqCapabilities | null | undefined,
+): HuilianCustomEqSupport {
+  if (caps === undefined) return "checking";
+  if (!caps || caps.freqCount <= 0) return "unsupported";
+  // An empty list counts as unsupported too: StarFun would send nothing, and
+  // `applyCustomEqGains` reads an empty list as "send every parameter type".
+  if (!caps.paramTypes.includes(HUILIAN_EQ_PARAM_TYPE.GAIN)) return "unsupported";
+  return "supported";
+}
+
+export type HuilianCustomEqSendState =
+  | "checking"
+  | "ready"
+  | "unsupported"
+  | "stalled";
+
+/**
+ * Whether the Equalizer tab may send its curve to Huilian earbuds right now.
+ * `stalled` is set after a `C0 A3` write went unanswered although the capability read
+ * listed a custom EQ; live preview then pauses instead of failing on every change.
+ */
+export function huilianCustomEqSendState(
+  caps: HuilianCustomEqCapabilities | null | undefined,
+  stalled: boolean,
+): HuilianCustomEqSendState {
+  const support = huilianCustomEqSupport(caps);
+  if (support !== "supported") return support;
+  return stalled ? "stalled" : "ready";
+}
+
+export type HuilianFlashSaveState = "checking" | "ready" | "retry";
+
+/**
+ * What the Save to Flash panel may do with its own `C0 92` capability read.
+ *
+ * The panel is only shown once the Equalizer tab's read said the earbuds have a custom EQ,
+ * so a missing list here is a lost reply, not a missing feature. Save stays off without the
+ * list (it would otherwise send every parameter type), and `retry` tells the panel to offer
+ * the read again instead of leaving Save disabled until the next connection.
+ */
+export function huilianFlashSaveState(
+  caps: HuilianCustomEqCapabilities | null | undefined,
+): HuilianFlashSaveState {
+  if (caps === undefined) return "checking";
+  return caps ? "ready" : "retry";
+}
+
+/** A `0xC0` command the earbuds never answered (see `HuilianClient.sendCommand`). */
+export function isHuilianTimeout(e: unknown): boolean {
+  return e instanceof Error && /^Timeout waiting for Huilian response/.test(e.message);
+}
+
 function encodeHuilianFilterType(
   t: HuilianCustomEqBand["type"],
 ): number {
@@ -295,10 +359,13 @@ export function buildSleqBuffer(
       items.push({ type: HUILIAN_EQ_PARAM_TYPE.FREQ, idx, val: b.freq });
     }
     if (allow(HUILIAN_EQ_PARAM_TYPE.GAIN)) {
+      // Same rule as the live preview: without an enable parameter a
+      // switched-off band can only be stored as flat.
+      const audible = b.enabled || allow(HUILIAN_EQ_PARAM_TYPE.ENABLE);
       items.push({
         type: HUILIAN_EQ_PARAM_TYPE.GAIN,
         idx,
-        val: Math.max(-12, Math.min(12, b.gain)),
+        val: audible ? Math.max(-12, Math.min(12, b.gain)) : 0,
       });
     }
     if (allow(HUILIAN_EQ_PARAM_TYPE.Q)) {
@@ -1287,10 +1354,12 @@ export class HuilianClient {
           });
         }
         if (allow(HUILIAN_EQ_PARAM_TYPE.GAIN)) {
+          // Without an enable parameter a switched-off band can only be sent as flat.
+          const audible = b.enabled || allow(HUILIAN_EQ_PARAM_TYPE.ENABLE);
           records.push({
             type: HUILIAN_EQ_PARAM_TYPE.GAIN,
             idx: bandIdx,
-            val: Math.max(-12, Math.min(12, b.gain)),
+            val: audible ? Math.max(-12, Math.min(12, b.gain)) : 0,
           });
         }
         if (allow(HUILIAN_EQ_PARAM_TYPE.ENABLE)) {
@@ -1566,12 +1635,18 @@ export class HuilianClient {
  */
 export class HuilianDemoTransport implements ByteTransport {
   readonly kind = "demo" as const;
-  readonly name = "AirPods Pro 3 V7 Huilian (Demo · 377H3)";
+  readonly name: string;
   private _connected = true;
   private dataListeners = new Set<(chunk: Uint8Array) => void>();
   private discListeners = new Set<() => void>();
 
   private state: Record<number, Uint8Array> = {};
+
+  /**
+   * `0xC0` commands this simulated firmware ignores (no reply at all, so the client times
+   * out). A presets-only model is simulated by ignoring the custom-EQ commands.
+   */
+  silentCommands = new Set<number>();
 
   /** Simulated OTA state & test hooks for Huilian 55 AA OTA protocol. */
   otaSide = 0x11; // 0x11 = Left, 0x22 = Right, 0x33 = Both
@@ -1594,7 +1669,20 @@ export class HuilianDemoTransport implements ByteTransport {
   /** When true, `C0 83` flash read commands are ignored (simulates timeout/unsupported). */
   failFlashRead = false;
 
-  constructor() {
+  /**
+   * @param opts.customEq `false` simulates a presets-only model: the firmware ignores the
+   *   custom-EQ commands (`C0 92`/`93`/`94`/`A3`/`A4`) while built-in presets keep working.
+   */
+  constructor(opts: { customEq?: boolean } = {}) {
+    const presetsOnly = opts.customEq === false;
+    this.name = presetsOnly
+      ? "AirPods Pro 3 V7 Huilian (Demo · 377H3 · presets only)"
+      : "AirPods Pro 3 V7 Huilian (Demo · 377H3)";
+    if (presetsOnly) {
+      for (const cmd of [0x92, 0x93, 0x94, 0xa3, 0xa4]) {
+        this.silentCommands.add(cmd);
+      }
+    }
     const enc = (s: string) => new TextEncoder().encode(s + "\0");
     const u32le = (n: number) => {
       const b = new Uint8Array(4);
@@ -1878,6 +1966,7 @@ export class HuilianDemoTransport implements ByteTransport {
       return;
     }
     const cmd = data[1];
+    if (this.silentCommands.has(cmd)) return;
 
     if (cmd === 0x01) {
       this.reply(0x01, new Uint8Array([0x53, 0x4c])); // "SL"

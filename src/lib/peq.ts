@@ -780,18 +780,61 @@ export function findPeqGroupIndex(existing: Uint8Array, targetCoefNvkey: number)
   return match;
 }
 
+/**
+ * How many groups the earbuds' EQ preset list registers (valid group indexes are
+ * 1..count). Read-only. Null when the list cannot be read or does not parse: an unknown
+ * list never vouches for a group.
+ */
+export async function readPeqGroupCount(
+  race: RaceClient,
+  map: PeqNvkeyMap,
+): Promise<number | null> {
+  try {
+    const path = await race.readNvkey(map.audioPath);
+    if (!path) return null;
+    const subset = await race.readNvkey(parsePeqAudioPathSubsetKey(path, map.groupBase));
+    if (!subset || subset.length < 2) return null;
+    const dv = new DataView(subset.buffer, subset.byteOffset, subset.byteLength);
+    const numSets = dv.getUint16(0, true);
+    let pos = 2;
+    for (let idx = 0; idx < numSets; idx++) {
+      if (pos + 2 > subset.length) return null;
+      pos += 2 + 4 * dv.getUint16(pos, true);
+      if (pos > subset.length) return null;
+    }
+    return numSets;
+  } catch {
+    return null;
+  }
+}
+
+const PEQ_READ_FAILED_HINT =
+  "Nothing was saved and the presets stored on the earbuds were left as they are. Try again, or reconnect first.";
+
 /** A successful empty read can initialize a group. A failed read must never replace it. */
 export async function preparePeqGroupUpdate(
   race: RaceClient,
   map: PeqNvkeyMap,
   coefNvkey: number,
 ) {
-  const path = await race.readNvkey(map.audioPath);
-  if (!path) throw new Error("Could not read the EQ audio path.");
+  // A timeout, a rejected read and a malformed reply all mean "unknown", and writing a
+  // list built from an unknown one would drop every preset already registered.
+  const read = async (nvkey: number, what: string): Promise<Uint8Array> => {
+    let raw: Uint8Array | null;
+    try {
+      raw = await race.readNvkey(nvkey);
+    } catch (e) {
+      const why = e instanceof Error && e.message ? ` (${e.message})` : "";
+      throw new Error(`Could not read the ${what}${why}. ${PEQ_READ_FAILED_HINT}`);
+    }
+    if (!raw) throw new Error(`Could not read the ${what}. ${PEQ_READ_FAILED_HINT}`);
+    return raw;
+  };
+  const path = await read(map.audioPath, "EQ audio path");
   const subsetNvkey = parsePeqAudioPathSubsetKey(path, map.groupBase);
-  const subset = await race.readNvkey(subsetNvkey);
-  if (!subset || subset.length === 1) {
-    throw new Error("Could not read the EQ preset list.");
+  const subset = await read(subsetNvkey, "EQ preset list");
+  if (subset.length === 1) {
+    throw new Error(`Could not read the EQ preset list. ${PEQ_READ_FAILED_HINT}`);
   }
   return { subsetNvkey, ...upsertPeqSubsetNvkey(subset, coefNvkey) };
 }

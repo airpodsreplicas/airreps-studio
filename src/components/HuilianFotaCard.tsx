@@ -51,6 +51,7 @@ import {
 } from "../lib/huilianFota";
 import type { CommunityFirmwareEntry } from "../lib/models";
 import { Button, Card, CheckItem, ProgressBar, Spinner } from "./ui";
+import { PostFlashChecklist } from "./PostFlashChecklist";
 import { copyText, cx, formatBytes, hex16, hex32 } from "../util";
 import { useI18n, type MessageKey } from "../i18n";
 
@@ -1243,6 +1244,7 @@ export function HuilianFotaCard({
                   </span>
                 </div>
               )}
+              <PostFlashChecklist family="huilian" />
               <Button
                 variant="secondary"
                 onClick={() => {

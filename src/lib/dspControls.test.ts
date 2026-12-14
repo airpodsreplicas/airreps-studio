@@ -896,7 +896,9 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
       );
       const write = vi.spyOn(race, "writeNvkey");
 
-      await expect(peq.saveCustomSlot(2, bands)).rejects.toThrow("Timeout");
+      await expect(peq.saveCustomSlot(2, bands)).rejects.toThrow(
+        /Could not read the EQ (audio path|preset list) \(Timeout\)\. Nothing was saved/,
+      );
       expect(write).not.toHaveBeenCalled();
       expect(transport.agentNvkeys.get(PEQ_NVKEY_AB157X.groupBase)).toEqual(before);
       expect(transport.partnerNvkeys.get(PEQ_NVKEY_AB157X.groupBase)).toEqual(before);

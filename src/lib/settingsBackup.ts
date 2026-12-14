@@ -29,6 +29,7 @@ import {
   findPeqGroupIndex,
   getPeqNvkeyMap,
   preparePeqGroupUpdate,
+  readPeqGroupCount,
   type PeqChipFamily,
   type PeqController,
 } from "./peq";
@@ -1164,13 +1165,20 @@ async function restoreSettings(
     // but allow multiple phases of one group to reference different slots.
     const groups = [...registeredGroups];
     const reordered = groups.some((group, i) => i > 0 && group < groups[i - 1]);
-    const canSelect =
-      eqIdx === 0 ||
-      (!slotFailed && eqIdx < firstUnbackedGroup &&
-        (registeredGroups.has(eqIdx) ? !reordered : eqIdx < current.eqPresetCount));
+    const unsafeSelection =
+      slotFailed || eqIdx >= firstUnbackedGroup || (registeredGroups.has(eqIdx) && reordered);
+    let inRange = eqIdx === 0;
+    if (!inRange && !unsafeSelection) {
+      inRange = eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx);
+      // A settings-only restore can select a group already on the earbuds.
+      if (!inRange) {
+        const count = await readPeqGroupCount(race, getPeqNvkeyMap(targetFamily));
+        inRange = count !== null && eqIdx <= count;
+      }
+    }
     await runSetting(
       "Active EQ Preset",
-      canSelect,
+      inRange,
       current.eqPresetIndex !== eqIdx,
       async () => {
         await peq.setGroupIndex(eqIdx).catch(() => false);

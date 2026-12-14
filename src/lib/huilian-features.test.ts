@@ -15,7 +15,11 @@ import {
   getHuilianLongPressOptions,
   hearingGains,
   hearingSliders,
+  huilianCustomEqSendState,
+  huilianFlashSaveState,
+  huilianCustomEqSupport,
   huilianProductTypeName,
+  isHuilianTimeout,
   parseSleqBuffer,
   type HuilianEvent,
 } from "./huilian";
@@ -305,6 +309,169 @@ describe("Huilian (StarFun) extended features", () => {
     expect(readBack.bands[9].gain).toBeCloseTo(3.0, 2);
     await c.close();
   });
+
+  it("offers custom EQ only when the C0 92 capability read lists it", () => {
+    const caps = (over: Partial<{ freqCount: number; paramTypes: number[] }>) => ({
+      freqCount: 10,
+      paramTypes: [HUILIAN_EQ_PARAM_TYPE.FREQ, HUILIAN_EQ_PARAM_TYPE.GAIN],
+      supportsPreGain: false,
+      supportsFilterType: false,
+      ...over,
+    });
+    expect(huilianCustomEqSupport(undefined)).toBe("checking");
+    expect(huilianCustomEqSupport(null)).toBe("unsupported");
+    expect(huilianCustomEqSupport(caps({}))).toBe("supported");
+    // An empty list is not "everything": the vendor app would send nothing.
+    expect(huilianCustomEqSupport(caps({ paramTypes: [] }))).toBe("unsupported");
+    expect(huilianCustomEqSupport(caps({ freqCount: 0 }))).toBe("unsupported");
+    expect(
+      huilianCustomEqSupport(caps({ paramTypes: [HUILIAN_EQ_PARAM_TYPE.FREQ] })),
+    ).toBe("unsupported");
+
+    // The Equalizer tab sends only in "ready".
+    expect(huilianCustomEqSendState(undefined, false)).toBe("checking");
+    expect(huilianCustomEqSendState(null, false)).toBe("unsupported");
+    expect(huilianCustomEqSendState(caps({}), false)).toBe("ready");
+    expect(huilianCustomEqSendState(caps({}), true)).toBe("stalled");
+    expect(huilianCustomEqSendState(null, true)).toBe("unsupported");
+  });
+
+  it("offers the capability read again when the flash panel's own read got no answer", () => {
+    const caps = {
+      freqCount: 10,
+      paramTypes: [HUILIAN_EQ_PARAM_TYPE.FREQ, HUILIAN_EQ_PARAM_TYPE.GAIN],
+      supportsPreGain: true,
+      supportsFilterType: false,
+    };
+    // Still reading: Save is off, nothing to retry yet.
+    expect(huilianFlashSaveState(undefined)).toBe("checking");
+    // The read failed. Save stays off (it needs the list), and the read is offered again
+    // instead of staying disabled until the next connection.
+    expect(huilianFlashSaveState(null)).toBe("retry");
+    expect(huilianFlashSaveState(caps)).toBe("ready");
+  });
+
+  it("keeps live custom EQ working on a model that supports it", async () => {
+    const t = new HuilianDemoTransport();
+    const c = new HuilianClient(t);
+    await c.handshakeAndRead();
+    const caps = await c.readCustomEqCapabilities();
+    expect(huilianCustomEqSendState(caps, false)).toBe("ready");
+
+    const sent: Uint8Array[] = [];
+    const write = t.write.bind(t);
+    t.write = async (data: Uint8Array) => {
+      if (data[1] === 0xa3) sent.push(data.slice());
+      await write(data);
+    };
+    const bands = Array.from({ length: 10 }, (_, i) => ({
+      freq: 32 * 2 ** i,
+      gain: i === 3 ? 6 : 1,
+      q: 1.4,
+      enabled: i !== 3,
+    }));
+    await c.applyCustomEqGains(bands, { paramTypes: caps?.paramTypes });
+    // Two bands per packet, as the vendor app sends them.
+    expect(sent).toHaveLength(5);
+    await c.close();
+  });
+
+  it("sends only the parameter types the earbuds listed, and flattens a band it cannot disable", async () => {
+    const t = new HuilianDemoTransport();
+    const c = new HuilianClient(t);
+    await c.handshakeAndRead();
+
+    const sent: Uint8Array[] = [];
+    const write = t.write.bind(t);
+    t.write = async (data: Uint8Array) => {
+      if (data[1] === 0xa3) sent.push(data.slice());
+      await write(data);
+    };
+    const bands = [
+      { freq: 100, gain: 6, q: 1.4, enabled: false },
+      { freq: 1000, gain: -3, q: 1.4, enabled: true },
+    ];
+    await c.applyCustomEqGains(bands, {
+      paramTypes: [HUILIAN_EQ_PARAM_TYPE.GAIN],
+    });
+    expect(sent).toHaveLength(1);
+    // [C0 A3 len] then one 8-byte record per band: [0][type][index][0][float32 LE].
+    const frame = sent[0];
+    const records = frame.subarray(3);
+    expect(frame[2]).toBe(16);
+    expect(records).toHaveLength(16);
+    const view = new DataView(records.buffer, records.byteOffset, records.byteLength);
+    expect([records[1], records[2]]).toEqual([HUILIAN_EQ_PARAM_TYPE.GAIN, 0]);
+    expect(view.getFloat32(4, true)).toBe(0); // switched off, no enable parameter
+    expect([records[9], records[10]]).toEqual([HUILIAN_EQ_PARAM_TYPE.GAIN, 1]);
+    expect(view.getFloat32(12, true)).toBe(-3);
+    await c.close();
+  });
+
+  it("stores a switched-off band the same way the live preview sends it", () => {
+    const config = {
+      preGain: 0,
+      bands: [
+        { freq: 100, gain: 6, q: 1.4, enabled: false, type: "peaking" as const },
+        { freq: 1000, gain: -3, q: 1.4, enabled: true, type: "peaking" as const },
+      ],
+    };
+
+    // No enable parameter: the saved curve must not bring the band back.
+    const gainOnly = parseSleqBuffer(
+      buildSleqBuffer(config, [
+        HUILIAN_EQ_PARAM_TYPE.FREQ,
+        HUILIAN_EQ_PARAM_TYPE.GAIN,
+        HUILIAN_EQ_PARAM_TYPE.Q,
+      ]),
+    )!;
+    expect(gainOnly.bands[0].gain).toBe(0);
+    expect(gainOnly.bands[1].gain).toBe(-3);
+
+    // With an enable parameter the gain is kept and the band is stored as off.
+    const withEnable = parseSleqBuffer(
+      buildSleqBuffer(config, [
+        HUILIAN_EQ_PARAM_TYPE.FREQ,
+        HUILIAN_EQ_PARAM_TYPE.GAIN,
+        HUILIAN_EQ_PARAM_TYPE.Q,
+        HUILIAN_EQ_PARAM_TYPE.ENABLE,
+      ]),
+    )!;
+    expect(withEnable.bands[0].gain).toBe(6);
+    expect(withEnable.bands[0].enabled).toBe(false);
+
+    // No capability list at all keeps the full encoding.
+    const full = parseSleqBuffer(buildSleqBuffer(config))!;
+    expect(full.bands[0].gain).toBe(6);
+    expect(full.bands[0].enabled).toBe(false);
+  });
+
+  it("reports a presets-only model as unsupported and never needs the 0xA3 write", async () => {
+    const t = new HuilianDemoTransport({ customEq: false });
+    const c = new HuilianClient(t);
+    await c.handshakeAndRead();
+
+    // Built-in presets still work.
+    const presets = (await c.readEqPresets())!;
+    expect(presets.ids.length).toBeGreaterThan(0);
+    await c.selectEqPreset(presets.ids[1]);
+    expect((await c.readEqPresets())!.current).toBe(presets.ids[1]);
+
+    // The capability read goes unanswered, so the gate closes.
+    const caps = await c.readCustomEqCapabilities();
+    expect(caps).toBeNull();
+    expect(huilianCustomEqSendState(caps, false)).toBe("unsupported");
+
+    // What the ungated path did: the write times out with the error users reported.
+    const unanswered = await c
+      .applyCustomEqGains([{ freq: 100, gain: 3, q: 1.4, enabled: true }])
+      .then(() => null, (e: unknown) => e);
+    expect((unanswered as Error).message).toMatch(/Timeout waiting for Huilian response 0xa3/);
+    // Only an unanswered command pauses live preview; other errors do not.
+    expect(isHuilianTimeout(unanswered)).toBe(true);
+    expect(isHuilianTimeout(new Error("Transport closed"))).toBe(false);
+    await c.close();
+  }, 15_000);
 
   it("validates UTF-8 byte length on rename and provides context-aware StarFun labels", async () => {
     const t = new HuilianDemoTransport();

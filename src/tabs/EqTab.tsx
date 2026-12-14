@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  CircleSlash,
   ClipboardPaste,
   Copy,
   FileUp,
@@ -10,7 +11,12 @@ import {
   Zap,
 } from "lucide-react";
 import { asYfy, useSession } from "../session";
-import { HUILIAN_AUDIO_PRESETS } from "../lib/huilian";
+import {
+  HUILIAN_AUDIO_PRESETS,
+  huilianCustomEqSendState,
+  isHuilianTimeout,
+  type HuilianCustomEqCapabilities,
+} from "../lib/huilian";
 import type { YfySettings } from "../lib/yfy";
 import { HuilianEqPresetPicker } from "../components/HuilianExtras";
 import {
@@ -84,6 +90,31 @@ export function EqTab() {
   const connected = Boolean(session && session.chipset !== "hr");
   const huilian = session?.chipset === "huilian";
 
+  // Huilian: ask the earbuds (C0 92) whether they have a custom EQ before offering to send
+  // one. Models without it never answer C0 A3, which used to fail on every fader move.
+  const hl = session?.chipset === "huilian" ? session.hl : null;
+  const [hlCaps, setHlCaps] = useState<HuilianCustomEqCapabilities | null | undefined>(undefined);
+  const [hlCapsRead, setHlCapsRead] = useState(0);
+  // Set when C0 A3 went unanswered although the capability read said it is supported.
+  const [hlEqStalled, setHlEqStalled] = useState(false);
+  useEffect(() => {
+    setHlCaps(undefined);
+    setHlEqStalled(false);
+    if (!hl) return;
+    let current = true;
+    hl.readCustomEqCapabilities().then(
+      (caps) => current && setHlCaps(caps),
+      () => current && setHlCaps(null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [hl, hlCapsRead]);
+  const hlEq = huilian ? huilianCustomEqSendState(hlCaps, hlEqStalled) : null;
+  /** The curve can be sent: always on TigerBuilder, on Huilian only with a working custom EQ. */
+  const canApply = connected && (!huilian || hlEq === "ready");
+  const hlPresetsOnly = hlEq === "unsupported" || hlEq === "stalled";
+
   useEffect(() => {
     writeStore(STORE_KEY, JSON.stringify({ name, bands }));
   }, [name, bands]);
@@ -111,7 +142,18 @@ export function EqTab() {
         "peqApply",
         async (s) => {
           if (s.chipset === "huilian") {
-            await s.hl.applyCustomEqGains(bands);
+            if (!canApply) throw new Error(t("eq.hlCustomUnsupportedTitle"));
+            try {
+              // Like StarFun, send only the parameter types the earbuds listed in C0 92.
+              await s.hl.applyCustomEqGains(bands, { paramTypes: hlCaps?.paramTypes });
+            } catch (e) {
+              // Unanswered: pause live preview rather than failing again on every change.
+              if (isHuilianTimeout(e)) {
+                setHlEqStalled(true);
+                setLive(false);
+              }
+              throw e;
+            }
             return true;
           }
           return asYfy(s).peq.applyRealtime(bands);
@@ -124,18 +166,18 @@ export function EqTab() {
       if (ok) setLastApplied(sig);
       else if (ok === false) toast({ tone: "warning", title: t("eq.rejectedCurve") });
     },
-    [act, bands, signature, toast, t]
+    [act, bands, canApply, hlCaps, signature, toast, t]
   );
 
   // Auto-apply while "Live" is on.
   useEffect(() => {
-    if (!live || !connected || signature === lastApplied) return;
+    if (!live || !canApply || signature === lastApplied) return;
     if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
     liveTimer.current = window.setTimeout(() => void applyLive(true), 260);
     return () => {
       if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
     };
-  }, [live, connected, signature, lastApplied, applyLive]);
+  }, [live, canApply, signature, lastApplied, applyLive]);
 
   const loadPreset = (id: string) => {
     const p = CURATED_PRESETS.find((x) => x.id === id);
@@ -154,14 +196,20 @@ export function EqTab() {
   const hwCount = session?.chipset === "yfy" ? session.settings.eqPresetCount : 0;
   const hwIndex = session?.chipset === "yfy" ? session.settings.eqPresetIndex : 0;
   const hlPreset = session?.chipset === "huilian" ? session.settings.audioPreset : 1;
-  const inSync = connected && lastApplied === signature;
+  const inSync = canApply && lastApplied === signature;
 
   return (
     <div className="grid grid-cols-1 gap-6">
       {/* Curve */}
       <Card
         icon={SlidersVertical}
-        eyebrow={huilian ? t("eq.eyebrowHl") : t("eq.eyebrowYfy")}
+        eyebrow={
+          hlPresetsOnly
+            ? t("eq.eyebrowHlPresetsOnly")
+            : huilian
+              ? t("eq.eyebrowHl")
+              : t("eq.eyebrowYfy")
+        }
         title={
           <span className="flex items-center gap-2">
             <input
@@ -178,11 +226,12 @@ export function EqTab() {
             <span className={cx("badge", peak > 6 ? "badge-warn" : "")} title={t("eq.peakTitle")}>
               {t("eq.peak", { val: formatDb(peak) })}
             </span>
-            {connected && (
+            {canApply && (
               <span className={cx("badge", inSync ? "badge-ok" : "")}>
                 {inSync ? t("eq.onEarbuds") : t("eq.notApplied")}
               </span>
             )}
+            {hlPresetsOnly && <span className="badge badge-warn">{t("eq.presetsOnly")}</span>}
           </div>
         }
       >
@@ -329,7 +378,7 @@ export function EqTab() {
       </div>
 
       {/* Acoustic Sound Check & Audition Lab */}
-      <SoundCheckCard bands={bands} connected={connected} />
+      <SoundCheckCard bands={bands} connected={canApply} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Earbuds */}
@@ -343,6 +392,33 @@ export function EqTab() {
               </span>
             </div>
           )}
+          {hlEq === "checking" && (
+            <div className="notice notice-info mb-4" role="status">
+              <span>{t("eq.hlCustomChecking")}</span>
+            </div>
+          )}
+          {hlPresetsOnly && (
+            <div className="notice notice-warn mb-4" role="status">
+              <CircleSlash size={17} className="mt-0.5 flex-none" />
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">
+                  {hlEq === "stalled" ? t("eq.hlCustomNoAnswerTitle") : t("eq.hlCustomUnsupportedTitle")}
+                </div>
+                <p className="mt-0.5 text-[12.5px]">
+                  {hlEq === "stalled" ? t("eq.hlCustomNoAnswerBody") : t("eq.hlCustomUnsupportedBody")}
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={RotateCcw}
+                  className="mt-2.5"
+                  onClick={() => setHlCapsRead((n) => n + 1)}
+                >
+                  {t("eq.hlCustomRecheck")}
+                </Button>
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-3.5 py-1">
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-medium">{t("eq.autoPreview")}</div>
@@ -350,13 +426,13 @@ export function EqTab() {
                 {t("eq.autoPreviewDesc")}
               </div>
             </div>
-            <Switch label={t("eq.autoPreview")} checked={live} disabled={!connected} onChange={setLive} />
+            <Switch label={t("eq.autoPreview")} checked={live && canApply} disabled={!canApply} onChange={setLive} />
           </div>
           <Button
             variant="primary"
             icon={Zap}
             className="btn-wrap mt-3 w-full"
-            disabled={!connected}
+            disabled={!canApply}
             loading={pending.peqApply && !live}
             onClick={() => void applyLive(false)}
           >
@@ -366,7 +442,8 @@ export function EqTab() {
           {huilian ? (
             <>
               <div className="divider my-5" />
-              <HuilianEqPresetPicker />
+              {/* Custom and Save to Flash stay hidden until the capability read says yes. */}
+              <HuilianEqPresetPicker allowCustom={hlEq === "ready"} />
               <div className="eyebrow mb-2.5">{t("eq.builtInSoundPreset")}</div>
               <Segmented
                 label={t("eq.builtInSoundPreset")}

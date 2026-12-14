@@ -1,0 +1,60 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "airreps-studio-reports",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-13",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "reports.airpodsreplicas.com",
+      "custom_domain": true
+    }
+  ],
+  // Index: one row per report, plus the daily rate counters.
+  "d1_databases": [
+    {
+      "binding": "REPORTS_DB",
+      "database_name": "airreps-studio-reports",
+      "database_id": "e7c2cc44-a4ce-4089-8432-350b80ff0488",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Report JSON + attachments. Every value is written with a 90-day expiry.
+  "kv_namespaces": [
+    {
+      "binding": "REPORTS_KV",
+      "id": "1a6088cfed594269a0cfe45273d2323c"
+    }
+  ],
+  // Preferred blob store once R2 is enabled on the account. Create the bucket,
+  // add a 90-day lifecycle rule, uncomment and deploy; older reports stay
+  // readable from KV until they expire (see README, "Problem reports").
+  // "r2_buckets": [
+  //   { "binding": "REPORTS_BUCKET", "bucket_name": "airreps-studio-reports" }
+  // ],
+  // Per-IP burst limit. The key is a salted, day-scoped hash, never the address.
+  "ratelimits": [
+    {
+      "name": "SUBMIT_LIMITER",
+      "namespace_id": "4201",
+      "simple": { "limit": 4, "period": 60 }
+    }
+  ],
+  // Hourly retention sweep (reports older than 90 days, expired rate counters).
+  // Each run deletes a bounded number, so it runs often rather than once a day.
+  "triggers": {
+    "crons": ["17 * * * *"]
+  },
+  "vars": {
+    // "off" | "soft" | "required". Soft: a failed or missing check still gets
+    // through, under a tighter daily cap, so odd browsers are never locked out.
+    "TURNSTILE_MODE": "soft"
+  },
+  // Secrets (wrangler secret put): ADMIN_TOKEN, IP_HASH_SALT,
+  // TURNSTILE_SECRET_KEY (optional), REPORT_WEBHOOK_URL (optional).
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  }
+}

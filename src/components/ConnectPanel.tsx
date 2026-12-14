@@ -1,10 +1,7 @@
-import { useState } from "react";
 import {
   Bluetooth,
-  Check,
   ChevronDown,
   CircleHelp,
-  Copy,
   Cpu,
   Fingerprint,
   HardDriveDownload,
@@ -13,12 +10,19 @@ import {
   SlidersVertical,
   Smartphone,
   Terminal,
-  TriangleAlert,
 } from "lucide-react";
-import { LOCAL_BRIDGE_INSTALL_CMD } from "../lib/bridge";
+import {
+  connectGuidance,
+  shouldShowBraveBluetoothNotice,
+} from "../lib/connectGuidance";
 import { isIosHost, useSession } from "../session";
 import { useI18n, type MessageKey } from "../i18n";
 import { Button } from "./ui";
+import {
+  BraveBluetoothNotice,
+  BridgeSetupNotice,
+  ConnectFailureNotice,
+} from "./ConnectHelp";
 import "./ConnectPanel.css";
 
 const PILLARS: ReadonlyArray<{
@@ -90,10 +94,10 @@ export function ConnectPanel() {
   const {
     support,
     bleSupport,
+    bleAvailability,
+    host,
     isMacOs,
-    macPickerHint,
     bridgeDetected,
-    bridgeNeedsSetup,
     bridgeDevices,
     connect,
     connecting,
@@ -101,23 +105,34 @@ export function ConnectPanel() {
     setTab,
   } = useSession();
   const { t } = useI18n();
-  const [copiedBridge, setCopiedBridge] = useState(false);
   const isIos = isIosHost();
   const busy = connecting !== null;
   const preferBridge = isMacOs && bridgeDetected !== null;
   const preferBle = !preferBridge && !support.supported && bleSupport.supported;
   const serialDisabled = !support.supported || busy;
   const bleDisabled = !bleSupport.supported || busy;
-
-  const copyBridgeCmd = async () => {
-    try {
-      await navigator.clipboard.writeText(LOCAL_BRIDGE_INSTALL_CMD);
-      setCopiedBridge(true);
-      window.setTimeout(() => setCopiedBridge(false), 2000);
-    } catch {
-      // ignore clipboard errors
-    }
-  };
+  // Brave with Web Bluetooth switched off: the notice below explains it, so do not also
+  // claim that this browser is ready.
+  const braveBlocked = shouldShowBraveBluetoothNotice({
+    brave: host.brave,
+    serialSupported: support.supported,
+    bleSupported: bleSupport.supported,
+    bleAvailability,
+  });
+  // "Can't find your earbuds?" shows the same picker steps a dismissed picker would,
+  // for this platform. macOS keeps its Bridge-first copy below.
+  const pickerHelp =
+    !isMacOs && (support.supported || bleSupport.supported)
+      ? connectGuidance({
+          os: host.os,
+          brave: host.brave,
+          transport: preferBle ? "webbluetooth" : "webserial",
+          reason: "picker-dismissed",
+          serialSupported: support.supported,
+          bleSupported: bleSupport.supported,
+          bridgeRunning: false,
+        }).steps
+      : [];
 
   const openFirmware = () => {
     setTab("firmware");
@@ -213,7 +228,7 @@ export function ConnectPanel() {
                 <span className="studio-ready" />
                 {t("connect.readyInBrowser")}
               </span>
-            ) : preferBle ? (
+            ) : braveBlocked ? null : preferBle ? (
               <span>
                 <span className="studio-ready" />
                 {t("connect.readyInBleBrowser")}
@@ -250,134 +265,12 @@ export function ConnectPanel() {
             </div>
           )}
 
-          {connectError && (
-            <div className="notice notice-bad mt-4" role="alert">
-              <TriangleAlert size={17} className="mt-0.5 flex-none" />
-              <div className="min-w-0 flex-1">
-                <div className="font-medium">{t("connect.couldntConnect")}</div>
-                <div className="mt-0.5 text-[13px] break-words whitespace-pre-line">
-                  {connectError}
-                </div>
-                {(bleSupport.supported || isMacOs) && (
-                  <div className="mt-3 border-t border-white/10 pt-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {bleSupport.supported && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={Bluetooth}
-                          loading={connecting === "ble"}
-                          disabled={bleDisabled}
-                          onClick={() => void connect("webbluetooth")}
-                        >
-                          {connecting === "ble"
-                            ? t("connect.connectingBle")
-                            : t("connect.tryBle")}
-                        </Button>
-                      )}
-                      {isMacOs && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={Terminal}
-                          loading={connecting === "bridge"}
-                          disabled={busy}
-                          onClick={() => void connect("bridge")}
-                        >
-                          {connecting === "bridge"
-                            ? t("connect.connectingBridge")
-                            : t("connect.connectBridge")}
-                        </Button>
-                      )}
-                    </div>
-                    <p className="mt-1.5 text-[12px] text-ink-3">
-                      {isMacOs ? t("connect.macHint") : t("connect.bleHint")}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          <BraveBluetoothNotice />
 
-          {macPickerHint && isMacOs && !connectError && !bridgeNeedsSetup && (
-            <div className="notice mt-4" role="status">
-              <CircleHelp size={17} className="mt-0.5 flex-none" />
-              <div className="min-w-0 flex-1">
-                <div className="font-medium">
-                  {t("connect.macPickerHintTitle")}
-                </div>
-                <p className="mt-0.5 text-[12.5px] text-ink-2">
-                  {t("connect.macPickerHintBody")}
-                </p>
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={Terminal}
-                    loading={connecting === "bridge"}
-                    disabled={busy}
-                    onClick={() => void connect("bridge")}
-                  >
-                    {connecting === "bridge"
-                      ? t("connect.connectingBridge")
-                      : t("connect.connectBridge")}
-                  </Button>
-                  {bleSupport.supported && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={Bluetooth}
-                      loading={connecting === "ble"}
-                      disabled={bleDisabled}
-                      onClick={() => void connect("webbluetooth")}
-                    >
-                      {connecting === "ble"
-                        ? t("connect.connectingBle")
-                        : t("connect.tryBle")}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
+          {/* Failed or abandoned connect: what happened and what to try next here. */}
+          <ConnectFailureNotice />
 
-          {bridgeNeedsSetup && (
-            <div className="notice mt-4" role="status">
-              <Terminal size={17} className="mt-0.5 flex-none" />
-              <div className="min-w-0 flex-1">
-                <div className="font-medium">{t("connect.bridgeTitle")}</div>
-                <p className="mt-0.5 text-[12.5px] text-ink-2">
-                  {t("connect.bridgeDesc")}
-                </p>
-                <div className="mt-2 rounded-lg border border-white/10 bg-black/35 px-2.5 py-2 font-mono text-[11.5px] break-all text-ink-1 select-all">
-                  {LOCAL_BRIDGE_INSTALL_CMD}
-                </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={copiedBridge ? Check : Copy}
-                    onClick={() => void copyBridgeCmd()}
-                  >
-                    {copiedBridge
-                      ? t("connect.copiedCmd")
-                      : t("connect.copyCmd")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    icon={Bluetooth}
-                    loading={connecting === "bridge"}
-                    disabled={busy}
-                    onClick={() => void connect("bridge")}
-                  >
-                    {connecting === "bridge"
-                      ? t("common.connecting")
-                      : t("connect.retryBridge")}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
+          <BridgeSetupNotice />
 
           {bridgeDevices.length > 1 && (
             <div
@@ -454,6 +347,13 @@ export function ConnectPanel() {
                 {t("connect.helpBody")}
                 {isMacOs && ` ${t("connect.helpMac")}`}
               </p>
+              {pickerHelp.length > 0 && (
+                <ul className="studio-help-steps">
+                  {pickerHelp.map((key) => (
+                    <li key={key}>{t(key)}</li>
+                  ))}
+                </ul>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"

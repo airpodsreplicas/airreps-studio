@@ -217,6 +217,39 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
+  it("selects a group that is already registered when the custom slots are not restored", async () => {
+    const race = new RaceClient(new DemoTransport("865.8"));
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    // Four factory groups plus a custom one registered before this restore.
+    let groups: Uint8Array | null = null;
+    for (let i = 0; i < 4; i++) {
+      groups = upsertPeqSubsetNvkey(groups, PEQ_NVKEY_AB157X.coefBase + i).bytes;
+    }
+    groups = upsertPeqSubsetNvkey(groups, PEQ_NVKEY_AB157X.customCoefBase).bytes;
+    await race.writeNvkey(PEQ_NVKEY_AB157X.groupBase, groups);
+    const write = vi.spyOn(race, "writeNvkey");
+
+    backup.settings = { eqPresetIndex: 5 };
+    const known = await restoreYfySettingsBackup(backup, yfy, race, peq, {
+      restoreCustomPeq: false,
+    });
+    expect(known.restored).toContain("Active EQ Preset");
+    expect(known.settings.eqPresetIndex).toBe(5);
+
+    // A group the earbuds' list does not hold stays refused.
+    backup.settings = { eqPresetIndex: 6 };
+    const unknown = await restoreYfySettingsBackup(backup, yfy, race, peq, {
+      restoreCustomPeq: false,
+    });
+    expect(unknown.skipped).toContain("Active EQ Preset");
+    expect(unknown.settings.eqPresetIndex).toBe(5);
+    expect(write).not.toHaveBeenCalledWith(PEQ_NVKEY_AB157X.groupBase, expect.anything());
+    await race.close();
+  });
+
   async function partialRestore() {
     const { race, yfy, peq, backup } = await slotBackup(2);
     backup.settings = { eqPresetIndex: 5 };

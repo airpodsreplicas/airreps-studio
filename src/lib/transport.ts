@@ -24,6 +24,12 @@ import {
   STOCK_CHIME_VOLUME_RAW,
 } from "./dspControls";
 import { COMMUNITY_FIRMWARES } from "./models";
+import {
+  BRAVE_WEB_BLUETOOTH_FLAG,
+  ConnectError,
+  detectHostOs,
+  type HostOs,
+} from "./connectGuidance";
 
 /** Verified Airoha RACE SPP 128-bit UUID (custom UUID — allowed by Chrome 117+ Web Serial). */
 export const AIROHA_RACE_SPP_UUID = "00000000-0000-0000-0099-aabbccddeeff";
@@ -42,13 +48,22 @@ export type BleGattProtocol = "airoha" | "huilian";
 
 const STANDARD_SPP_UUID = "00001101-0000-1000-8000-00805f9b34fb";
 
-/** Format a friendly Web Serial `port.open()` error including macOS IOBluetooth RFCOMM caveats. */
-export function formatWebSerialOpenError(base: string, serviceUuid: string): string {
+/**
+ * Raw facts for a failed Web Serial `port.open()`. The localized next steps come from
+ * `connectGuidance()`; only macOS gets the IOBluetooth cause, and it points at the Bridge.
+ */
+export function formatWebSerialOpenError(
+  base: string,
+  serviceUuid: string,
+  os: HostOs = detectHostOs(),
+): string {
+  const facts = `${base} (service: ${serviceUuid})`;
+  if (os !== "macos") return facts;
   const isSpp = serviceUuid.toLowerCase() === STANDARD_SPP_UUID;
-  const macHint = isSpp
-    ? "Note: on macOS, IOBluetooth misreads Huilian’s SL_SPP RFCOMM channel (channel 3 as channel 1 / Handsfree), which macOS locks — use Connect via macOS Bridge or Connect via BLE (Beta) in Studio (or Chrome/Edge on Windows/Linux)."
-    : "Note: some older AB1562AE models (like Pro 2 V5.2 TB) share RFCOMM channel 1 with Headset_HS, which macOS locks — use Connect via macOS Bridge or Connect via BLE (Beta) in Studio (or Chrome/Edge on Windows/Linux).";
-  return `${base} (service: ${serviceUuid})\nMake sure both buds are out of the case and FlyCC / StarFun / BullSuper is closed on your phone. On macOS, if Bluetooth was restarted or a tab dropped, fully quit (⌘Q) and reopen your browser. ${macHint}`;
+  const cause = isSpp
+    ? "IOBluetooth misreads Huilian’s SL_SPP RFCOMM channel (channel 3 as channel 1 / Handsfree), which macOS locks."
+    : "some older AB1562AE models (like Pro 2 V5.2 TB) share RFCOMM channel 1 with Headset_HS, which macOS locks.";
+  return `${facts}\nOn macOS, ${cause} Connect via macOS Bridge avoids this. If Bluetooth was restarted or a tab dropped, fully quit (⌘Q) and reopen your browser first.`;
 }
 
 export interface WebSerialSupport {
@@ -96,7 +111,7 @@ export function checkWebBluetoothSupport(): WebSerialSupport {
     return {
       supported: false,
       reason:
-        "Web Bluetooth API is unavailable in this browser. Open this page in desktop Chrome, Edge, or Brave.",
+        `Web Bluetooth API is unavailable in this browser. Open this page in Chrome or Edge (Brave only after enabling ${BRAVE_WEB_BLUETOOTH_FLAG}).`,
     };
   }
   return { supported: true };
@@ -245,7 +260,7 @@ export class WebSerialTransport implements ByteTransport {
     const base = lastErr instanceof Error ? lastErr.message : String(lastErr);
     const info = port.getInfo?.();
     const svc = info?.bluetoothServiceClassId ?? "none";
-    throw new Error(formatWebSerialOpenError(base, svc));
+    throw new ConnectError("port-open", formatWebSerialOpenError(base, svc));
   }
 
   static async connect(
@@ -254,7 +269,7 @@ export class WebSerialTransport implements ByteTransport {
     const secondary = Boolean(opts?.secondary);
     const support = checkWebSerialSupport();
     if (!support.supported) {
-      throw new Error(support.reason);
+      throw new ConnectError("unsupported", support.reason ?? "");
     }
     const serial = (navigator as unknown as { serial: NavigatorSerialLike })
       .serial;
@@ -281,7 +296,7 @@ export class WebSerialTransport implements ByteTransport {
   static async connectSpp(sppUuid: string): Promise<WebSerialTransport> {
     const support = checkWebSerialSupport();
     if (!support.supported) {
-      throw new Error(support.reason);
+      throw new ConnectError("unsupported", support.reason ?? "");
     }
     const serial = (navigator as unknown as { serial: NavigatorSerialLike })
       .serial;
@@ -305,7 +320,7 @@ export class WebSerialTransport implements ByteTransport {
   ): Promise<{ transport: WebSerialTransport; hint: "airoha" | "spp" }> {
     const support = checkWebSerialSupport();
     if (!support.supported) {
-      throw new Error(support.reason);
+      throw new ConnectError("unsupported", support.reason ?? "");
     }
     const serial = (navigator as unknown as { serial: NavigatorSerialLike })
       .serial;
@@ -440,17 +455,28 @@ export interface WebBluetoothConnectOptions {
   secondary?: boolean;
 }
 
-class BleStageTimeoutError extends Error {
-  constructor(message: string) {
-    super(message);
+class BleStageTimeoutError extends ConnectError {
+  constructor(reason: "ble-connect" | "ble-no-service", message: string) {
+    super(reason, message);
     this.name = "BleStageTimeoutError";
   }
+}
+
+/**
+ * How to make earbuds reachable over BLE on this host. macOS is pointed at the Bridge:
+ * some AB1562AE units stall inside Chrome's `gatt.connect()` there.
+ */
+function bleRetryHint(os: HostOs): string {
+  return os === "macos"
+    ? "On macOS, some AB1562AE units (like Pro 2 V5.2 TB) stall inside Web Bluetooth gatt.connect(); Connect via macOS Bridge avoids this. To retry BLE, first disconnect the earbuds in macOS Bluetooth settings or open the case in pairing mode."
+    : "Put the earbuds in pairing mode (both buds in the case, lid open) or disconnect them in this device’s Bluetooth settings, then retry.";
 }
 
 function withStageTimeout<T>(
   promise: Promise<T>,
   timeoutMs: number,
   onTimeout: () => void,
+  timeoutReason: "ble-connect" | "ble-no-service",
   timeoutMessage: string,
   onLateResolve?: (value: T) => void,
 ): Promise<T> {
@@ -465,7 +491,7 @@ function withStageTimeout<T>(
       } catch {
         // ignore cancellation errors
       }
-      reject(new BleStageTimeoutError(timeoutMessage));
+      reject(new BleStageTimeoutError(timeoutReason, timeoutMessage));
     }, timeoutMs);
 
     promise.then(
@@ -559,7 +585,7 @@ export class WebBluetoothRaceTransport implements ByteTransport {
   ): Promise<WebBluetoothRaceTransport> {
     const support = checkWebBluetoothSupport();
     if (!support.supported) {
-      throw new Error(support.reason);
+      throw new ConnectError("unsupported", support.reason ?? "");
     }
     const connectTimeoutMs =
       opts.connectTimeoutMs ?? BLE_GATT_CONNECT_TIMEOUT_MS;
@@ -569,7 +595,16 @@ export class WebBluetoothRaceTransport implements ByteTransport {
       navigator as unknown as { bluetooth: NavigatorBluetoothLike }
     ).bluetooth;
     const secondary = Boolean(opts.secondary);
+    const os = detectHostOs();
     // Call requestDevice synchronously as the first await to preserve Chrome's user gesture.
+    //
+    // Deliberately `acceptAllDevices`, not `filters`. A filter only matches what a device
+    // puts in its advertisement, and nothing guarantees these earbuds advertise either
+    // field Studio could filter on: the 128-bit Airoha service UUID alone takes 18 of the
+    // 31 advertising bytes, the Bluetooth name is user-editable (Studio renames it), and a
+    // connected pair may advertise no name at all. A filtered chooser would then be empty
+    // for supported earbuds with no way out, which is worse than a noisy list. The noise
+    // ("Unknown or unsupported device" rows) is explained by `connectGuidance()` instead.
     const device = await bt.requestDevice({
       acceptAllDevices: true,
       optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
@@ -584,7 +619,10 @@ export class WebBluetoothRaceTransport implements ByteTransport {
     }
     const gatt = device.gatt;
     if (!gatt) {
-      throw new Error("Selected Bluetooth device does not support GATT.");
+      throw new ConnectError(
+        "ble-no-service",
+        "Selected Bluetooth device does not support GATT.",
+      );
     }
     let server: GattServerLike;
     try {
@@ -593,9 +631,9 @@ export class WebBluetoothRaceTransport implements ByteTransport {
         gatt.connect(),
         connectTimeoutMs,
         () => gatt.disconnect(),
+        "ble-connect",
         `BLE GATT connection timed out after ${timeoutSec}s while waiting for the browser to connect (before Airoha service discovery). ` +
-          "Disconnect the earbuds in macOS Bluetooth settings or open the case in pairing mode, then retry. " +
-          "On macOS Chrome, some AB1562AE units (like Pro 2 V5.2 TB) can stall inside Web Bluetooth gatt.connect() — Windows, Linux, or FlyCC on Android avoid this.",
+          bleRetryHint(os),
         (lateServer) => lateServer.disconnect(),
       );
     } catch (e) {
@@ -603,8 +641,9 @@ export class WebBluetoothRaceTransport implements ByteTransport {
         throw e;
       }
       const msg = e instanceof Error ? e.message : String(e);
-      throw new Error(
-        `BLE GATT connection failed: ${msg}. Put both buds in pairing mode or disconnect them from macOS Bluetooth first, then try again.`,
+      throw new ConnectError(
+        "ble-connect",
+        `BLE GATT connection failed: ${msg}. ${bleRetryHint(os)}`,
       );
     }
     try {
@@ -651,6 +690,8 @@ export class WebBluetoothRaceTransport implements ByteTransport {
         })(),
         discoveryTimeoutMs,
         () => server.disconnect(),
+        // A stalled discovery says nothing about which services the device has.
+        "ble-connect",
         `BLE GATT service discovery timed out after ${discoverySec}s. ` +
           "Make sure both earbuds are awake and advertising BLE, then retry.",
         (lateTransport) => {
@@ -674,9 +715,10 @@ export class WebBluetoothRaceTransport implements ByteTransport {
         throw e;
       }
       const msg = e instanceof Error ? e.message : String(e);
-      throw new Error(
+      throw new ConnectError(
+        "ble-no-service",
         `Neither Airoha RACE nor Huilian StarFun BLE GATT service was found on this device (${msg}). ` +
-          "Make sure you selected your earbuds while they are advertising BLE (on macOS, disconnect them in Bluetooth settings or open the lid in pairing mode).",
+          "Make sure you selected your earbuds and not another Bluetooth device.",
       );
     }
   }
