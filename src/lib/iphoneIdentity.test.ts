@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveModel } from "../util";
 import {
   IDENTITY_RECORDS,
@@ -11,6 +11,7 @@ import {
   type IdentityRecordResult,
 } from "./iphoneIdentity";
 import {
+  NVKEY_LATE_REPLY_MS,
   PartnerRelayRejectedError,
   RACE_CMD,
   RACE_TYPE_RESPONSE,
@@ -40,8 +41,41 @@ const SECRETS = {
 
 const clients: RaceClient[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   while (clients.length) await clients.pop()!.close();
 });
+
+/** A transport that answers nothing by itself: the test decides what arrives and when. */
+function scriptedTransport() {
+  const listeners = new Set<(chunk: Uint8Array) => void>();
+  const transport: ByteTransport = {
+    kind: "demo",
+    name: "scripted",
+    connected: true,
+    onData: (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    onDisconnect: () => () => {},
+    write: async () => {},
+    close: async () => {},
+  };
+  const race = new RaceClient(transport);
+  clients.push(race);
+  const log: PacketLogEntry[] = [];
+  race.onLog((e) => log.push(e));
+  /** A direct NVKEY read reply carrying `text`. */
+  const deliver = (text: string) => {
+    const value = ascii(text);
+    const frame = buildRaceFrame(
+      RACE_CMD.NVKEY_READ,
+      new Uint8Array([value.length, 0, ...value]),
+      RACE_TYPE_RESPONSE,
+    );
+    for (const cb of listeners) cb(frame);
+  };
+  return { race, log, deliver };
+}
 
 /** Simulated Pro 3 V7 TB with synthetic identity values on both buds. */
 function simulator() {
@@ -231,33 +265,37 @@ describe("iPhone identity check on the simulator", () => {
   });
 
   it("masks a private reply that arrives after its read gave up", async () => {
-    // Answers nothing by itself: the test decides what arrives and when.
-    const listeners = new Set<(chunk: Uint8Array) => void>();
-    const transport: ByteTransport = {
-      kind: "demo",
-      name: "scripted",
-      connected: true,
-      onData: (cb) => {
-        listeners.add(cb);
-        return () => listeners.delete(cb);
-      },
-      onDisconnect: () => () => {},
-      write: async () => {},
-      close: async () => {},
-    };
-    const race = new RaceClient(transport);
-    clients.push(race);
-    const log: PacketLogEntry[] = [];
-    race.onLog((e) => log.push(e));
+    const { race, log, deliver } = scriptedTransport();
     await expect(race.readNvkey(0xfb01, 20, { privateReply: true })).rejects.toThrow(/timed out/);
-    const value = ascii("TESTSERIAL");
-    const late = buildRaceFrame(
-      RACE_CMD.NVKEY_READ,
-      new Uint8Array([value.length, 0, ...value]),
-      RACE_TYPE_RESPONSE,
-    );
-    for (const cb of listeners) cb(late);
+    deliver("TESTSERIAL");
     expect(log.at(-1)).toMatchObject({ dir: "rx", hex: `055b0e00000a0a00${"xx".repeat(10)}` });
+  });
+
+  it("still masks it when it arrives after the read is no longer waited for at all", async () => {
+    vi.useFakeTimers();
+    const { race, log, deliver } = scriptedTransport();
+    const gaveUp = expect(race.readNvkey(0xfb01, 20, { privateReply: true })).rejects.toThrow(/timed out/);
+    await vi.advanceTimersByTimeAsync(25);
+    await gaveUp;
+    // Long past the window in which a late reply is still tied to its read.
+    await vi.advanceTimersByTimeAsync(20 + NVKEY_LATE_REPLY_MS + 60_000);
+    deliver("TESTSERIAL");
+    expect(log.at(-1)!.hex).toBe(`055b0e00000a0a00${"xx".repeat(10)}`);
+    // Nothing says which read a reply answers, so the bud stays masked for this connection.
+    deliver("TESTSERIAL");
+    expect(log.at(-1)!.hex).toBe(`055b0e00000a0a00${"xx".repeat(10)}`);
+    expect(log.map((e) => e.hex).join(" ")).not.toContain(hexOf("TESTSERIAL"));
+  });
+
+  it("does not mask a bud whose ordinary read went unanswered", async () => {
+    vi.useFakeTimers();
+    const { race, log, deliver } = scriptedTransport();
+    const gaveUp = expect(race.readNvkey(0xfc06, 20)).rejects.toThrow(/timed out/);
+    await vi.advanceTimersByTimeAsync(25);
+    await gaveUp;
+    await vi.advanceTimersByTimeAsync(20 + NVKEY_LATE_REPLY_MS + 1000);
+    deliver("V310.1.865.10");
+    expect(log.at(-1)!.hex).toBe(`055b1100000a0d00${hexOf("V310.1.865.10")}`);
   });
 });
 

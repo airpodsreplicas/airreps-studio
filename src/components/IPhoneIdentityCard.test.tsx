@@ -1,7 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider, MESSAGES, type MessageKey } from "../i18n";
-import { rememberIdentityCheck } from "../identityCheckStore";
+import {
+  identityCheckFor,
+  identityCheckRunning,
+  identityCheckStarted,
+  rememberIdentityCheck,
+} from "../identityCheckStore";
 import {
   IDENTITY_RECORDS,
   runIphoneIdentityCheck,
@@ -206,6 +211,34 @@ describe.each(["en", "zh"] as const)("iPhone identity card in %s", (locale) => {
     );
     expect(other).not.toContain(m["identity.check.missingTitle"]);
     expect(other).toContain(m["identity.check.run"]);
+  });
+});
+
+describe("identity check store", () => {
+  it("does not let a check that outlived its connection replace the newer connection's result", async () => {
+    const older = nextId++;
+    const newer = nextId++;
+    const fine = await check();
+    const finding = await check({ 0xfb19: new Uint8Array(0) });
+    rememberIdentityCheck(newer, fine);
+    rememberIdentityCheck(older, finding);
+    expect(identityCheckFor(newer)).toBe(fine);
+    expect(identityCheckFor(older)).toBeNull();
+    // A new run on the same connection does replace it.
+    rememberIdentityCheck(newer, finding);
+    expect(identityCheckFor(newer)).toBe(finding);
+  });
+
+  it("counts running checks, so one finishing cannot hide another that is still reading", () => {
+    expect(identityCheckRunning()).toBe(false);
+    const first = identityCheckStarted();
+    const second = identityCheckStarted();
+    expect(identityCheckRunning()).toBe(true);
+    first();
+    first(); // finishing twice counts once
+    expect(identityCheckRunning()).toBe(true);
+    second();
+    expect(identityCheckRunning()).toBe(false);
   });
 });
 

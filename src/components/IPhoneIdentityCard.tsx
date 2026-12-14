@@ -8,7 +8,11 @@ import {
   Smartphone,
   TriangleAlert,
 } from "lucide-react";
-import { rememberIdentityCheck, useIdentityCheck } from "../identityCheckStore";
+import {
+  identityCheckStarted,
+  rememberIdentityCheck,
+  useIdentityCheck,
+} from "../identityCheckStore";
 import { useI18n, type MessageKey } from "../i18n";
 import {
   IDENTITY_RECORDS,
@@ -238,6 +242,8 @@ export function IPhoneIdentityCard({
     const out = await act(
       "identityCheck",
       async (s) => {
+        // The Firmware tab will not start an update until this is called.
+        const finished = identityCheckStarted();
         try {
           // `act` checks the firmware lock once. This is a sweep of up to sixteen reads,
           // so it asks again before each one and stops if an update has started.
@@ -249,6 +255,8 @@ export function IPhoneIdentityCard({
           // Stopped for a firmware update: nothing to report, the last result stays.
           if (e instanceof IdentityCheckStoppedError) return null;
           throw e;
+        } finally {
+          finished();
         }
       },
       { errorTitle: t("identity.check.failed") },

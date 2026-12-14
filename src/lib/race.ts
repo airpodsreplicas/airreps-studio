@@ -108,7 +108,8 @@ export interface NvkeyReadOptions {
   /**
    * Keep the value this read returns out of the packet log (`onLog`), which feeds the
    * on-screen packet console and its copy button. For records that identify a unit.
-   * The caller still gets the bytes.
+   * The caller still gets the bytes. If the read is never answered, later NVKEY read
+   * replies from the same bud are logged without their value until the link resets.
    */
   privateReply?: boolean;
 }
@@ -386,7 +387,15 @@ type NvkeyPendingRead = { expiresAt: number; privateReply: boolean };
  * Reads still owed a reply on one path to the earbuds: the connected bud itself, or one
  * partner reached through the relay. Oldest first.
  */
-type NvkeyChannel = { pending: NvkeyPendingRead[] };
+type NvkeyChannel = {
+  pending: NvkeyPendingRead[];
+  /**
+   * A private read on this channel was never answered in time. Its reply may still turn
+   * up, and nothing in a reply says which read it answers, so from here on no reply on
+   * this channel is logged with its value. Cleared only when the link resets.
+   */
+  privateUnanswered: boolean;
+};
 
 /** The single NVKEY read currently waiting for its reply. */
 type NvkeyLiveRead = {
@@ -516,16 +525,17 @@ export class RaceClient {
   /**
    * Where the value starts in an incoming NVKEY read reply that must not be logged in
    * full, or undefined for every other frame. The reply does not name its key, so it is
-   * treated as private while any private read is still owed a reply on its channel:
-   * that covers a late reply to a private read that already timed out.
+   * treated as private while any private read is still owed a reply on its channel, and
+   * for the rest of the connection once a private read has gone unanswered: its reply
+   * can arrive at any time after the read gave up.
    */
   private privateValueOffset(frame: RaceFrame): number | undefined {
     const key = nvkeyReplyChannel(frame);
     if (!key) return undefined;
-    const now = Date.now();
-    const owed = this.nvkeyChannels
-      .get(key)
-      ?.pending.some((p) => p.privateReply && p.expiresAt > now);
+    const ch = this.nvkeyChannels.get(key);
+    if (!ch) return undefined;
+    this.dropExpired(ch, Date.now());
+    const owed = ch.privateUnanswered || ch.pending.some((p) => p.privateReply);
     if (!owed) return undefined;
     // Frame header (6), then for a relayed reply the destination (2) and the inner
     // header (6), then the length field (2).
@@ -543,10 +553,20 @@ export class RaceClient {
     this.nvkeyChannels.clear();
   }
 
+  /**
+   * Stop waiting for reads whose late-reply window has passed. Privacy does not expire
+   * with them: an unanswered private read marks its channel (see `NvkeyChannel`).
+   */
+  private dropExpired(ch: NvkeyChannel, now: number): void {
+    while (ch.pending.length > 0 && ch.pending[0].expiresAt <= now) {
+      if (ch.pending.shift()!.privateReply) ch.privateUnanswered = true;
+    }
+  }
+
   private nvkeyChannel(key: string): NvkeyChannel {
     let ch = this.nvkeyChannels.get(key);
     if (!ch) {
-      ch = { pending: [] };
+      ch = { pending: [], privateUnanswered: false };
       this.nvkeyChannels.set(key, ch);
     }
     return ch;
@@ -570,10 +590,7 @@ export class RaceClient {
     if (!key) return false;
     const ch = this.nvkeyChannels.get(key);
     if (!ch) return false;
-    const now = Date.now();
-    while (ch.pending.length > 0 && ch.pending[0].expiresAt <= now) {
-      ch.pending.shift();
-    }
+    this.dropExpired(ch, Date.now());
     const answered = ch.pending.shift();
     // Nobody on this channel is owed a reply: not ours to take.
     if (!answered) return false;
@@ -603,13 +620,7 @@ export class RaceClient {
       const relayed = key !== NVKEY_DIRECT_CHANNEL;
       const mine = new Set<NvkeyPendingRead>();
       for (;;) {
-        const now = Date.now();
-        while (
-          channel.pending.length > 0 &&
-          channel.pending[0].expiresAt <= now
-        ) {
-          channel.pending.shift();
-        }
+        this.dropExpired(channel, Date.now());
         // Owed a reply for as long as the write is still on its way out: the window in
         // which a late reply is expected only starts once the request has really left.
         // A write that stalls past the read's own timeout would otherwise let its reply
