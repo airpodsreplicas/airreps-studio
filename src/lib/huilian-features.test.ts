@@ -408,6 +408,44 @@ describe("Huilian (StarFun) extended features", () => {
     await c.close();
   });
 
+  it("stores a switched-off band the same way the live preview sends it", () => {
+    const config = {
+      preGain: 0,
+      bands: [
+        { freq: 100, gain: 6, q: 1.4, enabled: false, type: "peaking" as const },
+        { freq: 1000, gain: -3, q: 1.4, enabled: true, type: "peaking" as const },
+      ],
+    };
+
+    // No enable parameter: the saved curve must not bring the band back.
+    const gainOnly = parseSleqBuffer(
+      buildSleqBuffer(config, [
+        HUILIAN_EQ_PARAM_TYPE.FREQ,
+        HUILIAN_EQ_PARAM_TYPE.GAIN,
+        HUILIAN_EQ_PARAM_TYPE.Q,
+      ]),
+    )!;
+    expect(gainOnly.bands[0].gain).toBe(0);
+    expect(gainOnly.bands[1].gain).toBe(-3);
+
+    // With an enable parameter the gain is kept and the band is stored as off.
+    const withEnable = parseSleqBuffer(
+      buildSleqBuffer(config, [
+        HUILIAN_EQ_PARAM_TYPE.FREQ,
+        HUILIAN_EQ_PARAM_TYPE.GAIN,
+        HUILIAN_EQ_PARAM_TYPE.Q,
+        HUILIAN_EQ_PARAM_TYPE.ENABLE,
+      ]),
+    )!;
+    expect(withEnable.bands[0].gain).toBe(6);
+    expect(withEnable.bands[0].enabled).toBe(false);
+
+    // No capability list at all keeps the full encoding.
+    const full = parseSleqBuffer(buildSleqBuffer(config))!;
+    expect(full.bands[0].gain).toBe(6);
+    expect(full.bands[0].enabled).toBe(false);
+  });
+
   it("reports a presets-only model as unsupported and never needs the 0xA3 write", async () => {
     const t = new HuilianDemoTransport({ customEq: false });
     const c = new HuilianClient(t);

@@ -359,10 +359,13 @@ export function buildSleqBuffer(
       items.push({ type: HUILIAN_EQ_PARAM_TYPE.FREQ, idx, val: b.freq });
     }
     if (allow(HUILIAN_EQ_PARAM_TYPE.GAIN)) {
+      // Same rule as the live preview: without an enable parameter a
+      // switched-off band can only be stored as flat.
+      const audible = b.enabled || allow(HUILIAN_EQ_PARAM_TYPE.ENABLE);
       items.push({
         type: HUILIAN_EQ_PARAM_TYPE.GAIN,
         idx,
-        val: Math.max(-12, Math.min(12, b.gain)),
+        val: audible ? Math.max(-12, Math.min(12, b.gain)) : 0,
       });
     }
     if (allow(HUILIAN_EQ_PARAM_TYPE.Q)) {
