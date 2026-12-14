@@ -793,6 +793,10 @@ export async function preparePeqGroupUpdate(
   const update = upsertPeqSubsetNvkey(subset, coefNvkey);
   if (!peer) return { subsetNvkey, ...update, partner: null, relay: null };
 
+  const partnerPath = await race.readPeerNvkey(map.audioPath, peer);
+  if (!partnerPath || parsePeqAudioPathSubsetKey(partnerPath, map.groupBase) !== subsetNvkey) {
+    throw new Error("Could not confirm a matching EQ audio path on the partner.");
+  }
   const partner = await race.readPeerNvkey(subsetNvkey, peer);
   if (!partner || partner.length === 1) {
     throw new Error("Could not read the partner EQ preset list.");

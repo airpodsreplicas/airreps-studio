@@ -62,6 +62,7 @@ import {
   type RaceFrame,
   RaceStreamParser,
   buildRaceFrame,
+  buildWriteNvkeyFrame,
 } from "./race";
 
 /** Programmable mock RACE transport for Agent + Partner NVKEY & live DSP tests. */
@@ -798,6 +799,40 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
     expect(transport.partnerNvkeys.get(groupBase)).toEqual(upsertPeqSubsetNvkey(null, customCoefBase).bytes);
     await peq.saveCustomSlot(2, bands);
     expect(transport.partnerNvkeys.get(groupBase)).toEqual(transport.agentNvkeys.get(groupBase));
+    await race.close();
+  });
+
+  it("ignores a late relay error during readback and prevents a split write on the next save", async () => {
+    const transport = new MockRaceTransport();
+    const race = new RaceClient(transport);
+    const peq = new PeqController(race, "ab157x");
+    const peer = (await race.getPeerDestination())!;
+    const { groupBase } = PEQ_NVKEY_AB157X;
+    const groups = new Uint8Array([0, 0]);
+    transport.partnerNvkeys.set(groupBase, groups);
+    transport.customHandler = (frame, emit) => {
+      if (frame.cmd !== RACE_CMD.RELAY_PASS_TO_DST) return false;
+      const cmd = frame.payload[6] | (frame.payload[7] << 8);
+      if (cmd === RACE_CMD.NVKEY_WRITE) return true;
+      emit(buildRaceFrame(frame.cmd, new Uint8Array([1]), RACE_TYPE_RESPONSE));
+      return false;
+    };
+    await expect(race.relayFrame(
+      buildWriteNvkeyFrame(groupBase, groups), peer, RACE_CMD.NVKEY_WRITE, 10,
+    )).rejects.toThrow(/timed out/);
+    expect(await race.readPeerNvkey(groupBase, peer)).toEqual(groups);
+    await expect(peq.saveCustomSlot(1, createDefaultBands())).rejects.toThrow(/reconnect/i);
+    expect(transport.txFrames.some((frame) => frame.cmd === RACE_CMD.NVKEY_WRITE)).toBe(false);
+    await race.close();
+  });
+
+  it("does not register presets against a different partner audio path", async () => {
+    const transport = new MockRaceTransport();
+    const race = new RaceClient(transport);
+    const peq = new PeqController(race, "ab157x");
+    transport.partnerNvkeys.set(PEQ_NVKEY_AB157X.audioPath, new Uint8Array([1, 0, 0, 0, 3, 0xe4]));
+    await expect(peq.saveCustomSlot(1, createDefaultBands())).rejects.toThrow(/audio path/i);
+    expect(transport.txFrames.some((frame) => frame.cmd === RACE_CMD.NVKEY_WRITE)).toBe(false);
     await race.close();
   });
 

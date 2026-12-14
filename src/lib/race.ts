@@ -369,6 +369,9 @@ export class RaceClient {
   private readonly logListeners = new Set<(entry: PacketLogEntry) => void>();
   // NVKEY replies omit the key. After a timeout, another request with the
   // same reply format cannot distinguish a late response from its own.
+  // Treat writes on both buds as one channel. Do not start a local edit
+  // when its partner write would already be blocked.
+  private relayTimedOut = false;
   private readonly timedOutNvkeys = new Set<string>();
   private reqChain: Promise<unknown> = Promise.resolve();
   private unsubData: (() => void) | null = null;
@@ -466,8 +469,11 @@ export class RaceClient {
       try {
         return await pending;
       } catch (error) {
-        if (nvkeyChannel && error instanceof RaceTimeoutError) {
-          this.timedOutNvkeys.add(nvkeyChannel);
+        if (error instanceof RaceTimeoutError) {
+          if (nvkeyChannel) this.timedOutNvkeys.add(nvkeyChannel);
+          if ((frame[4] | (frame[5] << 8)) === RACE_CMD.RELAY_PASS_TO_DST) {
+            this.relayTimedOut = true;
+          }
         }
         throw error;
       }
@@ -496,7 +502,7 @@ export class RaceClient {
       buildWriteNvkeyFrame(nvkey, value),
       (f) => f.cmd === RACE_CMD.NVKEY_WRITE && f.type === RACE_TYPE_RESPONSE,
       timeoutMs,
-      "local-write",
+      "write",
     );
     return resp.payload.length > 0 && resp.payload[0] === 0;
   }
@@ -536,7 +542,10 @@ export class RaceClient {
       (f) => {
         if (f.cmd !== RACE_CMD.RELAY_PASS_TO_DST) return false;
         const p = f.payload;
-        if (f.type === RACE_TYPE_RESPONSE) return p.length === 1 && p[0] !== 0;
+        if (f.type === RACE_TYPE_RESPONSE) {
+          // Outer errors have no command or peer ID and may belong to a timed-out relay.
+          return !this.relayTimedOut && p.length === 1 && p[0] !== 0;
+        }
         return f.type === RACE_TYPE_INDICATION && p.length >= 8 &&
           p[0] === peer.type && p[1] === peer.id &&
           p[2] === RACE_HEAD && p[3] === RACE_TYPE_RESPONSE &&
@@ -544,9 +553,9 @@ export class RaceClient {
           (p[6] | (p[7] << 8)) === expectedInnerCmd;
       },
       timeoutMs,
-      expectedInnerCmd === RACE_CMD.NVKEY_READ || expectedInnerCmd === RACE_CMD.NVKEY_WRITE
-        ? `partner-${peer.type}-${peer.id}-${expectedInnerCmd}`
-        : undefined,
+      expectedInnerCmd === RACE_CMD.NVKEY_WRITE
+        ? "write"
+        : expectedInnerCmd === RACE_CMD.NVKEY_READ ? `read-${peer.type}-${peer.id}` : undefined,
     );
     if (resp.type === RACE_TYPE_RESPONSE) throw new Error("Partner relay rejected.");
     if (expectedInnerCmd === RACE_CMD.NVKEY_WRITE && resp.payload[8] !== 0) {
@@ -690,7 +699,10 @@ export class RaceClient {
       (f) => {
         if (f.cmd !== RACE_CMD.RELAY_PASS_TO_DST) return false;
         const p = f.payload;
-        if (f.type === RACE_TYPE_RESPONSE) return p.length === 1 && p[0] !== 0;
+        if (f.type === RACE_TYPE_RESPONSE) {
+          // Outer errors have no command or peer ID and may belong to a timed-out relay.
+          return !this.relayTimedOut && p.length === 1 && p[0] !== 0;
+        }
         if (f.type !== RACE_TYPE_INDICATION || p.length < 8) return false;
         if (p[0] !== peer.type || p[1] !== peer.id) return false;
         if (p[2] !== RACE_HEAD && p[2] !== RACE_HEAD_FOTA) return false;
