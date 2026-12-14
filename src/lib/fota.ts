@@ -65,7 +65,8 @@ export function classifyAirohaChipFamily(
 ): AirohaChipFamily {
   if (!chip) return "unknown";
   const u = chip.toUpperCase();
-  if (/AB157\d|AB158\d/.test(u)) return "AB157x";
+  // "AB157X" covers what the earbuds themselves report in build info ("ab157x_evk").
+  if (/AB157[\dX]|AB158[\dX]/.test(u)) return "AB157x";
   if (/AB156[58]|MT\d{4}/.test(u)) return "AB1568";
   if (/AB156[123]/.test(u)) return "AB1562";
   if (/AB155\d/.test(u)) return "AB155x";
@@ -489,6 +490,81 @@ export function parseFlyccFotaManifest(xml: string): Record<string, string> {
   return entries;
 }
 
+/** Chip and download folder per FlyCC project, as the vendor's own tree names them. */
+const FLYCC_PROJECT_CHIPS: Record<string, { chip: string; baseDir: string }> = {
+  S865: { chip: "AB1571AM", baseDir: "tws_fota_bin/AB157x/" },
+  S705: { chip: "AB1571AM", baseDir: "tws_fota_bin/AB157x/" },
+  S605: { chip: "AB1571AM", baseDir: "tws_fota_bin/AB157x/" },
+  F01: { chip: "AB1571", baseDir: "tws_fota_bin/AB157x/" },
+  S505: { chip: "AB1562AE", baseDir: "tws_fota_bin/" },
+  S62: { chip: "AB1563E", baseDir: "tws_fota_bin/" },
+  S65: { chip: "AB1562E", baseDir: "tws_fota_bin/" },
+  H25: { chip: "AB1562AE", baseDir: "tws_fota_bin/" },
+  S305: { chip: "AB1562AE", baseDir: "tws_fota_bin/" },
+  S45: { chip: "AB1562E", baseDir: "tws_fota_bin/" },
+  S235: { chip: "AB1562E", baseDir: "tws_fota_bin/" },
+  H230: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
+  H23: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
+  H22: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
+  H21: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
+  H20: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
+};
+
+/** The chip a FlyCC project is built on, or null for a project this app has no record of. */
+export function knownChipForProject(
+  project: string | null | undefined,
+): string | null {
+  if (!project) return null;
+  return FLYCC_PROJECT_CHIPS[project.trim().toUpperCase()]?.chip ?? null;
+}
+
+export interface DeviceChipEvidence {
+  /**
+   * Strings the connected device itself sent: SDK version, build info lines and the
+   * FOTA module name. Each is classified on its own, never as one joined blob.
+   */
+  reported: ReadonlyArray<string | null | undefined>;
+  /** FlyCC project the device reported, or null when it reported none. */
+  project: string | null | undefined;
+}
+
+export interface DeviceChipVerdict {
+  family: AirohaChipFamily;
+  /** Where the answer came from; "none" means nothing identified the chip. */
+  source: "device" | "project" | "none";
+}
+
+/**
+ * Work out which Airoha family the connected device is.
+ *
+ * What the device says about itself comes first. When it names no chip, the project it
+ * reported decides, through the same table the vendor download paths use. A model card's
+ * display label is never an input: one card can cover projects on different chips (the
+ * AirPods 4 card covers S605 on AB1571AM and S62/S65 on AB156x), and parsing its label
+ * made every S62 and S65 look like an AB1571 device, so no package could pass the chip check.
+ *
+ * Device strings that name two different families cancel out and the project decides.
+ */
+export function resolveDeviceChipFamily(
+  evidence: DeviceChipEvidence,
+): DeviceChipVerdict {
+  const reported = new Set<AirohaChipFamily>();
+  for (const text of evidence.reported) {
+    const family = classifyAirohaChipFamily(text);
+    if (family !== "unknown") reported.add(family);
+  }
+  if (reported.size === 1) {
+    return { family: [...reported][0], source: "device" };
+  }
+  const fromProject = classifyAirohaChipFamily(
+    knownChipForProject(evidence.project),
+  );
+  if (fromProject !== "unknown") {
+    return { family: fromProject, source: "project" };
+  }
+  return { family: "unknown", source: "none" };
+}
+
 /**
  * Derive the official FlyCC FOTA server URLs for a given YFY firmware version
  * (e.g. `V310.1.865.8` → `S865/AB1571AM`, `31.6.505.109` → `S505/AB1562AE`).
@@ -507,25 +583,7 @@ export function getFlyccFotaUrls(
   if (!project) return null;
   const dotted = /V?(\d+)\.(\d+)\.(\d+)\.(\d+)/i.exec(currentVersion.trim());
   const minor = dotted?.[2] ?? "";
-  const knownChipByProject: Record<string, { chip: string; baseDir: string }> = {
-    S865: { chip: "AB1571AM", baseDir: "tws_fota_bin/AB157x/" },
-    S705: { chip: "AB1571AM", baseDir: "tws_fota_bin/AB157x/" },
-    S605: { chip: "AB1571AM", baseDir: "tws_fota_bin/AB157x/" },
-    F01: { chip: "AB1571", baseDir: "tws_fota_bin/AB157x/" },
-    S505: { chip: "AB1562AE", baseDir: "tws_fota_bin/" },
-    S62: { chip: "AB1563E", baseDir: "tws_fota_bin/" },
-    S65: { chip: "AB1562E", baseDir: "tws_fota_bin/" },
-    H25: { chip: "AB1562AE", baseDir: "tws_fota_bin/" },
-    S305: { chip: "AB1562AE", baseDir: "tws_fota_bin/" },
-    S45: { chip: "AB1562E", baseDir: "tws_fota_bin/" },
-    S235: { chip: "AB1562E", baseDir: "tws_fota_bin/" },
-    H230: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
-    H23: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
-    H22: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
-    H21: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
-    H20: { chip: "AB1561M", baseDir: "headset_fota_bin/" },
-  };
-  const known = knownChipByProject[project];
+  const known = FLYCC_PROJECT_CHIPS[project];
   const chip =
     known?.chip ?? (minor.startsWith("77") ? "AB1577S" : "AB1571AM");
   const baseDir = known?.baseDir ?? "tws_fota_bin/AB157x/";

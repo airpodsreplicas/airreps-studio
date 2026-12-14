@@ -11,7 +11,11 @@
  * It is pure so every refusal can be tested without a device.
  */
 
-import { detectFotaSideHint, type FotaPackageInfo } from "./fota";
+import {
+  detectFotaSideHint,
+  type AirohaChipFamily,
+  type FotaPackageInfo,
+} from "./fota";
 
 /**
  * Projects built from two independent chips, one per ear cup, with different left and
@@ -37,7 +41,9 @@ export type YfyFlashRefusal =
   | "dual-cup-needs-pair"
   | "dual-cup-needs-partner"
   | "pair-needs-partner"
-  | "side-specific-file";
+  | "side-specific-file"
+  /** A build that is deliberately not offered until it is confirmed on hardware. */
+  | "withheld-build";
 
 export interface YfyFlashPlanInput {
   /** Project the connected device reports, or null when it could not be read. */
@@ -52,6 +58,8 @@ export interface YfyFlashPlanInput {
   /** Name of the single loaded file (ignored when a pair is loaded). */
   fileName: string | null;
   pkg: Pick<FotaPackageInfo, "version" | "targetBoard"> | null;
+  /** True when the loaded image is on the catalog's withheld list (`isWithheldFirmwareSha`). */
+  packageWithheld?: boolean;
 }
 
 export type YfyFlashPlan =
@@ -73,6 +81,15 @@ export function planYfyFlash(input: YfyFlashPlanInput): YfyFlashPlan {
     isDualCupProject(input.deviceProject) ||
     isDualCupProject(input.packageProject);
 
+  if (input.packageWithheld) {
+    return {
+      ok: false,
+      refusal: "withheld-build",
+      dualCup,
+      reason:
+        "This build has not been confirmed on real hardware yet and is not available to flash from this app.",
+    };
+  }
   if (dualCup && !input.hasLeftRightPair) {
     return {
       ok: false,
@@ -124,6 +141,35 @@ export function planYfyFlash(input: YfyFlashPlanInput): YfyFlashPlan {
     }
   }
   return { ok: true, route: "tws", dualCup };
+}
+
+/**
+ * The "Target chip matches" check. The device family comes from `resolveDeviceChipFamily`,
+ * so it reflects what the device reported or the project it reported, never a display label.
+ *
+ *   - AB156x device: the package must be tagged AB156x, or carry no chip tag at all but be a
+ *     valid Airoha image (older AB1562 packages omit the tag);
+ *   - single-chip headset whose family is not known: any valid Airoha image;
+ *   - everything else: the package must be tagged AB1571.
+ */
+export function isPackageChipAccepted(input: {
+  deviceFamily: AirohaChipFamily;
+  isMaxHeadset: boolean;
+  pkg: Pick<
+    FotaPackageInfo,
+    "chipFamily" | "isAirohaFotaCompatible" | "isAB1571Compatible"
+  > | null;
+}): boolean {
+  const { deviceFamily, isMaxHeadset, pkg } = input;
+  if (!pkg) return false;
+  if (deviceFamily === "AB1562") {
+    return (
+      pkg.chipFamily === "AB1562" ||
+      (pkg.chipFamily === "unknown" && pkg.isAirohaFotaCompatible)
+    );
+  }
+  if (isMaxHeadset) return pkg.isAirohaFotaCompatible;
+  return pkg.isAB1571Compatible;
 }
 
 export interface LeftRightImages<T> {

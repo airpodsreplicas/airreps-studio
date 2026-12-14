@@ -1219,6 +1219,8 @@ const EN = {
     "The second ear cup is not answering. Both cups must be linked so each one receives its own image.",
   "firmware.gatePairNeedsPartner":
     "A left and right pair is loaded, but the other side is not answering. Both sides must be linked so each one receives its own image.",
+  "firmware.gateWithheldBuild":
+    "This build has not been confirmed on real hardware yet, so it is not available to flash from this app. Load the official package or the chime pack for your model instead.",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "Pre-flash safety · JSON snapshot",
@@ -2406,6 +2408,8 @@ const ZH: Record<MessageKey, string> = {
     "另一侧耳罩没有响应。两侧必须都已互联，才能各自写入对应的固件。",
   "firmware.gatePairNeedsPartner":
     "已加载成对的左右固件，但另一侧没有响应。两侧必须都已互联，才能各自写入对应的固件。",
+  "firmware.gateWithheldBuild":
+    "此版本尚未在真机上确认，因此不能通过本应用刷入。请改用对应机型的官方固件或提示音包。",
 
   // Pre-flash settings backup & restore
   "backup.eyebrow": "刷机前备份 · JSON 快照",

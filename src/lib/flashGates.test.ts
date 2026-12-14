@@ -1,10 +1,20 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   assignLeftRightImages,
   isDualCupProject,
+  isPackageChipAccepted,
   planYfyFlash,
   type YfyFlashPlanInput,
 } from "./flashGates";
+import {
+  classifyAirohaChipFamily,
+  getFlyccFotaUrls,
+  knownChipForProject,
+  parseFotaPackage,
+  resolveDeviceChipFamily,
+} from "./fota";
+import { resolveModel } from "../util";
 
 const base: YfyFlashPlanInput = {
   deviceProject: "S865",
@@ -167,5 +177,107 @@ describe("TigerBuilder flash routing gates", () => {
       agentSide: "right",
       partnerSide: "left",
     });
+  });
+});
+
+describe("device chip family for the \"Target chip matches\" check", () => {
+  const bundled = async (name: string) =>
+    parseFotaPackage(new Uint8Array(fs.readFileSync(`public/firmware/${name}`)));
+
+  it("classifies S62 and S65 as AB156x even though their model card's label names AB1571AM", async () => {
+    const cases = [
+      { version: "V31.6.62.15", project: "S62", chip: "AB1563E", file: "S62_V31.6.62.15_ultra_chimes_L_fota.bin" },
+      { version: "V31.6.65.6", project: "S65", chip: "AB1562E", file: "S65_V31.6.65.6_ultra_chimes_R_fota.bin" },
+    ];
+    const ab1571 = await bundled("V310.1.605.27_fota.bin");
+    for (const c of cases) {
+      const urls = getFlyccFotaUrls(c.version);
+      expect(urls?.project, c.project).toBe(c.project);
+      expect(knownChipForProject(c.project), c.project).toBe(c.chip);
+
+      // The bug: both projects share a model card with S605, and its display label
+      // leads with AB1571AM. Joined into one hint string, that label won.
+      const label = resolveModel(c.version)?.chipLabel ?? "";
+      expect(label, c.project).toMatch(/AB1571AM/);
+      expect(classifyAirohaChipFamily(`${urls?.chip} ${label}`), c.project).toBe("AB157x");
+
+      // Nothing reported by the device: the project decides.
+      const fromProject = resolveDeviceChipFamily({ reported: [null, undefined, ""], project: c.project });
+      expect(fromProject, c.project).toEqual({ family: "AB1562", source: "project" });
+      // The device names its chip: that is used directly.
+      expect(
+        resolveDeviceChipFamily({
+          reported: ["IoT_SDK_for_BT_Audio", `${c.chip}_ENC+_L`, "AB1562_SDK_V1.3.0"],
+          project: c.project,
+        }),
+        c.project,
+      ).toEqual({ family: "AB1562", source: "device" });
+
+      // A real package for this project now passes the chip check, and an AB1571 one does not.
+      const own = await bundled(c.file);
+      expect(own.targetProject, c.project).toBe(c.project);
+      expect(
+        isPackageChipAccepted({ deviceFamily: fromProject.family, isMaxHeadset: false, pkg: own }),
+        c.project,
+      ).toBe(true);
+      expect(
+        isPackageChipAccepted({ deviceFamily: fromProject.family, isMaxHeadset: false, pkg: ab1571 }),
+        c.project,
+      ).toBe(false);
+    }
+  });
+
+  it("keeps the three AB1571AM models on the AB1571 check", async () => {
+    const cases = [
+      { version: "V310.1.865.8", project: "S865", file: "V310.1.865.10_fota.bin" },
+      { version: "V310.1.705.50", project: "S705", file: "V310.1.705.59_fota.bin" },
+      { version: "V310.1.605.20", project: "S605", file: "V310.1.605.27_fota.bin" },
+    ];
+    const ab1563 = await bundled("S62_V31.6.62.15_ultra_chimes_L_fota.bin");
+    for (const c of cases) {
+      expect(getFlyccFotaUrls(c.version)?.project, c.project).toBe(c.project);
+      expect(knownChipForProject(c.project), c.project).toBe("AB1571AM");
+      const fromProject = resolveDeviceChipFamily({ reported: [], project: c.project });
+      expect(fromProject, c.project).toEqual({ family: "AB157x", source: "project" });
+      // What these earbuds report in build info.
+      expect(
+        resolveDeviceChipFamily({
+          reported: ["IoT_SDK_for_BT_Audio_V3.10.0.c43sp_YFY_1", "ab157x_evk"],
+          project: c.project,
+        }),
+        c.project,
+      ).toEqual({ family: "AB157x", source: "device" });
+
+      const own = await bundled(c.file);
+      expect(own.targetProject, c.project).toBe(c.project);
+      expect(
+        isPackageChipAccepted({ deviceFamily: fromProject.family, isMaxHeadset: false, pkg: own }),
+        c.project,
+      ).toBe(true);
+      // An AB156x package is still refused on an AB1571 device.
+      expect(
+        isPackageChipAccepted({ deviceFamily: fromProject.family, isMaxHeadset: false, pkg: ab1563 }),
+        c.project,
+      ).toBe(false);
+    }
+  });
+
+  it("falls back safely when the chip cannot be identified", async () => {
+    // Device strings that name two families cancel out; the project decides.
+    expect(
+      resolveDeviceChipFamily({ reported: ["AB1562_SDK_V1.3.0", "ab157x_evk"], project: "S505" }),
+    ).toEqual({ family: "AB1562", source: "project" });
+    // No chip named and a project this app has no record of: unknown, not a guess.
+    expect(resolveDeviceChipFamily({ reported: ["2023/05/15 17:51:24"], project: "S999" })).toEqual({
+      family: "unknown",
+      source: "none",
+    });
+    expect(knownChipForProject(null)).toBeNull();
+    // An unidentified two-bud device stays on the strict AB1571 check, as before.
+    const ab1563 = await bundled("S62_V31.6.62.15_ultra_chimes_L_fota.bin");
+    const ab1571 = await bundled("V310.1.865.10_fota.bin");
+    expect(isPackageChipAccepted({ deviceFamily: "unknown", isMaxHeadset: false, pkg: ab1563 })).toBe(false);
+    expect(isPackageChipAccepted({ deviceFamily: "unknown", isMaxHeadset: false, pkg: ab1571 })).toBe(true);
+    expect(isPackageChipAccepted({ deviceFamily: "unknown", isMaxHeadset: false, pkg: null })).toBe(false);
   });
 });

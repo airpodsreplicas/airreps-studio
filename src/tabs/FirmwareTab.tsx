@@ -35,17 +35,21 @@ import { useSession, errorMessage } from "../session";
 import {
   asFotaFrame,
   checkFotaProjectMatch,
-  classifyAirohaChipFamily,
   flashSingleFota,
   flashTwsFota,
   getFlyccFotaUrls,
   isCatalogEntryCompatible,
   parseFotaPackage,
   isRofsOnlyFotaPackage,
+  resolveDeviceChipFamily,
   type FotaPackageInfo,
   type FotaProgress,
 } from "../lib/fota";
-import { assignLeftRightImages, planYfyFlash } from "../lib/flashGates";
+import {
+  assignLeftRightImages,
+  isPackageChipAccepted,
+  planYfyFlash,
+} from "../lib/flashGates";
 import { flashYfy1562TwsFota, getBullSuperOtaLookup } from "../lib/hrFota";
 import {
   normalizeHuilianProductMode,
@@ -61,6 +65,7 @@ import {
   COMMUNITY_FIRMWARES,
   INFO_FIRMWARE_ADVISORIES,
   SUPPORTED_MODELS,
+  isWithheldFirmwareSha,
   type AirRepsModelSpec,
   type ChimePreview,
   type CommunityFirmwareEntry,
@@ -868,26 +873,6 @@ export function FirmwareTab() {
       )}
     </>
   );
-  const deviceChipHint = info
-    ? [
-        info.sdkVersion ?? "",
-        info.fotaModule ?? "",
-        urls?.chip ?? "",
-        view?.model?.chipLabel ?? "",
-        ...info.buildInfo,
-      ].join(" ")
-    : "";
-  const deviceChipFamily = classifyAirohaChipFamily(deviceChipHint);
-  const isDeviceAb1562 = deviceChipFamily === "AB1562";
-  const chipOk = isDeviceAb1562
-    ? Boolean(
-        pkg &&
-          (pkg.chipFamily === "AB1562" ||
-            (pkg.chipFamily === "unknown" && pkg.isAirohaFotaCompatible)),
-      )
-    : isMaxHeadset
-      ? Boolean(pkg?.isAirohaFotaCompatible)
-      : Boolean(pkg?.isAB1571Compatible);
   const projectMatch = pkg
     ? checkFotaProjectMatch(
         info?.firmwareVersion,
@@ -898,6 +883,20 @@ export function FirmwareTab() {
       )
     : null;
   const projectOk = Boolean(pkg && projectMatch?.ok);
+  // The chip family comes from what the earbuds report, then from the project they report.
+  // The model card's display label is deliberately not an input (see resolveDeviceChipFamily).
+  // During a typed recovery the earbuds report no project, so the one the user confirmed
+  // stands in for it.
+  const deviceChipFamily = info
+    ? resolveDeviceChipFamily({
+        reported: [info.sdkVersion, info.fotaModule, ...info.buildInfo],
+        project:
+          connectedProject ??
+          (projectMatch?.viaRecoveryOverride ? projectMatch.pkgProject : null),
+      }).family
+    : "unknown";
+  const isDeviceAb1562 = deviceChipFamily === "AB1562";
+  const chipOk = isPackageChipAccepted({ deviceFamily: deviceChipFamily, isMaxHeadset, pkg });
   // Offered only when the earbuds reported no model at all and the package names one.
   const recoveryToken =
     yfy && projectMatch && !projectMatch.deviceProject
@@ -919,10 +918,13 @@ export function FirmwareTab() {
     hasLeftRightPair: Boolean(dualSideData),
     fileName: file?.name ?? null,
     pkg,
+    packageWithheld: isWithheldFirmwareSha(pkg?.headerSha256),
   });
   const flashPlanMessage = flashPlan.ok
     ? null
-    : flashPlan.refusal === "side-specific-file"
+    : flashPlan.refusal === "withheld-build"
+      ? t("firmware.gateWithheldBuild")
+      : flashPlan.refusal === "side-specific-file"
       ? t(
           flashPlan.side === "right"
             ? "firmware.gateSideSpecificRight"
