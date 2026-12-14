@@ -355,7 +355,7 @@ export function EqTab() {
           <Button
             variant="primary"
             icon={Zap}
-            className="mt-3 w-full"
+            className="btn-wrap mt-3 w-full"
             disabled={!connected}
             loading={pending.peqApply && !live}
             onClick={() => void applyLive(false)}
@@ -525,7 +525,7 @@ export function EqTab() {
               {t("eq.sharesAs", { name: name.replace(/ \(edited\)$/, "") })}
             </div>
           </div>
-          <Button icon={ClipboardPaste} className="mt-5 w-full" onClick={() => setImportOpen(true)}>
+          <Button icon={ClipboardPaste} className="btn-wrap mt-5 w-full" onClick={() => setImportOpen(true)}>
             {t("eq.importCode")}
           </Button>
         </Card>

@@ -502,6 +502,7 @@ function FirmwareDumper() {
       icon={HardDrive}
       eyebrow="RACE 0x0403 · STORAGE_READ_PAGE"
       title={t("lab.dumperTitle")}
+      bodyClassName="wrap-buttons"
       actions={
         <span className="badge badge-ok">
           <ShieldCheck size={12} /> {t("lab.readOnly")}
