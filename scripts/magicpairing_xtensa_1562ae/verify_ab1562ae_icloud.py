@@ -58,7 +58,7 @@ OBJDUMP = str(TOOLCHAIN / "xtensa-esp32-elf-objdump")
 
 def run_host_unit_tests() -> None:
     print("================ 1. HOST C UNIT TESTS ================")
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         bin_out = Path(tmp) / "test_1562ae_host"
         subprocess.run([
             "cc", "-Wall", "-Wextra", "-Werror", "-O2", "-DMP_HOST_TEST",
@@ -463,8 +463,7 @@ def run_privacy_audit() -> None:
     print(f"  [PASS] Audited {checked} source files & compiled binaries: 0 personal paths or email identifiers.")
 
 
-def check_build_set(out_dir: Path) -> None:
-    work = out_dir / "work"
+def check_build_set(out_dir: Path, work: Path) -> None:
     summary = work / "build_summary.json"
     require(summary.is_file(), f"Missing completed build summary: {summary}")
     entries = json.loads(summary.read_text())
@@ -486,12 +485,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Verify all 4 AB1562AE Dual-Bud MagicPairing Beta FOTA Packs")
     parser.add_argument("--stock-dir", type=Path, default=DEFAULT_STOCK_DIR)
     parser.add_argument("--out-dir", type=Path, required=True, help="Completed build directory printed by the builder")
+    parser.add_argument("--work-dir", type=Path, required=True, help="Private work directory printed by the same build")
     args = parser.parse_args()
 
     global WORK_DIR
     args.out_dir = args.out_dir.resolve()
-    WORK_DIR = args.out_dir / "work"
-    check_build_set(args.out_dir)
+    WORK_DIR = args.work_dir.resolve()
+    check_build_set(args.out_dir, WORK_DIR)
     run_host_unit_tests()
 
     print("\n================ 2. FIRMWARE BINARY & OPCODE/BRANCH/NVKEY/ROFS AUDIT ================")

@@ -51,7 +51,7 @@ LD      = str(TOOLCHAIN / "xtensa-esp32-elf-ld")
 OBJCOPY = str(TOOLCHAIN / "xtensa-esp32-elf-objcopy")
 READELF = str(TOOLCHAIN / "xtensa-esp32-elf-readelf")
 
-WORK_DIR: Path  # Set once per CLI invocation, alongside the four output images.
+WORK_DIR: Path  # Private per-run artifacts, separate from the image volume.
 CODE_BASE  = 0x08015000
 RELAY_LOW  = 0x080151C0  # Inside 589-byte boot-stub zero padding (0x080151B4..0x08015401)
 MP_EXPAND  = 0x2000      # +8 KB (2 flash pages) into 212-274 KB unused gap before 0x19B000
@@ -662,23 +662,26 @@ def main() -> None:
     args = parser.parse_args()
 
     global WORK_DIR
-    destination = (args.out_dir or Path(tempfile.gettempdir())).resolve()
+    requested = args.out_dir or Path(tempfile.gettempdir())
+    destination = requested.resolve()
     for site_dir in (REPO_ROOT / "public", REPO_ROOT / "dist"):
         # Compare case-insensitively even before the site directories exist.
-        if Path(str(destination).casefold()).is_relative_to(str(site_dir.resolve()).casefold()):
+        root = str(site_dir.resolve()).casefold()
+        if any(Path(str(path.resolve()).casefold()).is_relative_to(root)
+               for path in (requested.absolute(), *requested.absolute().parents)):
             parser.error(f"Keep experimental builds outside {site_dir}")
     if args.out_dir is None:
         args.out_dir = Path(tempfile.mkdtemp(prefix="xtensa-1562ae-", dir=destination))
     else:
         args.out_dir = destination
         args.out_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
-    WORK_DIR = args.out_dir / "work"
-    WORK_DIR.mkdir()
+    WORK_DIR = Path(tempfile.mkdtemp(prefix="xtensa-1562ae-work-", dir="/tmp")).resolve()
     chimes_48k = load_chimes_48k(args.chimes_dir)
     compiled_cache: dict[str, tuple[Path, Path, dict[str, int]]] = {}
     results = [build_one(spec, args.stock_dir, chimes_48k, args.out_dir, compiled_cache) for spec in TARGET_SPECS]
     (WORK_DIR / "build_summary.json").write_text(json.dumps(results, indent=2))
-    print(f"Build directory for verifier --out-dir: {args.out_dir}")
+    print(f"Verifier --out-dir: {args.out_dir}")
+    print(f"Verifier --work-dir: {WORK_DIR}")
     print(f"\nBuilt all {len(results)} AB1562AE iCloud Connect beta FOTA binaries cleanly!")
 
 
