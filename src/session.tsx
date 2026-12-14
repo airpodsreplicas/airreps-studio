@@ -49,6 +49,7 @@ import {
 } from "./lib/hr";
 import { PeqController, detectPeqChipFamily } from "./lib/peq";
 import { readStore, writeStore } from "./util";
+import { reportLog } from "./report/sessionLog";
 
 export type TabId = "controls" | "eq" | "identity" | "firmware" | "lab";
 /** Every addressable tab (`?tab=lab` still deep-links to the tucked-away Advanced Lab). */
@@ -413,6 +414,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const toast = useCallback(
     (t: Omit<Toast, "id">) => {
       const id = ++toastSeq.current;
+      if (t.tone === "error") reportLog.error("toast", [t.title, t.body].filter(Boolean).join(": "));
+      else if (t.tone === "warning") reportLog.event("toast.warning", [t.title, t.body].filter(Boolean).join(": "));
       setToasts((ts) => [...ts.slice(-3), { ...t, id }]);
       const ttl = t.tone === "error" || t.tone === "warning" ? 7000 : 3600;
       window.setTimeout(() => dismissToast(id), ttl);
@@ -421,6 +424,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const pushLog = useCallback((entry: LogEntry) => {
+    reportLog.packet(entry);
     logBuffer.current.push(entry);
     if (logFrame.current !== null) return;
     logFrame.current = window.requestAnimationFrame(() => {
@@ -465,6 +469,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setBridgeDevices([]);
       }
       setConnecting(kind === "demo" ? "demo" : target);
+      reportLog.event("connect.start", kind === "demo" ? `demo ${profile}` : `${kind} ${target}`);
       let closer: (() => Promise<void>) | null = null;
       try {
         const id = ++sessionSeq.current;
@@ -577,6 +582,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           let chosenId = opts.bridgeDeviceId;
           if (!chosenId) {
             const probe = await probeLocalBridge();
+            reportLog.noteBridgeDevices(probe.devices);
             setBridgeDetected({
               version: probe.version,
               deviceCount: probe.devices.length,
@@ -691,6 +697,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         manualDisconnect.current = false;
         transport.onDisconnect(() => {
           if (sessionRef.current?.id !== id) return;
+          reportLog.event("disconnect", manualDisconnect.current ? "by user" : "link dropped");
           commitSession(null);
           setPending({});
           if (!manualDisconnect.current) {
@@ -702,6 +709,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           }
         });
         commitSession(next);
+        reportLog.event("connect.ok", `${next.chipset} via ${next.kind}`);
         if (kind === "webserial" || kind === "webbluetooth" || kind === "bridge") {
           setLastChipset(next.chipset);
           writeStore("airreps.chipset", next.chipset);
@@ -715,6 +723,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           body: next.info.firmwareVersion ?? undefined,
         });
       } catch (e) {
+        if (isUserCancel(e)) reportLog.event("connect.cancelled", `${kind}: device picker closed without a choice`);
+        else reportLog.error(`connect.${kind}`, errorMessage(e));
         if (closer) {
           try {
             await closer();

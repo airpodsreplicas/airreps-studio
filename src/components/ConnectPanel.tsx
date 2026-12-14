@@ -19,6 +19,7 @@ import { LOCAL_BRIDGE_INSTALL_CMD } from "../lib/bridge";
 import { isIosHost, useSession } from "../session";
 import { useI18n, type MessageKey } from "../i18n";
 import { Button } from "./ui";
+import { ReportThisButton } from "../report/ReportDialog";
 import "./ConnectPanel.css";
 
 const PILLARS: ReadonlyArray<{
@@ -258,6 +259,12 @@ export function ConnectPanel() {
                 <div className="mt-0.5 text-[13px] break-words whitespace-pre-line">
                   {connectError}
                 </div>
+                <ReportThisButton
+                  className="mt-2.5"
+                  source="connect-error"
+                  category="connect"
+                  message={connectError}
+                />
                 {(bleSupport.supported || isMacOs) && (
                   <div className="mt-3 border-t border-white/10 pt-2.5">
                     <div className="flex flex-wrap items-center gap-2">

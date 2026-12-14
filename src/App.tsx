@@ -33,6 +33,12 @@ import { cx } from "./util";
 import { BrandMark } from "./components/BrandMark";
 import { LanguageToggle, useI18n, type MessageKey } from "./i18n";
 import { registerWebMcpTools } from "./lib/webmcp";
+import {
+  ReportFooterLink,
+  ReportHeaderButton,
+  ReportHost,
+  ReportThisButton,
+} from "./report/ReportDialog";
 
 const TABS: Record<
   TabId,
@@ -128,13 +134,15 @@ function Header() {
         )}
         <button
           type="button"
-          className="btn btn-ghost btn-sm"
+          className="btn btn-ghost btn-sm max-[419px]:!px-2"
+          aria-label={t("header.compatibleModels")}
           onClick={() => setModelsOpen(true)}
         >
           <Boxes size={15} />{" "}
           <span className="hidden sm:inline">{t("header.compatibleModels")}</span>
-          <span className="sm:hidden">{t("header.modelsShort")}</span>
+          <span className="hidden min-[420px]:inline sm:hidden">{t("header.modelsShort")}</span>
         </button>
+        <ReportHeaderButton />
         <LanguageToggle />
       </div>
     </header>
@@ -295,6 +303,15 @@ function Toasts() {
                   {item.body}
                 </div>
               )}
+              {item.tone === "error" && (
+                <ReportThisButton
+                  variant="link"
+                  className="mt-1.5"
+                  source="toast"
+                  message={[item.title, item.body].filter(Boolean).join(": ")}
+                  onOpen={() => dismissToast(item.id)}
+                />
+              )}
             </div>
             <button
               type="button"
@@ -384,7 +401,8 @@ function Shell() {
         <div className="divider mb-5" />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span>{t("footer.disclaimer")}</span>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <ReportFooterLink />
             <button
               type="button"
               disabled={fotaLock}
@@ -411,6 +429,7 @@ function Shell() {
       </footer>
       <ModelsDrawer />
       <QcCardModal />
+      <ReportHost />
       <Toasts />
     </>
   );

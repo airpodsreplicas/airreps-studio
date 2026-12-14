@@ -99,6 +99,37 @@ For UI testing and screenshots without live hardware, append a query parameter:
 - `/?demo=huilian` — Huilian StarFun simulator (includes simulated `55 AA` OTA)
 - `/?demo=hr` — HR BullSuper simulator
 
+Add `&report` (or `&report=connect`) to open the **Report a problem** form on load.
+
+### Problem reports (maintainers)
+
+**Report a problem** in the app sends a report to a private inbox: the `workers/reports` Cloudflare Worker (`reports.airpodsreplicas.com`), separate from the firmware proxy in `workers/ota-proxy`. Bluetooth addresses, serial numbers and custom device names are masked in the browser (`src/report/redact.ts`) before anything is sent, and the form shows the exact payload. Reports and their attachments are deleted after 90 days. Nothing is posted publicly.
+
+Read the inbox with the CLI. It needs `REPORTS_API_URL` and `REPORTS_ADMIN_TOKEN`, from the environment or from `~/.config/airreps-studio/reports.env`:
+
+```bash
+npx vite-node scripts/reports-cli.ts -- list --status new
+npx vite-node scripts/reports-cli.ts -- show AR-7F3K2Q          # description, contact, diagnostics, log
+npx vite-node scripts/reports-cli.ts -- download AR-7F3K2Q      # report.json + attachments, into the temp dir
+npx vite-node scripts/reports-cli.ts -- status AR-7F3K2Q closed # new | triaged | closed
+npx vite-node scripts/reports-cli.ts -- delete AR-7F3K2Q --yes
+npx vite-node scripts/reports-cli.ts -- promote AR-7F3K2Q       # dry run; add --yes to open a GitHub issue
+```
+
+`promote` opens a public issue through `gh` from a sanitised summary only (problem type, description, model, firmware, platform, Studio version, report ID). Contact details, identifiers and logs stay private. Read the dry run before adding `--yes`.
+
+Deploying the Worker (`cd workers/reports`):
+
+```bash
+npm ci
+npx wrangler d1 migrations apply airreps-studio-reports --remote
+npx wrangler secret put ADMIN_TOKEN        # long random value; the CLI's REPORTS_ADMIN_TOKEN
+npx wrangler secret put IP_HASH_SALT       # long random value; rate-limit keys are salted hashes, never raw IPs
+npx wrangler deploy
+```
+
+Optional secrets: `TURNSTILE_SECRET_KEY` (with `TURNSTILE_MODE` `soft` or `required` in `wrangler.jsonc`) and `REPORT_WEBHOOK_URL`, a Discord-compatible webhook that receives the report ID, problem type, model, firmware and the first 200 characters of the description. Attachments live in Workers KV with a 90-day expiry; to move them to R2, create the bucket with a 90-day lifecycle rule and uncomment `r2_buckets` in `wrangler.jsonc`. The app's endpoint and Turnstile site key can be overridden at build time with `VITE_REPORT_ENDPOINT` and `VITE_TURNSTILE_SITE_KEY`.
+
 ---
 
 ## Releases & Firmware Safety
@@ -107,7 +138,7 @@ AirReps Studio publishes versioned, tagged GitHub Releases (`v1.0.0`, `v1.1.0`, 
 
 - **Every bundled TigerBuilder build** is verified locally by SHA-256 and target chip before any flash sector is erased.
 - **Huilian OTA flashing** is explicitly gated behind pre-flight checks (both buds connected, ≥ 40% battery, not charging, `C0 13` OTA support) and a mandatory **Discretion Advised** acknowledgment.
-- Nothing is uploaded to any server — all protocol frames, firmware parsing, and audio synthesis run 100% locally in your browser.
+- All protocol frames, firmware parsing, and audio synthesis run 100% locally in your browser. Nothing is uploaded unless you choose **Report a problem**, which shows exactly what it will send first.
 
 ---
 
