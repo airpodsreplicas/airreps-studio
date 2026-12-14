@@ -735,6 +735,27 @@ export function upsertPeqSubsetNvkey(
     };
   }
 
+  const match = findPeqGroupIndex(existing, targetCoefNvkey);
+  if (match !== undefined) {
+    return { bytes: new Uint8Array(existing), groupIndex: match, added: false };
+  }
+
+  const numSets = new DataView(existing.buffer, existing.byteOffset, existing.byteLength).getUint16(0, true);
+  const next = new Uint8Array(existing.length + 6);
+  next.set(existing, 0);
+  const nextDv = new DataView(next.buffer);
+  nextDv.setUint16(0, numSets + 1, true);
+  next.set([0x01, 0x00, 0x00, 0x00, keyLo, keyHi], existing.length);
+  return {
+    bytes: next,
+    groupIndex: numSets + 1,
+    added: true,
+  };
+}
+
+/** Validate the entire group list, even if the first phase matches. */
+export function findPeqGroupIndex(existing: Uint8Array, targetCoefNvkey: number): number | undefined {
+  if (existing.length < 2) throw new Error("Incomplete EQ preset list.");
   const dv = new DataView(
     existing.buffer,
     existing.byteOffset,
@@ -756,20 +777,7 @@ export function upsertPeqSubsetNvkey(
     }
   }
 
-  if (match !== undefined) {
-    return { bytes: new Uint8Array(existing), groupIndex: match, added: false };
-  }
-
-  const next = new Uint8Array(existing.length + 6);
-  next.set(existing, 0);
-  const nextDv = new DataView(next.buffer);
-  nextDv.setUint16(0, numSets + 1, true);
-  next.set([0x01, 0x00, 0x00, 0x00, keyLo, keyHi], existing.length);
-  return {
-    bytes: next,
-    groupIndex: numSets + 1,
-    added: true,
-  };
+  return match;
 }
 
 /** A successful empty read can initialize a group. A failed read must never replace it. */

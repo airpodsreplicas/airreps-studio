@@ -17,7 +17,7 @@ import {
   createDefaultBands,
   upsertPeqSubsetNvkey,
 } from "./peq";
-import { RaceClient } from "./race";
+import { RACE_CMD, RaceClient } from "./race";
 import {
   SETTINGS_BACKUP_FORMAT,
   captureYfySettingsBackup,
@@ -261,6 +261,49 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     expect(upsertPeqSubsetNvkey(list, PEQ_NVKEY_AB157X.customCoefBase)).toMatchObject({
       groupIndex: 6, added: false,
     });
+    await race.close();
+  });
+
+  it("skips a numeric selection shifted by an unrelated slot before retry", async () => {
+    const { race, yfy, peq, backup } = await partialRestore();
+    backup.settings.eqPresetIndex = 6;
+    await peq.saveCustomSlot(3, createDefaultBands());
+    const retry = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(retry.skipped).toContain("Active EQ Preset");
+    expect(retry.settings.eqPresetIndex).not.toBe(6);
+    await race.close();
+  });
+
+  it("counts interleaved phases of the same group only once", async () => {
+    const { race, yfy, peq, backup } = await slotBackup(3);
+    backup.settings = { eqPresetIndex: 1 };
+    await race.writeNvkey(PEQ_NVKEY_AB157X.groupBase, new Uint8Array([
+      2, 0,
+      2, 0, 0, 0, 0x2c, 0xe4, 1, 0, 0x2e, 0xe4,
+      1, 0, 0, 0, 0x2d, 0xe4,
+    ]));
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.skipped).not.toContain("Active EQ Preset");
+    expect(result.settings.eqPresetIndex).toBe(1);
+    await race.close();
+  });
+
+  it("keeps restoring later slots after a locally committed group fails to relay", async () => {
+    const { race, yfy, peq, backup } = await slotBackup(2);
+    backup.settings = { eqPresetIndex: 5 };
+    await resetToFactoryGroups(race);
+    const relay = race.relayFrame.bind(race);
+    const spy = vi.spyOn(race, "relayFrame").mockImplementation((...args) => {
+      if (args[2] === RACE_CMD.NVKEY_WRITE) {
+        spy.mockRestore();
+        return Promise.reject(new Error("Partner rejected the setting."));
+      }
+      return relay(...args);
+    });
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.failed).toContainEqual(expect.objectContaining({ item: "Custom EQ Slot 1" }));
+    expect(result.restored).toContain("Custom EQ Slot 2");
+    expect(result.skipped).toContain("Active EQ Preset");
     await race.close();
   });
 

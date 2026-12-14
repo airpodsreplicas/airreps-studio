@@ -26,6 +26,7 @@ import {
 } from "./dspControls";
 import { isFactoryName } from "./identityGuard";
 import {
+  findPeqGroupIndex,
   getPeqNvkeyMap,
   preparePeqGroupUpdate,
   type PeqChipFamily,
@@ -730,7 +731,8 @@ async function restoreSettings(
   const peer = await race.getPeerDestination();
   const targetFamily = await peq.resolveChipFamily();
 
-  const registeredGroups: number[] = [];
+  const registeredGroups = new Set<number>();
+  let firstUnbackedGroup = Infinity;
   let slotFailed = false;
 
   // 1. Restore custom PEQ slots BEFORE selecting eqPresetIndex so registered custom slots exist.
@@ -746,14 +748,17 @@ async function restoreSettings(
       );
     } else {
       const map = getPeqNvkeyMap(targetFamily);
+      let missingRegistration = false;
+      let groupList: Uint8Array | undefined;
       for (const entry of snapshot.customPeqSlots) {
         assertConnected();
         const label = `Custom EQ Slot ${entry.slot}`;
         // Later additions could take the missing slot's group index.
-        if (slotFailed) {
+        if (missingRegistration) {
           skipped.push(label);
           continue;
         }
+        let registeredLocally = false;
         try {
           const coefBytes = hexToBytes(entry.coefHex);
           if (!isValidAirohaPeqBlob(coefBytes)) {
@@ -763,9 +768,11 @@ async function restoreSettings(
           const existingCoef = await race.readNvkey(nvkey, 1200).catch(() => null);
           const updatedSubset = await preparePeqGroupUpdate(race, map, nvkey);
           const { subsetNvkey } = updatedSubset;
+          registeredLocally = !updatedSubset.added;
+          groupList = updatedSubset.bytes;
 
           if (bytesEqual(existingCoef, coefBytes) && !updatedSubset.added) {
-            registeredGroups.push(updatedSubset.groupIndex);
+            registeredGroups.add(updatedSubset.groupIndex);
             unchanged.push(label);
             continue;
           }
@@ -790,6 +797,7 @@ async function restoreSettings(
                 `Earbuds rejected PEQ group NVKEY 0x${subsetNvkey.toString(16)}`,
               );
             }
+            registeredLocally = true;
             if (peer) {
               await race.relayFrame(
                 buildWriteNvkeyFrame(subsetNvkey, updatedSubset.bytes),
@@ -800,15 +808,25 @@ async function restoreSettings(
             }
           }
 
-          registeredGroups.push(updatedSubset.groupIndex);
+          registeredGroups.add(updatedSubset.groupIndex);
           restored.push(label);
         } catch (e) {
           assertConnected();
           slotFailed = true;
+          missingRegistration = !registeredLocally;
           failed.push({
             item: label,
             error: e instanceof Error ? e.message : String(e),
           });
+        }
+      }
+
+      // A manual save before retry can shift every backed-up group by one.
+      if (groupList && !slotFailed) {
+        for (let slot = 1; slot <= 4; slot++) {
+          if (snapshot.customPeqSlots.some((entry) => entry.slot === slot)) continue;
+          const index = findPeqGroupIndex(groupList, map.customCoefBase + slot - 1);
+          if (index !== undefined) firstUnbackedGroup = Math.min(firstUnbackedGroup, index);
         }
       }
     }
@@ -1144,10 +1162,12 @@ async function restoreSettings(
     const eqIdx = s.eqPresetIndex;
     // Backups have no source group map. Reject detected reordering on retry,
     // but allow multiple phases of one group to reference different slots.
-    const custom = registeredGroups.includes(eqIdx);
-    const reordered = registeredGroups.some((group, i) => i > 0 && group < registeredGroups[i - 1]);
+    const groups = [...registeredGroups];
+    const reordered = groups.some((group, i) => i > 0 && group < groups[i - 1]);
     const canSelect =
-      eqIdx === 0 || (!slotFailed && (custom ? !reordered : eqIdx < current.eqPresetCount));
+      eqIdx === 0 ||
+      (!slotFailed && eqIdx < firstUnbackedGroup &&
+        (registeredGroups.has(eqIdx) ? !reordered : eqIdx < current.eqPresetCount));
     await runSetting(
       "Active EQ Preset",
       canSelect,
