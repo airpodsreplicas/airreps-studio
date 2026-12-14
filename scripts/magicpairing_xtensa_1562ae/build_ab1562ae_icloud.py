@@ -21,6 +21,7 @@ import os
 import struct
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,9 +51,7 @@ LD      = str(TOOLCHAIN / "xtensa-esp32-elf-ld")
 OBJCOPY = str(TOOLCHAIN / "xtensa-esp32-elf-objcopy")
 READELF = str(TOOLCHAIN / "xtensa-esp32-elf-readelf")
 
-WORK_DIR   = Path("/tmp/xtensa-1562ae")
-# Never publish experimental rebuilds with the Studio website by default.
-DEFAULT_OUT_DIR = WORK_DIR / "firmware"
+WORK_DIR: Path  # Set once per CLI invocation, alongside the four output images.
 CODE_BASE  = 0x08015000
 RELAY_LOW  = 0x080151C0  # Inside 589-byte boot-stub zero padding (0x080151B4..0x08015401)
 MP_EXPAND  = 0x2000      # +8 KB (2 flash pages) into 212-274 KB unused gap before 0x19B000
@@ -659,13 +658,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Build AB1562AE Dual-Bud MagicPairing Beta FOTA Packs")
     parser.add_argument("--stock-dir", type=Path, default=DEFAULT_STOCK_DIR)
     parser.add_argument("--chimes-dir", type=Path, default=DEFAULT_CHIMES_DIR)
-    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--out-dir", type=Path, help="New build directory (default: unique temporary directory)")
     args = parser.parse_args()
 
+    global WORK_DIR
+    if args.out_dir is None:
+        args.out_dir = Path(tempfile.mkdtemp(prefix="xtensa-1562ae-")).resolve()
+    else:
+        args.out_dir = args.out_dir.resolve()
+        args.out_dir.mkdir(parents=True, exist_ok=False)
+    WORK_DIR = args.out_dir / "work"
+    WORK_DIR.mkdir()
     chimes_48k = load_chimes_48k(args.chimes_dir)
     compiled_cache: dict[str, tuple[Path, Path, dict[str, int]]] = {}
     results = [build_one(spec, args.stock_dir, chimes_48k, args.out_dir, compiled_cache) for spec in TARGET_SPECS]
     (WORK_DIR / "build_summary.json").write_text(json.dumps(results, indent=2))
+    print(f"Build directory for verifier --out-dir: {args.out_dir}")
     print(f"\nBuilt all {len(results)} AB1562AE iCloud Connect beta FOTA binaries cleanly!")
 
 

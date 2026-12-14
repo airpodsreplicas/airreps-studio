@@ -41,19 +41,18 @@ from build_max_chimes import (
 )
 from verify_max_chimes import verify_nvkey_diff, verify_rofs_diff
 from build_ab1562ae_icloud import (
-    DEFAULT_OUT_DIR,
     CODE_BASE,
     MP_EXPAND,
     OBJCOPY,
     RELAY_LOW,
     TARGET_SPECS,
     TOOLCHAIN,
-    WORK_DIR,
     TargetSpec,
     crc16_ccitt,
     get_elf_symbols,
 )
 
+WORK_DIR: Path
 OBJDUMP = str(TOOLCHAIN / "xtensa-esp32-elf-objdump")
 
 
@@ -463,12 +462,35 @@ def run_privacy_audit() -> None:
     print(f"  [PASS] Audited {checked} source files & compiled binaries: 0 personal paths or email identifiers.")
 
 
+def check_build_set(out_dir: Path) -> None:
+    work = out_dir / "work"
+    summary = work / "build_summary.json"
+    require(summary.is_file(), f"Missing completed build summary: {summary}")
+    entries = json.loads(summary.read_text())
+    require(len(entries) == len(TARGET_SPECS), "Incomplete build summary")
+    for spec, entry in zip(TARGET_SPECS, entries):
+        manifest = work / f"manifest_{spec.build_id}.json"
+        require(entry == json.loads(manifest.read_text()), f"{spec.build_id}: build manifest mismatch")
+        require(entry["build_id"] == spec.build_id and entry["file"] == spec.out_name,
+                f"{spec.build_id}: unexpected build target")
+        for suffix in ("elf", "bin"):
+            artifact = work / f"mp_{spec.c_define}.{suffix}"
+            require(artifact.is_file() and Path(entry[f"mp_{suffix}"]).resolve() == artifact,
+                    f"{spec.build_id}: expected local artifact {artifact}")
+        require(entry["full_sha256"] == sha256_hex((out_dir / spec.out_name).read_bytes()),
+                f"{spec.build_id}: image does not match this build")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Verify all 4 AB1562AE Dual-Bud MagicPairing Beta FOTA Packs")
     parser.add_argument("--stock-dir", type=Path, default=DEFAULT_STOCK_DIR)
-    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--out-dir", type=Path, required=True, help="Completed build directory printed by the builder")
     args = parser.parse_args()
 
+    global WORK_DIR
+    args.out_dir = args.out_dir.resolve()
+    WORK_DIR = args.out_dir / "work"
+    check_build_set(args.out_dir)
     run_host_unit_tests()
 
     print("\n================ 2. FIRMWARE BINARY & OPCODE/BRANCH/NVKEY/ROFS AUDIT ================")
