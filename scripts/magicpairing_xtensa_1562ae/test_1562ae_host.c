@@ -233,7 +233,7 @@ int main(void) {
         for (int i = 0; i < 16; i++) k[i] = (uint8_t)(0x10 + i);
         uint8_t siv_key[32];
         mp_kdf2_siv_key(k, siv_key);
-        const uint8_t msg[38] = "AB1562AE_MagicPairing_SIV_Test_Vector!";
+        const uint8_t msg[] = "AB1562AE_MagicPairing_SIV_Test_Vector!";
         uint8_t ct[54], dec[38];
         mp_aes_siv_encrypt(siv_key, msg, 38, ct);
         assert(mp_aes_siv_decrypt(siv_key, ct, 54, dec) == 0);
