@@ -114,7 +114,10 @@ describe("connect failure guidance", () => {
     });
     expect(html).toContain("Earbuds not in the list?");
     expect(html).toContain("Windows Settings → Bluetooth &amp; devices");
-    expect(html).toContain("0099-aabbccddeeff");
+    // Which of two same-named entries to pick depends on the chipset (HR and Huilian
+    // answer on the standard serial entry, not on the RACE one).
+    expect(html).toContain("TigerBuilder earbuds use the one ending in 0099-aabbccddeeff");
+    expect(html).toContain("Huilian and HR earbuds use the other one");
     expect(html).toContain("No compatible devices found");
     expect(html).toContain("Try again");
     expect(html).toContain("Try Connect via BLE (Beta)");

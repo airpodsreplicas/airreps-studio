@@ -269,12 +269,9 @@ export function huilianCustomEqSupport(
 ): HuilianCustomEqSupport {
   if (caps === undefined) return "checking";
   if (!caps || caps.freqCount <= 0) return "unsupported";
-  if (
-    caps.paramTypes.length > 0 &&
-    !caps.paramTypes.includes(HUILIAN_EQ_PARAM_TYPE.GAIN)
-  ) {
-    return "unsupported";
-  }
+  // An empty list counts as unsupported too: StarFun would send nothing, and
+  // `applyCustomEqGains` reads an empty list as "send every parameter type".
+  if (!caps.paramTypes.includes(HUILIAN_EQ_PARAM_TYPE.GAIN)) return "unsupported";
   return "supported";
 }
 

@@ -442,7 +442,8 @@ export function EqTab() {
           {huilian ? (
             <>
               <div className="divider my-5" />
-              <HuilianEqPresetPicker allowCustom={!hlPresetsOnly} />
+              {/* Custom and Save to Flash stay hidden until the capability read says yes. */}
+              <HuilianEqPresetPicker allowCustom={hlEq === "ready"} />
               <div className="eyebrow mb-2.5">{t("eq.builtInSoundPreset")}</div>
               <Segmented
                 label={t("eq.builtInSoundPreset")}

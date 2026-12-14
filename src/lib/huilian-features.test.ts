@@ -320,7 +320,8 @@ describe("Huilian (StarFun) extended features", () => {
     expect(huilianCustomEqSupport(undefined)).toBe("checking");
     expect(huilianCustomEqSupport(null)).toBe("unsupported");
     expect(huilianCustomEqSupport(caps({}))).toBe("supported");
-    expect(huilianCustomEqSupport(caps({ paramTypes: [] }))).toBe("supported");
+    // An empty list is not "everything": the vendor app would send nothing.
+    expect(huilianCustomEqSupport(caps({ paramTypes: [] }))).toBe("unsupported");
     expect(huilianCustomEqSupport(caps({ freqCount: 0 }))).toBe("unsupported");
     expect(
       huilianCustomEqSupport(caps({ paramTypes: [HUILIAN_EQ_PARAM_TYPE.FREQ] })),

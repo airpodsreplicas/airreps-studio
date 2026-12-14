@@ -222,7 +222,7 @@ const EN = {
   "guide.linuxRepair":
     "Still empty? Remove the earbuds in your Bluetooth settings, pair them again, then close and reopen the browser.",
   "guide.pickEntry":
-    "Back here, press Connect earbuds and pick the entry with your earbuds’ Bluetooth name. If the same name is listed twice, pick the one that ends in 0099-aabbccddeeff.",
+    "Back here, press Connect earbuds and pick the entry with your earbuds’ Bluetooth name. If the same name is listed twice, the entries are two different channels: TigerBuilder earbuds use the one ending in 0099-aabbccddeeff, Huilian and HR earbuds use the other one.",
   "guide.bleAlt":
     "Or use Connect via BLE (Beta). It works with TigerBuilder and Huilian earbuds (not HR) and does not need the serial port.",
   "guide.portOpenSummary":
@@ -1507,7 +1507,7 @@ const ZH: Record<MessageKey, string> = {
   "guide.linuxRepair":
     "仍然是空的？在蓝牙设置中移除耳机，重新配对，然后关闭并重新打开浏览器。",
   "guide.pickEntry":
-    "回到这里点击“连接耳机”，选择以你耳机蓝牙名称显示的条目。如果同一名称出现两次，请选择以 0099-aabbccddeeff 结尾的那一个。",
+    "回到这里点击“连接耳机”，选择以你耳机蓝牙名称显示的条目。如果同一名称出现两次，它们是两个不同的通道：悦虎 (TigerBuilder) 耳机请选择以 0099-aabbccddeeff 结尾的那一个，慧联 (Huilian) 和洛达 HR 耳机请选择另一个。",
   "guide.bleAlt":
     "或者使用“通过 BLE 连接 (Beta)”。它支持悦虎和慧联耳机（不支持洛达 HR），且不需要串口。",
   "guide.portOpenSummary":

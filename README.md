@@ -62,7 +62,7 @@ Instead of juggling separate, closed-source phone apps (**FlyCC**, **StarFun**, 
 If the connection fails or the device list is empty, Studio shows the next steps for your system:
 
 - **macOS:** use **Connect via macOS Bridge**. macOS stops browsers from opening the right Bluetooth channel on Huilian and older TigerBuilder (AB1562AE) earbuds, and Chrome's list often leaves paired replicas out. Studio shows the one Terminal command that starts the Bridge; leave that window open and connect again.
-- **Windows / Linux:** the list only shows earbuds that are paired and connected in the system's Bluetooth settings. Pick the entry with your earbuds' name (if it is listed twice, the one ending in `0099-aabbccddeeff`). Still empty? Remove the earbuds in Bluetooth settings, pair them again and restart the browser.
+- **Windows / Linux:** the list only shows earbuds that are paired and connected in the system's Bluetooth settings. Pick the entry with your earbuds' name. If it is listed twice, TigerBuilder earbuds use the one ending in `0099-aabbccddeeff`; Huilian and HR earbuds use the other one. Still empty? Remove the earbuds in Bluetooth settings, pair them again and restart the browser.
 - **Brave:** **Connect earbuds** works as it is. **Connect via BLE (Beta)** needs `brave://flags/#brave-web-bluetooth-api` set to *Enabled*, because Brave ships with Web Bluetooth switched off.
 
 ### Android (Chrome / Edge — no computer needed)
