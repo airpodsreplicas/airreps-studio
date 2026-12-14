@@ -561,9 +561,11 @@ export class RaceClient {
         ) {
           channel.pending.shift();
         }
-        const sent: NvkeyPendingRead = {
-          expiresAt: now + timeoutMs + NVKEY_LATE_REPLY_MS,
-        };
+        // Owed a reply for as long as the write is still on its way out: the window in
+        // which a late reply is expected only starts once the request has really left.
+        // A write that stalls past the read's own timeout would otherwise let its reply
+        // outlive the entry and be handed to a later read.
+        const sent: NvkeyPendingRead = { expiresAt: Number.POSITIVE_INFINITY };
         const forget = () => {
           const i = channel.pending.indexOf(sent);
           if (i >= 0) channel.pending.splice(i, 1);
@@ -576,10 +578,20 @@ export class RaceClient {
                 reject(new Error(`RACE response timed out after ${timeoutMs}ms`)),
               timeoutMs,
             );
+            let askAgain = false;
             this.nvkeyLive = {
               channel,
               relayed,
-              onReply: (answered, f) => resolve(mine.has(answered) ? f : null),
+              onReply: (answered, f) => {
+                if (mine.has(answered)) {
+                  resolve(f);
+                } else if (!askAgain) {
+                  // Owed to an earlier read. Decide to ask again only after the rest of
+                  // this chunk has been handled: our own reply may be right behind it.
+                  askAgain = true;
+                  queueMicrotask(() => resolve(null));
+                }
+              },
               onRelayRejected: (f) => {
                 // The connected bud refused to forward it: no reply will follow.
                 forget();
@@ -589,10 +601,15 @@ export class RaceClient {
             };
             mine.add(sent);
             channel.pending.push(sent);
-            this.sendRaw(frame).catch((e) => {
-              forget(); // never left, so nothing is owed for it
-              reject(e);
-            });
+            this.sendRaw(frame).then(
+              () => {
+                sent.expiresAt = Date.now() + timeoutMs + NVKEY_LATE_REPLY_MS;
+              },
+              (e) => {
+                forget(); // never left, so nothing is owed for it
+                reject(e);
+              },
+            );
           });
           if (reply) return reply;
           // That reply was owed to an earlier read. Ask again.

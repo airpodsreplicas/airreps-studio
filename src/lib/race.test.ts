@@ -29,8 +29,19 @@ class ScriptedTransport implements ByteTransport {
     this.discCbs.add(cb);
     return () => this.discCbs.delete(cb);
   }
+  private held: Array<() => void> | null = null;
   async write(data: Uint8Array): Promise<void> {
+    if (this.held) await new Promise<void>((go) => this.held!.push(go));
     this.sent.push(...this.parser.feed(data));
+  }
+  /** Make every write wait, as a congested serial or BLE link does, until `release()`. */
+  stall(): void {
+    this.held = [];
+  }
+  release(): void {
+    const waiting = this.held ?? [];
+    this.held = null;
+    for (const go of waiting) go();
   }
   async close(): Promise<void> {
     this.connected = false;
@@ -227,6 +238,53 @@ describe("NVKEY read replies are never handed to the wrong read", () => {
     transport.deliver(peerReply(0x09));
     expect(Array.from((await again)!)).toEqual([0x09]);
     expect(transport.sent).toHaveLength(3);
+  });
+
+  it("keeps its own reply when a late one arrives in the same chunk", async () => {
+    const joined = (...frames: Uint8Array[]) =>
+      new Uint8Array(frames.flatMap((f) => Array.from(f)));
+
+    await timeOut(race.readNvkey(0xf204));
+    const b = race.readNvkey(0xe401);
+    await flush();
+    // The late answer to 0xF204 and the answer to 0xE401, delivered as one chunk.
+    transport.deliver(joined(nvReply(0x11), nvReply(0x22)));
+    expect(Array.from((await b)!)).toEqual([0x22]);
+    // The read already has its answer, so it is not sent a second time.
+    expect(transport.readKeys()).toEqual(["0xf204", "0xe401"]);
+
+    await timeOut(race.readPeerNvkey(0xf204, PEER), 2500);
+    const peer = race.readPeerNvkey(0xe401, PEER);
+    await flush();
+    transport.deliver(joined(peerReply(0x33), peerReply(0x44)));
+    expect(Array.from((await peer)!)).toEqual([0x44]);
+    expect(transport.readKeys().slice(2)).toEqual(["peer:0xf204", "peer:0xe401"]);
+  });
+
+  it("does not let a stalled write hand its reply to a later read", async () => {
+    // The request for 0xF204 is stuck in the transport and the read gives up on it.
+    transport.stall();
+    await timeOut(race.readNvkey(0xf204));
+    expect(transport.sent).toHaveLength(0);
+    // Long after the read gave up, the write finally goes out.
+    await vi.advanceTimersByTimeAsync(NVKEY_LATE_REPLY_MS + 2000);
+    transport.release();
+    await flush();
+    expect(transport.readKeys()).toEqual(["0xf204"]);
+
+    const next = race.readNvkey(0xe401);
+    let settled = false;
+    void next.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    await flush();
+    // The earbuds answer the stuck request first. That answer is not for 0xE401.
+    transport.deliver(nvReply(0x11));
+    await flush();
+    expect(settled).toBe(false);
+    transport.deliver(nvReply(0x22));
+    expect(Array.from((await next)!)).toEqual([0x22]);
   });
 
   it("fails the waiting read when the link drops", async () => {
