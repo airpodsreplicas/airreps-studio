@@ -368,7 +368,7 @@ describe("collectDiagnostics log and redaction", () => {
     expect(out).not.toContain(proposed);
     expect(out).not.toContain(hexOf(proposed));
     expect(diagnostics.errors.map((e) => e.message)).toEqual([
-      'Could not write the serial: Read-back mismatch: expected "[serial ..2Z]", got "empty".',
+      'Could not write the serial: Read-back mismatch: expected "[serial ..]", got "empty".',
       "Write failed: [serial ..2Z] was not accepted",
     ]);
   });
@@ -378,14 +378,12 @@ describe("collectDiagnostics log and redaction", () => {
     const proposed = "CUSTOMSERIAL";
     const frame = buildWriteNvkeyFrame(0xfb01, ascii(proposed));
     log.packet({ ts: NOW - 900, dir: "tx", cmd: frame[4] | (frame[5] << 8), hex: toHex(frame), proto: "race" });
-    log.error("toast", `Could not write the serial: Read-back mismatch: expected "${proposed}", got "empty".`, NOW - 800);
+    log.error("toast", `The earbuds would not take ${proposed} as a serial`, NOW - 800);
     const { diagnostics } = collectDiagnostics(input({ session: yfySession(), log }));
     const out = JSON.stringify(diagnostics);
     expect(out.toUpperCase()).not.toContain(proposed);
     expect(out).not.toContain(hexOf(proposed));
-    expect(diagnostics.errors[0].message).toBe(
-      'Could not write the serial: Read-back mismatch: expected "[serial ..AL]", got "empty".',
-    );
+    expect(diagnostics.errors[0].message).toBe("The earbuds would not take [serial ..AL] as a serial");
   });
 
   it("masks a read-back value it could not learn because NVKEY reads overlapped", () => {
@@ -413,7 +411,7 @@ describe("collectDiagnostics log and redaction", () => {
     expect(out).not.toContain(hexOf("Abc12"));
     expect(out).not.toContain("LONGNEWSERIAL");
     expect(diagnostics.errors[0].message).toBe(
-      'Could not write the serial: Read-back mismatch: expected "[serial ..AL]", got "[serial ..12]".',
+      'Could not write the serial: Read-back mismatch: expected "[serial ..]", got "[serial ..]".',
     );
   });
 

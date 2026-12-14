@@ -57,12 +57,14 @@ const SERIAL_AFTER_KEYWORD =
 const QUOTED_AFTER_COMPARISON =
   /((?<![A-Za-z])(?:expected|got|wrote|sent|received|read[ -]?back)\s*:?\s*["'“‘])([^"'“”‘’\s]{6,40})(?=["'”’])/gi;
 /**
- * `Read-back mismatch: expected "X", got "Y"` is what a failed serial write says.
- * Both values are identity data whatever they look like (a five-character read-back,
- * a serial made of letters only), so in such a line every quoted value is masked.
+ * `Read-back mismatch: expected "X", got "Y".` is what a failed serial write says.
+ * Both values are identity data whatever they contain: five characters, letters
+ * only, quotes or brackets of their own. So the detail is not parsed. Everything
+ * from `expected` to the end of the line is replaced, before any other rule runs.
  */
-const READBACK_MISMATCH = /read[ -]?back mismatch/i;
-const QUOTED_VALUE = /(["“])([^"“”]{1,60})(["”])/g;
+const READBACK_MISMATCH = /(read[ -]?back mismatch)\s*:\s*expected\b([^\n]*)/gi;
+/** The app's own wording when the earbuds returned nothing: worth keeping. */
+const READBACK_GOT_NOTHING = /,\s*got\s+"empty"\.?\s*$/;
 /** Stand-alone Apple-style serial: 10–12 upper-case letters and digits, both present. */
 const SERIAL_APPLE_STYLE =
   /(?<![A-Za-z0-9_.-])(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,12}(?![A-Za-z0-9_-])/g;
@@ -194,10 +196,15 @@ export class Redactor {
   /** Mask identifiers inside free-form text: log lines, error messages, what the user typed. */
   text(input: string): string {
     if (!input) return input;
-    let out = input;
     const count = () => {
       this.masked++;
     };
+    let out = input.replace(READBACK_MISMATCH, (_m, lead: string, detail: string) => {
+      const nothing = READBACK_GOT_NOTHING.test(detail);
+      count();
+      if (!nothing) count();
+      return `${lead}: expected "[serial ..]", got ${nothing ? '"empty"' : '"[serial ..]"'}.`;
+    });
     for (const { re, replace } of this.knownText) {
       out = out.replace(re, (m) => {
         count();
@@ -227,14 +234,6 @@ export class Redactor {
       count();
       return `${lead}${maskSerial(value)}`;
     });
-    if (READBACK_MISMATCH.test(out)) {
-      out = out.replace(QUOTED_VALUE, (m, open: string, value: string, close: string) => {
-        // "empty" is the app's own word for no value; bracketed text is already masked.
-        if (value === "empty" || value.startsWith("[")) return m;
-        count();
-        return `${open}${maskSerial(value)}${close}`;
-      });
-    }
     out = out.replace(QUOTED_AFTER_COMPARISON, (m, lead: string, value: string) => {
       if (!/[0-9]/.test(value)) return m;
       count();

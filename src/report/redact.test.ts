@@ -95,8 +95,8 @@ describe("Redactor.text: serial numbers and other identifiers", () => {
 
   it("masks the values a failed read-back quotes, but not file-format words", () => {
     const r = new Redactor();
-    expect(r.text('Read-back mismatch: expected "GMPHK302SKG0000UHZ", got "empty".')).toBe(
-      'Read-back mismatch: expected "[serial ..HZ]", got "empty".',
+    expect(r.text('Verify failed: expected "GMPHK302SKG0000UHZ", got "empty".')).toBe(
+      'Verify failed: expected "[serial ..HZ]", got "empty".',
     );
     expect(r.text("expected 'ab12cd34ef56gh78', got 'zz98yy76'")).toBe(
       "expected '[serial ..78]', got '[serial ..76]'",
@@ -110,23 +110,43 @@ describe("Redactor.text: serial numbers and other identifiers", () => {
     }
   });
 
-  it("masks both values of a read-back mismatch, whatever they look like", () => {
-    const r = new Redactor({ serials: ["KNOWNSERIAL"] });
-    expect(r.text('Read-back mismatch: expected "LONGNEWSERIAL", got "Abc12".')).toBe(
-      'Read-back mismatch: expected "[serial ..AL]", got "[serial ..12]".',
-    );
+  it("masks both values of a read-back mismatch, whatever they contain", () => {
+    const masked = 'Read-back mismatch: expected "[serial ..]", got "[serial ..]".';
+    for (const [expected, got] of [
+      ["LONGNEWSERIAL", "Abc12"], // short, mixed case
+      ["abcd", "My Buds"], // letters only, a space
+      ["NEWSERIAL", 'x"PRIVATEVALUE'], // a quote of its own
+      ["NEWSERIAL", "[PRIVATEVALUE]"], // looks like a placeholder
+      ['a", got "empty', "PRIVATEVALUE"], // tries to pass as the app's "empty"
+    ]) {
+      const r = new Redactor();
+      const line = `Read-back mismatch: expected "${expected}", got "${got}".`;
+      expect(r.text(line), line).toBe(masked);
+      expect(r.masked).toBe(2);
+    }
+    // "empty" is the app's own word for no value, and is kept.
+    const r = new Redactor();
     expect(r.text('Write failed: Read-back mismatch: expected "abcd", got "empty".')).toBe(
       'Write failed: Read-back mismatch: expected "[serial ..]", got "empty".',
     );
-    // A value the session already knew is masked once, not twice.
-    const before = r.masked;
-    expect(r.text('Readback mismatch: expected "KNOWNSERIAL", got "My Buds".')).toBe(
-      'Readback mismatch: expected "[serial ..AL]", got "[serial ..ds]".',
+    expect(r.masked).toBe(1);
+  });
+
+  it("recognises a read-back mismatch even when a known identifier would rewrite the phrase", () => {
+    // A Bluetooth name of "Read" must not turn the phrase into something the rule misses.
+    const r = new Redactor({ names: ["Read"], serials: ["back"] });
+    const out = r.text('Read-back mismatch: expected "LONGNEWSERIAL", got "Abc12".');
+    expect(out).not.toContain("Abc12");
+    expect(out).not.toContain("LONGNEWSERIAL");
+    expect(out).toContain('expected "[serial ..]", got "[serial ..]".');
+  });
+
+  it("only rewrites the mismatch detail, not the lines around it", () => {
+    const r = new Redactor();
+    const text = 'It said read-back mismatch twice.\nRead-back mismatch: expected "A1B2", got "C3D4".\nThen the "Connect" button stopped working.';
+    expect(r.text(text)).toBe(
+      'It said read-back mismatch twice.\nRead-back mismatch: expected "[serial ..]", got "[serial ..]".\nThen the "Connect" button stopped working.',
     );
-    expect(r.masked - before).toBe(2);
-    // Quotes in ordinary lines are left alone.
-    const plain = 'The "Connect" button does nothing and the popup says "AirPods Pro".';
-    expect(r.text(plain)).toBe(plain);
   });
 
   it("masks Apple-style serials that stand alone", () => {
