@@ -3,7 +3,7 @@
  *   npx vite-node scripts/flash-cli.ts -- probe <bt-addr>
  *   npx vite-node scripts/flash-cli.ts -- audit <bt-addr>
  *   npx vite-node scripts/flash-cli.ts -- rename <bt-addr> <name>
- *   npx vite-node scripts/flash-cli.ts -- flash <bt-addr> <file.bin> [--commit] [--log path]
+ *   npx vite-node scripts/flash-cli.ts -- flash <bt-addr> <file.bin> [--commit] [--log path] [--project code]
  * Talks to the earbuds through scripts/rfcomm_bridge.py (macOS IOBluetooth, RFCOMM 21).
  */
 import { spawn } from "node:child_process";
@@ -235,8 +235,18 @@ async function main() {
   const data = new Uint8Array(readFileSync(file));
   const pkg = await parseFotaPackage(data);
   console.log("package:", pkg.version, "sha ok:", pkg.sha256Valid);
+  // The flasher refuses a device whose model or battery level is unknown, so read both the
+  // way the app does. `--project <code>` is the typed recovery confirmation for earbuds
+  // that cannot report their version; it has to equal the package's project.
+  const { YfyDevice } = await import("../src/lib/yfy");
+  const { info } = await new YfyDevice(race).handshakeAndRead();
+  console.log("device:", info.firmwareVersion, "battery:", info.batteryLeft, info.batteryRight);
+  const projectArg = args.includes("--project") ? args[args.indexOf("--project") + 1] : null;
   let lastMsg = "";
-  const { commit } = await flashTwsFota(race, data, null, null, {
+  const { commit } = await flashTwsFota(race, data, info.batteryLeft, info.batteryRight, {
+    expectedDeviceVersion: info.firmwareVersion,
+    fallbackPkgHint: path.basename(file),
+    recoveryProjectConfirmation: projectArg,
     onProgress: (p) => {
       if (p.message !== lastMsg) {
         lastMsg = p.message;
