@@ -192,6 +192,9 @@ const ADVISORY_KEYS: Record<FirmwareAdvisory, MessageKey> = {
   emulationOnly: "firmware.advisoryEmulationOnly",
   arcadeLoudChimes: "firmware.advisoryArcadeChimes",
   patchedFallback: "firmware.advisoryPatchedFallback",
+  chimesAndNameOnly: "firmware.advisoryChimesAndNameOnly",
+  chimesOnly: "firmware.advisoryChimesOnly",
+  nameFixOnly: "firmware.advisoryNameFixOnly",
 };
 
 /** Known limits of a catalog build, always visible and never truncated. */

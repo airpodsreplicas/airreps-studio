@@ -56,9 +56,76 @@ describe("firmware catalog honesty", () => {
       expect(text).toMatch(/H25/);
       expect(text).toMatch(/S505/);
     }
+    // Not merely "withdrawn": the sibling build left one unit with faults a stock
+    // reflash did not repair, and the line says so.
     expect(MESSAGES.en["firmware.advisoryIcloudBeta"]).toMatch(
-      /Not confirmed on real hardware.*withdrawn after a user reported problems/,
+      /Not confirmed on real hardware.*withdrawn after it caused lasting problems on one user’s headset.*ANC button and head detection stopped working.*stock firmware back did not restore them/,
     );
+    expect(MESSAGES.zh["firmware.advisoryIcloudBeta"]).toMatch(
+      /已撤回.*无法恢复的问题.*刷回原厂固件后也没有恢复/,
+    );
+  });
+
+  it("says plainly what the chime and name packs contain and that they have no iCloud Connect", () => {
+    const expected: Record<string, string> = {
+      "h25-25.13-ultra-chimes": "chimesAndNameOnly",
+      "s505-505.190-ultra-chimes": "chimesAndNameOnly",
+      "s62-62.15-ultra-chimes": "chimesAndNameOnly",
+      "s65-65.6-ultra-chimes": "chimesAndNameOnly",
+      "s45-45.153-ultra-chimes": "chimesAndNameOnly",
+      "s235-235.138-ultra-chimes": "chimesAndNameOnly",
+      "h230-230.5-ultra-chimes-fs": "chimesOnly",
+      "h20-20.126-ultra-chimes-fs": "chimesOnly",
+      "huilian-h2sultra-ultra-chimes": "chimesOnly",
+      "huilian-h2spro-ultra-chimes": "chimesOnly",
+      "huilian-a10-ultra-chimes": "chimesOnly",
+      "huilian-a8-ultra-chimes": "chimesOnly",
+      "huilian-a6pro-ultra-chimes": "chimesOnly",
+      "h230-230.5-ultra-name": "nameFixOnly",
+      "h20-20.126-ultra-name": "nameFixOnly",
+      "h20-20.125-ultra-name": "nameFixOnly",
+    };
+    // Every pack that carries the ULTRA tag without the pairing module is covered:
+    // nothing named "chimes" or "name" is left without the line.
+    const packs = COMMUNITY_FIRMWARES.filter((f) =>
+      /-ultra-(?:chimes|name)(?:-fs)?$/.test(f.id),
+    );
+    expect(packs.map((f) => f.id).sort()).toEqual(Object.keys(expected).sort());
+    for (const pack of packs) {
+      expect(pack.advisories, pack.id).toEqual([expected[pack.id]]);
+      expect(pack.features, pack.id).toContain("Does not include iCloud Connect");
+      expect(pack.version, pack.id).toMatch(/ULTRA/);
+      // The pack's own text never claims the feature.
+      expect(
+        [pack.notes, ...pack.features.filter((f) => !/^Does not include/.test(f))].join("\n"),
+        pack.id,
+      ).not.toMatch(/iCloud Connect|MagicPairing/i);
+    }
+    // The builds that do include it are not labelled as lacking it.
+    for (const id of ["s865-865.10-ultra", "s705-705.59-ultra", "s605-605.27-ultra"]) {
+      expect(entry(id).advisories ?? [], id).not.toEqual(
+        expect.arrayContaining(["chimesAndNameOnly"]),
+      );
+      expect(entry(id).features, id).not.toContain("Does not include iCloud Connect");
+    }
+    const en = MESSAGES.en;
+    expect(en["firmware.advisoryChimesAndNameOnly"]).toMatch(
+      /^Contains new chimes and the default-name fix, nothing else\. It does not include iCloud Connect/,
+    );
+    expect(en["firmware.advisoryChimesOnly"]).toMatch(
+      /^Contains new chimes, nothing else\. It does not include iCloud Connect/,
+    );
+    expect(en["firmware.advisoryNameFixOnly"]).toMatch(
+      /^Contains the default-name fix, nothing else\. It does not include iCloud Connect or new chimes/,
+    );
+    for (const key of [
+      "firmware.advisoryChimesAndNameOnly",
+      "firmware.advisoryChimesOnly",
+      "firmware.advisoryNameFixOnly",
+    ] as const) {
+      expect(MESSAGES.zh[key], key).toMatch(/不包含 iCloud Connect/);
+      expect(MESSAGES.zh[key], key).toMatch(/ULTRA/);
+    }
   });
 
   it("keeps the S62 and S65 iCloud Connect betas out of the catalog and unflashable", async () => {
@@ -198,7 +265,7 @@ describe("firmware catalog honesty", () => {
         }),
       );
       const count = (key: keyof typeof MESSAGES.en) =>
-        html.split(MESSAGES[locale][key].slice(0, 12)).length - 1;
+        html.split(MESSAGES[locale][key].slice(0, 20)).length - 1;
       expect(count("firmware.advisoryIcloudBeta"), locale).toBe(5);
       // The withheld S62 and S65 betas are not rendered anywhere.
       expect(html, locale).not.toMatch(/62\.15\.ULTRA_ICLOUD|65\.6\.ULTRA_ICLOUD/);
@@ -208,6 +275,9 @@ describe("firmware catalog honesty", () => {
       expect(count("firmware.advisoryEmulationOnly"), locale).toBe(1);
       expect(count("firmware.advisoryArcadeChimes"), locale).toBe(1);
       expect(count("firmware.advisoryPatchedFallback"), locale).toBe(1);
+      expect(count("firmware.advisoryChimesAndNameOnly"), locale).toBe(6);
+      expect(count("firmware.advisoryChimesOnly"), locale).toBe(7);
+      expect(count("firmware.advisoryNameFixOnly"), locale).toBe(3);
     }
   });
 });

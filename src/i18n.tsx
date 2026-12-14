@@ -1095,13 +1095,19 @@ const EN = {
   "firmware.badgeBeta": "Experimental Beta",
   // Catalog advisories (what to know before choosing a build)
   "firmware.advisoryIcloudBeta":
-    "Not confirmed on real hardware. A sibling build of this iCloud Connect module for two other models (AirPods Max V3 H25 and Pro 2 V5.2 S505) was withdrawn after a user reported problems.",
+    "Not confirmed on real hardware. A sibling build of this iCloud Connect module for two other models (AirPods Max V3 H25 and Pro 2 V5.2 S505) was withdrawn after it caused lasting problems on one user’s headset: the ANC button and head detection stopped working, and flashing the stock firmware back did not restore them.",
   "firmware.advisoryEmulationOnly":
     "Verified in an emulator only. Not yet confirmed on real earbuds.",
   "firmware.advisoryArcadeChimes":
     "Built before the chime fixes and not rebuilt since: its chimes start without a lead-in and play about 7 dB louder than stock.",
   "firmware.advisoryPatchedFallback":
     "The fallback if ULTRA misbehaves: popup unlock and name fix only, without the iCloud Connect pairing module.",
+  "firmware.advisoryChimesAndNameOnly":
+    "Contains new chimes and the default-name fix, nothing else. It does not include iCloud Connect: “ULTRA” in the version only marks a community build.",
+  "firmware.advisoryChimesOnly":
+    "Contains new chimes, nothing else. It does not include iCloud Connect: “ULTRA” in the version only marks a community build.",
+  "firmware.advisoryNameFixOnly":
+    "Contains the default-name fix, nothing else. It does not include iCloud Connect or new chimes: “ULTRA” in the version only marks a community build.",
   "firmware.advisoryBeforeFlash": "Before you flash this build",
   "firmware.whatsNew": "What’s new in this build",
   "firmware.auditionChimes": "Audition chimes",
@@ -2292,12 +2298,18 @@ const ZH: Record<MessageKey, string> = {
   "firmware.badgeBeta": "实验性测试版",
   // Catalog advisories (what to know before choosing a build)
   "firmware.advisoryIcloudBeta":
-    "尚未在真机上确认。同一 iCloud Connect 模块面向另外两款机型（AirPods Max V3 H25 与 Pro 2 V5.2 S505）的版本，在用户反馈问题后已撤回。",
+    "尚未在真机上确认。同一 iCloud Connect 模块面向另外两款机型（AirPods Max V3 H25 与 Pro 2 V5.2 S505）的版本已撤回：它让一位用户的头戴式耳机出现了无法恢复的问题，降噪按键和佩戴检测失效，刷回原厂固件后也没有恢复。",
   "firmware.advisoryEmulationOnly": "仅在模拟器中验证过，尚未在真机上确认。",
   "firmware.advisoryArcadeChimes":
     "此版本早于提示音修复，之后没有重新构建：提示音开头没有前置静音，音量比原厂约高 7 dB。",
   "firmware.advisoryPatchedFallback":
     "ULTRA 出现问题时的备用版本：只有弹窗解锁和名称修复，不含 iCloud Connect 配对模块。",
+  "firmware.advisoryChimesAndNameOnly":
+    "只包含新的提示音和默认名称修复，没有其他改动。不包含 iCloud Connect：版本号里的“ULTRA”只表示这是社区版本。",
+  "firmware.advisoryChimesOnly":
+    "只包含新的提示音，没有其他改动。不包含 iCloud Connect：版本号里的“ULTRA”只表示这是社区版本。",
+  "firmware.advisoryNameFixOnly":
+    "只包含默认名称修复，没有其他改动。不包含 iCloud Connect，也不含新的提示音：版本号里的“ULTRA”只表示这是社区版本。",
   "firmware.advisoryBeforeFlash": "刷入此版本前请注意",
   "firmware.whatsNew": "本版更新内容",
   "firmware.auditionChimes": "试听提示音",
