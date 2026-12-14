@@ -488,21 +488,25 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
-  it.each([false, true])("checks whether a failed slot shares the requested group (shared: %s)", async (shared) => {
+  it.each(["shared", "independent", "factory", "stale"])("checks a %s preset after another slot fails", async (layout) => {
     const transport = new DemoTransport("865.8");
     const race = new RaceClient(transport);
     const yfy = new YfyDevice(race);
     const peq = new PeqController(race, "ab157x");
     const { info } = await yfy.handshakeAndRead();
     const { groupBase, coefBase, customCoefBase } = PEQ_NVKEY_AB157X;
-    const groups = shared
-      ? new Uint8Array([1, 0, 2, 0, 0, 0, 0x2c, 0xe4, 1, 0, 0x2d, 0xe4])
-      : upsertPeqSubsetNvkey(null, coefBase).bytes;
+    const groups = layout === "factory"
+      ? upsertPeqSubsetNvkey(null, coefBase).bytes
+      : new Uint8Array([1, 0, 2, 0, 0, 0, layout === "shared" ? 0x2c : 0x10, 0xe4, 1, 0, 0x2d, 0xe4]);
     await race.writeNvkey(groupBase, groups);
     transport.peerNvkeys.set(groupBase, groups);
     await peq.saveCustomSlot(1, createDefaultBands());
-    if (shared) await peq.saveCustomSlot(2, createDefaultBands());
+    if (layout !== "factory") await peq.saveCustomSlot(2, createDefaultBands());
     const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    if (layout === "independent" || layout === "stale") {
+      backup.customPeqSlots = backup.customPeqSlots!.filter((entry) => entry.slot === 1);
+    }
+    if (layout === "stale") transport.peerNvkeys.delete(customCoefBase + 1);
     backup.settings = { eqPresetIndex: 1 };
     const read = race.readPeerNvkey.bind(race);
     vi.spyOn(race, "readPeerNvkey").mockImplementation((key, peer) =>
@@ -510,7 +514,7 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     );
     const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
     expect(result.failed).toContainEqual(expect.objectContaining({ item: "Custom EQ Slot 1" }));
-    if (shared) {
+    if (layout === "shared" || layout === "stale") {
       expect(result.skipped).toContain("Active EQ Preset");
       expect(result.settings.eqPresetIndex).not.toBe(1);
     } else {

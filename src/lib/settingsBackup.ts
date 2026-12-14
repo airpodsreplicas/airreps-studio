@@ -667,16 +667,20 @@ async function readExistingGroup(
   const groups = await read(parsePeqAudioPathSubsetKey(path, map.groupBase));
   if (!groups || groups.length < 2) return null;
   const group = parsePeqGroups(groups)[index - 1];
-  // Studio custom groups contain one phase with ID zero.
-  if (!group || group.byteLength !== 4 || group.getUint16(0, true) !== 0) return null;
-  const key = group.getUint16(2, true);
-  if (key >= map.coefBase && key < map.customCoefBase) {
-    return { key, slot: null, bytes: null };
+  if (!group?.byteLength) return null;
+  const coefficients = new Map<number, Uint8Array>();
+  for (let offset = 2; offset < group.byteLength; offset += 4) {
+    const key = group.getUint16(offset, true);
+    if (key >= map.coefBase && key < map.customCoefBase) continue;
+    const slot = key - map.customCoefBase + 1;
+    if (slot < 1 || slot > 4) return null;
+    if (coefficients.has(slot)) continue;
+    const bytes = await read(key);
+    if (!isValidAirohaPeqBlob(bytes)) return null;
+    coefficients.set(slot, bytes);
   }
-  const slot = key - map.customCoefBase + 1;
-  if (slot < 1 || slot > 4) return null;
-  const bytes = await read(key);
-  return isValidAirohaPeqBlob(bytes) ? { key, slot, bytes } : null;
+  const phases = new Uint8Array(group.buffer, group.byteOffset, group.byteLength);
+  return { phases, coefficients };
 }
 
 /**
@@ -1268,16 +1272,20 @@ async function restoreSettings(
       const group = await readExistingGroup((key) => race.readNvkey(key), targetFamily, eqIdx)
         .catch(() => null);
       // A failed slot restore must not activate the previous contents of that slot.
-      const attempted = options.restoreCustomPeq !== false &&
-        snapshot.customPeqSlots?.some((entry) => entry.slot === group?.slot);
-      if (group && !attempted) {
+      const failedDependency = options.restoreCustomPeq !== false &&
+        snapshot.customPeqSlots?.some(({ slot }) =>
+          group?.coefficients.has(slot) &&
+          !confirmedKeys.has(getPeqNvkeyMap(targetFamily).customCoefBase + slot - 1),
+        );
+      if (group && !failedDependency && (group.coefficients.size || eqIdx < current.eqPresetCount)) {
         const partner = peer
           ? await readExistingGroup((key) => race.readPeerNvkey(key, peer), targetFamily, eqIdx)
               .catch(() => null)
           : group;
-        inRange = partner?.key === group.key && (group.slot === null
-          ? eqIdx < current.eqPresetCount
-          : bytesEqual(partner.bytes, group.bytes));
+        inRange = !!partner && bytesEqual(partner.phases, group.phases) &&
+          Array.from(group.coefficients).every(([slot, bytes]) =>
+            bytesEqual(partner.coefficients.get(slot) ?? null, bytes),
+          );
       }
     }
     await runSetting(
