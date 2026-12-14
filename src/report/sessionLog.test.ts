@@ -140,6 +140,9 @@ describe("SessionLog identity-frame classification", () => {
     expect(late.maskFrom).toBe(8);
     // Which reply is which cannot be told apart, so the second is masked as well.
     expect(second.maskFrom).toBe(8);
+    // Neither is remembered as an identifier: one of them is the firmware version,
+    // and masking that everywhere would cost the report its most useful field.
+    expect(log.knownIdentifiers().serials).toEqual([]);
   });
 
   it("masks both replies when they come back in the other order", () => {
@@ -268,6 +271,9 @@ describe("SessionLog identity-frame classification", () => {
     // A serial read back, padded with NULs, and names in name fields.
     log.packet(race("tx", buildReadNvkeyFrame(0xfb17)));
     log.packet(race("rx", nvkeyReply(new Uint8Array([...ascii("OLDLEFT0042"), 0, 0, 0]))));
+    // A serial field is taken at its word: no digit needed, spaces allowed.
+    log.packet(race("tx", buildWriteNvkeyFrame(0xfb01, ascii("CUSTOMSERIAL"))));
+    log.packet({ ts: 1, dir: "rx", cmd: 0x4154, hex: toHex(ascii("SNR=RIGHT BUD")), proto: "hr" });
     log.packet(race("tx", buildWriteNvkeyFrame(0xf203, ascii("Maria's AirPods"))));
     log.packet({ ts: 1, dir: "rx", cmd: 0x4154, hex: toHex(ascii("CA=Workshop Buds")), proto: "hr" });
     // Not learned: stock names, binary values, values of safe keys, text in a non-name field.
@@ -280,11 +286,11 @@ describe("SessionLog identity-frame classification", () => {
 
     expect(log.knownIdentifiers()).toEqual({
       addresses: [],
-      serials: ["GMPHK302SKG0000UHZ", "LEFT0001", "HLSERIAL001", "OLDLEFT0042"],
+      serials: ["GMPHK302SKG0000UHZ", "LEFT0001", "HLSERIAL001", "OLDLEFT0042", "CUSTOMSERIAL", "RIGHT BUD"],
       names: ["Maria's AirPods", "Workshop Buds"],
     });
     log.clear();
-    expect(log.knownIdentifiers().serials).toHaveLength(4);
+    expect(log.knownIdentifiers().serials).toHaveLength(6);
   });
 
   it("keeps learned values from crowding out the ones the session reported", () => {

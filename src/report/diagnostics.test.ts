@@ -373,6 +373,21 @@ describe("collectDiagnostics log and redaction", () => {
     ]);
   });
 
+  it("masks a proposed serial made of letters only, which no pattern could recognise", () => {
+    const log = new SessionLog();
+    const proposed = "CUSTOMSERIAL";
+    const frame = buildWriteNvkeyFrame(0xfb01, ascii(proposed));
+    log.packet({ ts: NOW - 900, dir: "tx", cmd: frame[4] | (frame[5] << 8), hex: toHex(frame), proto: "race" });
+    log.error("toast", `Could not write the serial: Read-back mismatch: expected "${proposed}", got "empty".`, NOW - 800);
+    const { diagnostics } = collectDiagnostics(input({ session: yfySession(), log }));
+    const out = JSON.stringify(diagnostics);
+    expect(out.toUpperCase()).not.toContain(proposed);
+    expect(out).not.toContain(hexOf(proposed));
+    expect(diagnostics.errors[0].message).toBe(
+      'Could not write the serial: Read-back mismatch: expected "[serial ..AL]", got "empty".',
+    );
+  });
+
   it("keeps what maintainers need: order, direction, command, length, safe payloads", () => {
     const { diagnostics } = collectDiagnostics(input({ session: yfySession(), log: busyLog() }));
     const [fwReq, fwRep, , serialRep, vendor, btAddr, hrSerial, hrBattery, hlMac, error, warning] = diagnostics.log;

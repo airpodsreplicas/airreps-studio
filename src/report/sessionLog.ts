@@ -82,6 +82,17 @@ const RACE_TYPE_REQUEST = 0x5a;
 const RACE_BLUETOOTH_SAFE = new Set([0x0c02, 0x0cd4, 0x0cd6]);
 /** Bluetooth name, LE name and the name shown to Apple devices. */
 const RACE_NAME_NVKEYS = new Set([0xf203, 0xf202, 0x3901]);
+/** Case, left and right serial. */
+const RACE_SERIAL_NVKEYS = new Set([0xfb01, 0xfb17, 0xfb18]);
+
+/** What an identity field holds, when the protocol tells us. */
+type IdentityField = "serial" | "name" | "unknown";
+
+function raceIdentityField(keys: number[]): IdentityField {
+  if (keys.some((k) => RACE_SERIAL_NVKEYS.has(k))) return "serial";
+  if (keys.some((k) => RACE_NAME_NVKEYS.has(k))) return "name";
+  return "unknown";
+}
 
 /**
  * NVKEYs whose contents are settings or tuning data. Anything else (serials,
@@ -109,6 +120,8 @@ export function isSafeNvkey(key: number): boolean {
 /** Huilian 0xC0 commands that read or write the address, device id, serial or name. */
 const HUILIAN_IDENTITY_CMDS = new Set([0xc006, 0xc007, 0xc051, 0xc054, 0xc061, 0xc064]);
 const HUILIAN_NAME_CMDS = new Set([0xc054, 0xc064]);
+/** Device id and serial, read and write. */
+const HUILIAN_SERIAL_CMDS = new Set([0xc007, 0xc051, 0xc061]);
 
 /** HR `KEY=VALUE` lines whose value is a serial, the Bluetooth name or the address tag. */
 const HR_IDENTITY_LINE = /^(?:AT\+)?(SN[LR]?|CA|CB)=/i;
@@ -172,6 +185,8 @@ export class SessionLog {
     direct: [],
     relay: [],
   };
+  /** Set once replies and requests stopped lining up one to one; cleared when nothing is waiting. */
+  private nvkeyOutOfStep: Record<"direct" | "relay", boolean> = { direct: false, relay: false };
 
   constructor(
     private readonly capacity = SESSION_LOG_CAPACITY,
@@ -188,10 +203,11 @@ export class SessionLog {
   /**
    * Remember the value of an identity field (a serial being written, a name read
    * back) so it is masked wherever else it turns up, such as in the error message
-   * of a write that failed. Only readable text is kept: something with a digit and
-   * no spaces counts as a serial, anything else in a name field as a name.
+   * of a write that failed. Only readable text is kept. A serial field is taken at
+   * its word, whatever it contains (`CUSTOMSERIAL` is a valid serial); in a field
+   * of unknown meaning only something with a digit and no spaces counts.
    */
-  private learnIdentity(valueHex: string, nameField: boolean): void {
+  private learnIdentity(valueHex: string, field: IdentityField): void {
     const text = identityText(valueHex);
     if (!text) return;
     const remember = (set: Set<string>) => {
@@ -199,9 +215,10 @@ export class SessionLog {
       set.add(text);
       if (set.size > LEARNED_CAPACITY) set.delete(set.values().next().value as string);
     };
-    if (text.length >= 4 && /^[!-~]+$/.test(text) && /[0-9]/.test(text)) {
+    const serialLike = text.length >= 4 && /^[!-~]+$/.test(text) && /[0-9]/.test(text);
+    if (field === "serial" ? text.length >= 4 : serialLike) {
       remember(this.learnedSerials);
-    } else if (nameField && !isGenericDeviceName(text)) {
+    } else if (field === "name" && !isGenericDeviceName(text)) {
       remember(this.learnedNames);
     }
   }
@@ -235,12 +252,13 @@ export class SessionLog {
       if (type !== RACE_TYPE_REQUEST || total < payload + 2) return undefined;
       const key = u16le(hex, payload);
       if (isSafeNvkey(key)) return undefined;
-      this.learnIdentity(hex.slice((payload + 2) * 2), RACE_NAME_NVKEYS.has(key));
+      this.learnIdentity(hex.slice((payload + 2) * 2), raceIdentityField([key]));
       return payload + 2;
     }
     if (cmd === RACE_NVKEY_READ) {
       const pending = this.pendingNvkey[channel].filter((p) => ts - p.ts <= NVKEY_PENDING_TTL_MS);
       this.pendingNvkey[channel] = pending;
+      if (pending.length === 0) this.nvkeyOutOfStep[channel] = false;
       if (type === RACE_TYPE_REQUEST) {
         if (total >= payload + 2) {
           pending.push({ key: u16le(hex, payload), ts });
@@ -252,12 +270,19 @@ export class SessionLog {
       // request still waiting is for a safe key: after a timeout, a late reply to a
       // serial read must not pass as the answer to the firmware-version read that
       // followed it. A reply with no request waiting is masked too.
-      const safe = pending.length > 0 && pending.every((p) => isSafeNvkey(p.key));
-      const nameField = pending.some((p) => RACE_NAME_NVKEYS.has(p.key));
+      const waiting = pending.map((p) => p.key);
+      const safe = waiting.length > 0 && waiting.every(isSafeNvkey);
       this.settleNvkeyRead(pending);
       if (safe) return undefined;
       if (total <= payload + 2) return undefined;
-      this.learnIdentity(hex.slice((payload + 2) * 2), nameField);
+      // Learn the value only when it certainly belongs to one identity key. While
+      // several reads overlap, this may be the reply to a safe one (a firmware
+      // version, say), and remembering that as an identifier would blank it
+      // everywhere in the report. The frame itself is masked either way.
+      if (waiting.length > 1) this.nvkeyOutOfStep[channel] = true;
+      if (waiting.length === 1 && !this.nvkeyOutOfStep[channel]) {
+        this.learnIdentity(hex.slice((payload + 2) * 2), raceIdentityField(waiting));
+      }
       return payload + 2;
     }
     return undefined;
@@ -277,7 +302,10 @@ export class SessionLog {
     if (proto === "race") return this.classifyRace(hex, 0, input.ts, "direct");
     if (proto === "huilian") {
       if (!HUILIAN_IDENTITY_CMDS.has(input.cmd) || hex.length / 2 <= 3) return undefined;
-      this.learnIdentity(hex.slice(6), HUILIAN_NAME_CMDS.has(input.cmd));
+      this.learnIdentity(
+        hex.slice(6),
+        HUILIAN_SERIAL_CMDS.has(input.cmd) ? "serial" : HUILIAN_NAME_CMDS.has(input.cmd) ? "name" : "unknown",
+      );
       return 3;
     }
     const line = hexToAscii(hex);
@@ -289,7 +317,7 @@ export class SessionLog {
       const comma = line.indexOf(",", m[0].length);
       return comma >= 0 ? comma + 1 : undefined;
     }
-    this.learnIdentity(hex.slice(m[0].length * 2), field === "CA");
+    this.learnIdentity(hex.slice(m[0].length * 2), field === "CA" ? "name" : "serial");
     return m[0].length;
   }
 
@@ -421,6 +449,7 @@ export class SessionLog {
     this.entries = [];
     this.errorEntries = [];
     this.pendingNvkey = { direct: [], relay: [] };
+    this.nvkeyOutOfStep = { direct: false, relay: false };
   }
 }
 
