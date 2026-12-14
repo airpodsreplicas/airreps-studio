@@ -867,6 +867,20 @@ describe("AB157x vs AB1562 PEQ persistence & biquad sign convention", () => {
       .toThrow(/incomplete EQ preset list/i);
   });
 
+  it.each([
+    [2, 0, 1, 0, 0, 0, 0x2c, 0xe4],
+    [1, 0, 2, 0, 0, 0, 0x2c, 0xe4],
+  ])("rejects a truncated list even after finding the slot (header %i)", async (...bytes) => {
+    const transport = new MockRaceTransport();
+    const race = new RaceClient(transport);
+    const peq = new PeqController(race, "ab157x");
+    transport.agentNvkeys.set(PEQ_NVKEY_AB157X.groupBase, new Uint8Array(bytes));
+    const write = vi.spyOn(race, "writeNvkey");
+    await expect(peq.saveCustomSlot(1, createDefaultBands())).rejects.toThrow(/incomplete EQ preset list/i);
+    expect(write).not.toHaveBeenCalled();
+    await race.close();
+  });
+
   it.each(["audioPath", "groupBase"] as const)(
     "leaves existing EQ slots intact when the %s read times out",
     async (key) => {

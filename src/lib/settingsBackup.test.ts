@@ -186,34 +186,94 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
-  it("can activate a newly registered group beyond the reported preset count", async () => {
+  async function slotBackup(count: number) {
     const race = new RaceClient(new DemoTransport("865.8"));
     const yfy = new YfyDevice(race);
     const peq = new PeqController(race, "ab157x");
     const { info } = await yfy.handshakeAndRead();
-    await peq.saveCustomSlot(1, createDefaultBands());
+    for (let slot = 1; slot <= count; slot++) await peq.saveCustomSlot(slot, createDefaultBands());
     const backup = await captureYfySettingsBackup(yfy, race, peq, info);
-    backup.settings = { eqPresetIndex: 5 };
+    return { race, yfy, peq, backup };
+  }
 
-    // Four factory groups, with the fifth group added during restore.
+  async function resetToFactoryGroups(race: RaceClient) {
     let groups: Uint8Array | null = null;
     for (let i = 0; i < 4; i++) {
       groups = upsertPeqSubsetNvkey(groups, PEQ_NVKEY_AB157X.coefBase + i).bytes;
     }
     await race.writeNvkey(PEQ_NVKEY_AB157X.groupBase, groups!);
+    return groups;
+  }
+
+  it("can activate a newly registered group beyond the reported preset count", async () => {
+    const { race, yfy, peq, backup } = await slotBackup(1);
+    backup.settings = { eqPresetIndex: 5 };
+
+    // Four factory groups, with the fifth group added during restore.
+    await resetToFactoryGroups(race);
     const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
     expect(result.restored).toContain("Active EQ Preset");
     expect(result.settings.eqPresetIndex).toBe(5);
     await race.close();
   });
 
+  it("keeps a failed slot's position free until restore can retry in order", async () => {
+    const { race, yfy, peq, backup } = await slotBackup(2);
+    backup.settings = { eqPresetIndex: 5 };
+    const groups = await resetToFactoryGroups(race);
+    const read = race.readNvkey.bind(race);
+    let fail = true;
+    vi.spyOn(race, "readNvkey").mockImplementation((id) => {
+      if (fail && id === PEQ_NVKEY_AB157X.audioPath) {
+        fail = false;
+        return Promise.reject(new Error("Timeout"));
+      }
+      return read(id);
+    });
+
+    const partial = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(partial.skipped).toContain("Custom EQ Slot 2");
+    expect(partial.skipped).toContain("Active EQ Preset");
+    expect(await read(PEQ_NVKEY_AB157X.groupBase)).toEqual(groups);
+    const retry = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(retry.settings.eqPresetIndex).toBe(5);
+    const list = await read(PEQ_NVKEY_AB157X.groupBase);
+    expect(upsertPeqSubsetNvkey(list, PEQ_NVKEY_AB157X.customCoefBase)).toMatchObject({
+      groupIndex: 5, added: false,
+    });
+    await race.close();
+  });
+
+  it("does not activate a group when its second phase fails to restore", async () => {
+    const { race, yfy, peq, backup } = await slotBackup(2);
+    backup.settings = { eqPresetIndex: 1 };
+    const map = PEQ_NVKEY_AB157X;
+    await race.writeNvkey(map.groupBase, new Uint8Array([
+      1, 0, 2, 0, 0, 0, 0x2c, 0xe4, 1, 0, 0x2d, 0xe4,
+    ]));
+    const read = race.readNvkey.bind(race);
+    let paths = 0;
+    vi.spyOn(race, "readNvkey").mockImplementation((id) =>
+      id === map.audioPath && ++paths === 2 ? Promise.resolve(null) : read(id),
+    );
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.unchanged).toContain("Custom EQ Slot 1");
+    expect(result.failed).toContainEqual(expect.objectContaining({ item: "Custom EQ Slot 2" }));
+    expect(result.skipped).toContain("Active EQ Preset");
+    await race.close();
+  });
+
+  it("prevents a save from overwriting an overlapping restore and releases the guard", async () => {
+    const { race, yfy, peq, backup } = await slotBackup(1);
+    const restore = restoreYfySettingsBackup(backup, yfy, race, peq);
+    await expect(peq.saveCustomSlot(2, createDefaultBands())).rejects.toThrow(/in progress/i);
+    await restore;
+    expect(await peq.saveCustomSlot(2, createDefaultBands())).toBe(true);
+    await race.close();
+  });
+
   it("reports an unreadable EQ group without replacing it or blocking other settings", async () => {
-    const race = new RaceClient(new DemoTransport("865.8"));
-    const yfy = new YfyDevice(race);
-    const peq = new PeqController(race, "ab157x");
-    const { info } = await yfy.handshakeAndRead();
-    await peq.saveCustomSlot(1, createDefaultBands());
-    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    const { race, yfy, peq, backup } = await slotBackup(1);
     backup.settings = { caseChime: false, eqPresetIndex: 15 };
     const activate = vi.spyOn(peq, "setGroupIndex");
     const select = vi.spyOn(yfy, "setEqPreset");

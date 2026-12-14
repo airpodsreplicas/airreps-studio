@@ -741,6 +741,7 @@ export function upsertPeqSubsetNvkey(
     existing.byteLength,
   );
   const numSets = dv.getUint16(0, true);
+  let match: number | undefined;
   let pos = 2;
   for (let idx = 0; idx < numSets; idx++) {
     if (pos + 2 > existing.length) throw new Error("Incomplete EQ preset list.");
@@ -749,15 +750,14 @@ export function upsertPeqSubsetNvkey(
     for (let p = 0; p < numPhases; p++) {
       if (pos + 4 > existing.length) throw new Error("Incomplete EQ preset list.");
       const coefKey = dv.getUint16(pos + 2, true);
-      if (coefKey === (targetCoefNvkey & 0xffff)) {
-        return {
-          bytes: new Uint8Array(existing),
-          groupIndex: idx + 1,
-          added: false,
-        };
-      }
+      // A match is only usable once every declared group and phase has been read.
+      if (coefKey === (targetCoefNvkey & 0xffff)) match ??= idx + 1;
       pos += 4;
     }
+  }
+
+  if (match !== undefined) {
+    return { bytes: new Uint8Array(existing), groupIndex: match, added: false };
   }
 
   const next = new Uint8Array(existing.length + 6);
@@ -874,6 +874,30 @@ export class PeqController {
    * `groupIndex` and whether hardware activation (`0x0900`) succeeded.
    */
   async saveCustomSlotDetailed(
+    slot: number,
+    bands: EqBand[],
+    masterGainDb?: number,
+    options?: SaveCustomSlotOptions,
+  ): Promise<SaveCustomSlotResult> {
+    return this.withPresetWrite(() => this.writeCustomSlot(slot, bands, masterGainDb, options));
+  }
+
+  private presetWriteInProgress = false;
+
+  // RACE serializes individual commands, but saves and restores share a read-modify-write.
+  async withPresetWrite<T>(write: () => Promise<T>): Promise<T> {
+    if (this.presetWriteInProgress) {
+      throw new Error("An EQ save or restore is already in progress. Try again when it finishes.");
+    }
+    this.presetWriteInProgress = true;
+    try {
+      return await write();
+    } finally {
+      this.presetWriteInProgress = false;
+    }
+  }
+
+  private async writeCustomSlot(
     slot: number,
     bands: EqBand[],
     masterGainDb?: number,

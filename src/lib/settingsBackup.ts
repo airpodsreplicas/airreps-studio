@@ -660,6 +660,20 @@ export async function restoreYfySettingsBackup(
   peq: PeqController,
   options: RestoreBackupOptions = {},
 ): Promise<RestoreBackupResult> {
+  const restore = () => restoreSettings(snapshot, yfy, race, peq, options);
+  const writesSlots = options.restoreCustomPeq !== false && snapshot.customPeqSlots?.length;
+  return writesSlots || snapshot.settings.eqPresetIndex !== undefined
+    ? peq.withPresetWrite(restore)
+    : restore();
+}
+
+async function restoreSettings(
+  snapshot: SettingsBackupSnapshot,
+  yfy: YfyDevice,
+  race: RaceClient,
+  peq: PeqController,
+  options: RestoreBackupOptions,
+): Promise<RestoreBackupResult> {
   let current = await yfy.readSettings();
   if (!current) {
     throw new Error("Could not read current settings from earbuds.");
@@ -717,6 +731,7 @@ export async function restoreYfySettingsBackup(
   const targetFamily = await peq.resolveChipFamily();
 
   const registeredGroups = new Set<number>();
+  let slotFailed = false;
 
   // 1. Restore custom PEQ slots BEFORE selecting eqPresetIndex so registered custom slots exist.
   if (
@@ -734,6 +749,11 @@ export async function restoreYfySettingsBackup(
       for (const entry of snapshot.customPeqSlots) {
         assertConnected();
         const label = `Custom EQ Slot ${entry.slot}`;
+        // Later additions could take the missing slot's group index.
+        if (slotFailed) {
+          skipped.push(label);
+          continue;
+        }
         try {
           const coefBytes = hexToBytes(entry.coefHex);
           if (!isValidAirohaPeqBlob(coefBytes)) {
@@ -784,6 +804,7 @@ export async function restoreYfySettingsBackup(
           restored.push(label);
         } catch (e) {
           assertConnected();
+          slotFailed = true;
           failed.push({
             item: label,
             error: e instanceof Error ? e.message : String(e),
@@ -1121,8 +1142,9 @@ export async function restoreYfySettingsBackup(
     const refreshedBeforeEq = await yfy.readSettings().catch(() => current);
     if (refreshedBeforeEq) current = refreshedBeforeEq;
     const eqIdx = s.eqPresetIndex;
-    // A newly registered group may not be reflected in the preset count yet.
-    const inRange = eqIdx === 0 || eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx);
+    // A group can use several slots. A partial restore only confirms that Off is safe.
+    const inRange =
+      eqIdx === 0 || (!slotFailed && (eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx)));
     await runSetting(
       "Active EQ Preset",
       inRange,
