@@ -8,7 +8,10 @@ import {
   checkHrFotaCompatibility,
   flashHrTwsFota,
   getBullSuperOtaLookup,
+  hrConsentKey,
+  hrForeignImagesFromCatalog,
   hrKnownImagesFromCatalog,
+  hrProbeBatteryFor,
   isHrBoardCleared,
   probeHrRaceChannel,
   restoreHrOtaRecovery,
@@ -23,7 +26,7 @@ import {
 } from "./fota";
 import fs from "node:fs";
 import path from "node:path";
-import { COMMUNITY_FIRMWARES } from "./models";
+import { COMMUNITY_FIRMWARES, WITHHELD_FIRMWARES } from "./models";
 import {
   type ByteTransport,
   RACE_CMD,
@@ -488,6 +491,156 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
     await race.close();
   });
 
+  it("never lets one probe reading stand in for a bud it was not read from", async () => {
+    // Side known: each reading belongs to its bud.
+    const sided = { agentSide: "right" as const, batteryAgent: 10, batteryPartner: 80 };
+    expect(hrProbeBatteryFor("right", sided)).toBe(10);
+    expect(hrProbeBatteryFor("left", sided)).toBe(80);
+    // Side unknown: the lower reading counts for both, so a nearly empty connected bud
+    // cannot hide behind its partner.
+    const unsided = { agentSide: null, batteryAgent: 10, batteryPartner: 80 };
+    expect(hrProbeBatteryFor("left", unsided)).toBe(10);
+    expect(hrProbeBatteryFor("right", unsided)).toBe(10);
+    // One unread level leaves both unknown; no probe at all is unknown too.
+    expect(hrProbeBatteryFor("left", { ...unsided, batteryAgent: null })).toBeNull();
+    expect(hrProbeBatteryFor("right", { ...unsided, batteryPartner: null })).toBeNull();
+    expect(hrProbeBatteryFor("left", null)).toBeNull();
+
+    const data = await buildDemoHrFotaPackage({
+      chip: "AB1562AE",
+      version: "HR_1562AE_V208",
+    });
+    const transport = new DemoHrRaceTransport({ chipName: "AB1562AE" });
+    const race = new RaceClient(transport);
+    const base = await probeHrRaceChannel(race, "AB1562AE");
+    const write = vi.spyOn(transport, "write");
+    const run = (batteryAgent: number | null, batteryPartner: number | null) =>
+      flashHrTwsFota(race, { mode: "unified", data }, null, null, {
+        hrChipModel: "AB1562AE",
+        probe: { ...base, agentSide: null, batteryAgent, batteryPartner },
+        boardGate: DEMO_BOARD,
+        onProgress: () => {},
+      });
+    // The session reported no level and the probe cannot say which bud is which.
+    await expect(run(10, 80)).rejects.toThrow(/Battery too low \(L: 10%, R: 10%\)/);
+    await expect(run(80, 10)).rejects.toThrow(/Battery too low \(L: 10%, R: 10%\)/);
+    await expect(run(null, 80)).rejects.toThrow(
+      /Battery level could not be read \(L: unknown, R: unknown\)/,
+    );
+    expect(write).not.toHaveBeenCalled();
+    // Both readings high enough: the same call goes through.
+    const { commit } = await run(80, 85);
+    await commit();
+    expect(transport.committedAgent).toBe(true);
+    await race.close();
+  });
+
+  it("ties the typed confirmation and the acknowledgement to one exact selection", () => {
+    const a = "AA".repeat(32);
+    const b = "bb".repeat(32);
+    const key = hrConsentKey("dual", [a, b]);
+    // Case of the hash does not matter; everything else about the selection does.
+    expect(hrConsentKey("dual", [a.toLowerCase(), b.toUpperCase()])).toBe(key);
+    expect(hrConsentKey("dual", [b, a])).not.toBe(key);
+    expect(hrConsentKey("unified", [a])).not.toBe(key);
+    expect(hrConsentKey("unified", [a])).not.toBe(hrConsentKey("dual", [a]));
+    expect(hrConsentKey("unified", [a])).not.toBe(hrConsentKey("unified", [b]));
+    expect(hrConsentKey("dual", [a, b])).not.toBe(hrConsentKey("dual", [a, a]));
+    expect(hrConsentKey("dual", [])).not.toBe(hrConsentKey("unified", []));
+
+    // The card stores what was typed against that key and reads it back only for the
+    // selection it was typed for.
+    const card = fs.readFileSync("src/components/HrFotaCard.tsx", "utf8");
+    expect(card).toMatch(/const selectionKey = hrConsentKey\(/);
+    expect(card).toMatch(/const consentCurrent = consentFor === selectionKey;/);
+    expect(card).toMatch(/const boardConfirm = consentCurrent \? boardConfirmRaw : "";/);
+    expect(card).toMatch(/const ack = consentCurrent && ackRaw;/);
+  });
+
+  it("refuses a catalog build for another product, or a withheld one, on the HR card", async () => {
+    const M03 = "A5G_BY_G23_M03_EQ2";
+    const known = hrKnownImagesFromCatalog(COMMUNITY_FIRMWARES);
+    const foreign = hrForeignImagesFromCatalog([
+      ...COMMUNITY_FIRMWARES,
+      ...WITHHELD_FIRMWARES,
+    ]);
+    // The two lists never overlap, and every withheld image is on the foreign one.
+    for (const k of known) {
+      expect(foreign.some((f) => f.sha256 === k.sha256), k.label).toBe(false);
+    }
+    expect(WITHHELD_FIRMWARES.length).toBeGreaterThan(0);
+    for (const w of WITHHELD_FIRMWARES) {
+      for (const sha of [w.sha256, w.rightSha256]) {
+        expect(foreign.some((f) => f.sha256 === sha), w.id).toBe(true);
+      }
+    }
+
+    const bytesOf = (name: string) =>
+      new Uint8Array(
+        fs.readFileSync(path.resolve(process.cwd(), "public/firmware", name)),
+      );
+    const withheldBytes = bytesOf("S62_V31.6.62.15_icloud_beta_L_fota.bin");
+    const withheld = await parseFotaPackage(withheldBytes);
+    const tigerBuilder = await parseFotaPackage(bytesOf("V310.1.865.10_ultra_fota.bin"));
+    const hrImage = await parseFotaPackage(bytesOf("HR_M03_EQ2_V012_iOS27_fota.bin"));
+    const stray = await parseFotaPackage(
+      await buildDemoHrFotaPackage({ chip: "AB1562AE", version: "HR_1562AE_V999", fillByte: 0x22 }),
+    );
+    const gate = (extra: Partial<HrBoardGate> = {}): HrBoardGate => ({
+      connectedDeviceType: M03,
+      knownImages: known,
+      foreignImages: foreign,
+      source: "file",
+      ...extra,
+    });
+
+    // No source and nothing typed clears such a file: it is a hard block.
+    for (const pkg of [withheld, tigerBuilder]) {
+      for (const source of ["file", "vendor-lookup", "demo"] as const) {
+        for (const confirmation of [undefined, M03, HR_UNVERIFIED_BOARD_PHRASE]) {
+          const verdict = assessHrBoard([pkg], gate({ source, confirmation }));
+          expect(verdict).toMatchObject({ status: "blocked", kind: "not-hr" });
+          expect(isHrBoardCleared(verdict, confirmation)).toBe(false);
+        }
+      }
+      // Also as one half of a pair with a real HR image.
+      expect(assessHrBoard([hrImage, pkg], gate())).toMatchObject({
+        status: "blocked",
+        kind: "not-hr",
+      });
+    }
+
+    // The normal cases are untouched: an HR catalog image for the connected board is
+    // verified, and a file the catalog does not know still only needs the typed board.
+    expect(assessHrBoard([hrImage], gate())).toEqual({ status: "verified", via: "catalog" });
+    const unlisted = assessHrBoard([stray], gate());
+    expect(unlisted).toMatchObject({ status: "needs-confirmation", kind: "unlisted" });
+    expect(isHrBoardCleared(unlisted, M03)).toBe(true);
+
+    // And the flasher itself refuses it, typed confirmation or not, before any write.
+    const transport = new DemoHrRaceTransport({ chipName: "AB1562AE" });
+    const race = new RaceClient(transport);
+    const probe = await probeHrRaceChannel(race, "AB1562AE");
+    const write = vi.spyOn(transport, "write");
+    await expect(
+      flashHrTwsFota(race, { mode: "unified", data: withheldBytes }, 90, 90, {
+        hrChipModel: "AB1562AE",
+        probe,
+        boardGate: gate({ confirmation: M03 }),
+        onProgress: () => {},
+      }),
+    ).rejects.toThrow(/not firmware for HR earbuds.*Nothing was written/i);
+    expect(write).not.toHaveBeenCalled();
+    await race.close();
+
+    // The card passes the list, built from the visible catalog and the withheld builds.
+    const card = fs.readFileSync("src/components/HrFotaCard.tsx", "utf8");
+    expect(card).toMatch(
+      /hrForeignImagesFromCatalog\(\[\s*\.\.\.COMMUNITY_FIRMWARES,\s*\.\.\.WITHHELD_FIRMWARES,\s*\]\)/,
+    );
+    expect(card).toMatch(/foreignImages: HR_FOREIGN_IMAGES/);
+  });
+
   it("reports a disconnect during commit as a failure unless both commit commands were sent", async () => {
     const data = await buildDemoHrFotaPackage({
       chip: "AB1562AE",
@@ -584,9 +737,12 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
     await expect(c.commit()).rejects.toThrow(/cannot tell whether it arrived/i);
     expect(c.stages).not.toContain("complete");
 
-    // 4. The partner rejects its commit: the connected bud is not committed on its own.
+    // 4. The partner's commit is refused: the connected bud is not committed on its own.
+    //    The refusal can arrive as a bare commit reply, wrapped in the relay indication
+    //    the partner's answers really use, or as the connected bud refusing to relay.
     class PartnerRejectsCommit extends DemoHrRaceTransport {
       agentCommitSeen = false;
+      reply: Uint8Array = new Uint8Array();
       private cbs = new Set<(c: Uint8Array) => void>();
       override onData(cb: (chunk: Uint8Array) => void): () => void {
         this.cbs.add(cb);
@@ -599,25 +755,99 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
       override async write(frame: Uint8Array): Promise<void> {
         if (isCommit(frame, false)) this.agentCommitSeen = true;
         if (isCommit(frame, true)) {
-          const reject = buildRaceFrame(
-            RACE_CMD.FOTA_COMMIT,
-            new Uint8Array([21]),
-            RACE_TYPE_RESPONSE,
-          );
           queueMicrotask(() => {
-            for (const cb of this.cbs) cb(reject);
+            for (const cb of this.cbs) cb(this.reply);
           });
           return;
         }
         await super.write(frame);
       }
     }
-    const rejecting = new PartnerRejectsCommit({ chipName: "AB1562AE" });
-    const d = await stage(rejecting);
-    await expect(d.commit()).rejects.toThrow(/battery is too low/i);
-    await new Promise((r) => setTimeout(r, 250));
-    expect(rejecting.agentCommitSeen).toBe(false);
-    expect(rejecting.committedAgent).toBe(false);
+    const bareReject = buildRaceFrame(
+      RACE_CMD.FOTA_COMMIT,
+      new Uint8Array([21]),
+      RACE_TYPE_RESPONSE,
+    );
+    const wrapped = (status: number) =>
+      buildRaceFrame(
+        RACE_CMD.RELAY_PASS_TO_DST,
+        new Uint8Array([
+          0x05,
+          0x06,
+          ...buildRaceFrame(RACE_CMD.FOTA_COMMIT, new Uint8Array([status]), RACE_TYPE_RESPONSE),
+        ]),
+        RACE_TYPE_INDICATION,
+      );
+    const relayRefused = buildRaceFrame(
+      RACE_CMD.RELAY_PASS_TO_DST,
+      new Uint8Array([0x01]),
+      RACE_TYPE_RESPONSE,
+    );
+    const refusals: Array<[string, Uint8Array, RegExp]> = [
+      ["bare reply", bareReject, /battery is too low/i],
+      ["wrapped partner reply", wrapped(21), /battery is too low/i],
+      ["wrapped partner reply, other status", wrapped(0x07), /Commit rejected by the earbuds \(status 0x7\)/],
+      ["relay refusal", relayRefused, /could not pass the commit on to the partner bud \(relay status 0x1\).*Neither bud was committed/i],
+    ];
+    for (const [label, reply, message] of refusals) {
+      const rejecting = new PartnerRejectsCommit({ chipName: "AB1562AE" });
+      rejecting.reply = reply;
+      const d = await stage(rejecting);
+      await expect(d.commit(), label).rejects.toThrow(message);
+      await new Promise((r) => setTimeout(r, 250));
+      expect(rejecting.agentCommitSeen, label).toBe(false);
+      expect(rejecting.committedAgent, label).toBe(false);
+      expect(d.stages, label).not.toContain("complete");
+    }
+
+    // 4b. The partner accepting its commit through the relay (status 0, wrapped) and the
+    //     connected bud accepting the relay (status 0) are not refusals.
+    class PartnerAcceptsCommit extends PartnerRejectsCommit {
+      override async write(frame: Uint8Array): Promise<void> {
+        if (isCommit(frame, true)) {
+          const cbs = (this as unknown as { cbs: Set<(c: Uint8Array) => void> }).cbs;
+          const ok = [
+            buildRaceFrame(RACE_CMD.RELAY_PASS_TO_DST, new Uint8Array([0x00]), RACE_TYPE_RESPONSE),
+            wrapped(0x00),
+          ];
+          queueMicrotask(() => {
+            for (const f of ok) for (const cb of cbs) cb(f);
+          });
+          return DemoHrRaceTransport.prototype.write.call(this, frame);
+        }
+        await super.write(frame);
+      }
+    }
+    const accepting = new PartnerAcceptsCommit({ chipName: "AB1562AE" });
+    const acc = await stage(accepting);
+    await acc.commit();
+    expect(accepting.committedPartner).toBe(true);
+    expect(accepting.committedAgent).toBe(true);
+    expect(acc.stages).toContain("complete");
+
+    // 4c. Both commits leave but the earbuds never reboot: at the deadline the message
+    //     says what was sent, and does not claim the earbuds accepted anything.
+    class SwallowsCommits extends DemoHrRaceTransport {
+      override async write(frame: Uint8Array): Promise<void> {
+        if (isCommit(frame, true) || isCommit(frame, false)) return;
+        await super.write(frame);
+      }
+    }
+    const silent = new SwallowsCommits({ chipName: "AB1562AE" });
+    const s4 = await stage(silent);
+    vi.useFakeTimers();
+    try {
+      const pending = s4.commit();
+      const settled = expect(pending).rejects.toThrow(
+        /Both commit commands were sent, but the earbuds did not reboot within 10 minutes and nothing confirmed the commit/,
+      );
+      await vi.advanceTimersByTimeAsync(10 * 60_000 + 1_000);
+      await settled;
+      await expect(pending).rejects.not.toThrow(/accepted/i);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(s4.stages).not.toContain("complete");
 
     // 5. Normal case: both commits sent, then the reboot drops the link.
     const ok = new DemoHrRaceTransport({ chipName: "AB1562AE" });

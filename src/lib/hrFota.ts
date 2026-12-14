@@ -108,6 +108,29 @@ export interface HrBoardGate {
   source: HrPackageSource;
   /** What the owner typed into the confirmation field, if anything. */
   confirmation?: string | null;
+  /**
+   * Catalog images that are known not to be HR firmware: builds for the other product
+   * families, and builds that are withheld. A match is a hard block.
+   */
+  foreignImages?: ReadonlyArray<{ sha256: string; label: string }>;
+}
+
+/** Every catalog image hash that does not belong to an HR board (see `foreignImages`). */
+export function hrForeignImagesFromCatalog(
+  entries: ReadonlyArray<{
+    version: string;
+    sha256?: string;
+    rightSha256?: string;
+    hrDeviceType?: string;
+  }>,
+): Array<{ sha256: string; label: string }> {
+  return entries.flatMap((e) =>
+    e.hrDeviceType
+      ? []
+      : [e.sha256, e.rightSha256]
+          .filter((sha): sha is string => Boolean(sha))
+          .map((sha256) => ({ sha256, label: e.version })),
+  );
 }
 
 /** Catalog entries that pin an HR image to one board profile. */
@@ -131,8 +154,13 @@ export const HR_UNVERIFIED_BOARD_PHRASE = "FLASH WITHOUT BOARD CHECK";
 export type HrBoardVerdict =
   /** Every package is a catalog image for the connected board, or the vendor chose it. */
   | { status: "verified"; via: "catalog" | "vendor-lookup" | "demo" }
-  /** The packages are catalog images for two different boards. Never flashable. */
-  | { status: "blocked"; reason: string }
+  /**
+   * Never flashable from the HR card, whatever is typed:
+   * - `two-boards`: the packages are catalog images for two different boards;
+   * - `not-hr`: a package is a catalog image for another product family, or one that
+   *   is withheld.
+   */
+  | { status: "blocked"; kind: "two-boards" | "not-hr"; reason: string }
   /**
    * Studio cannot show that the package fits the connected board. The owner may still
    * proceed by typing `token`, which names the board they take responsibility for.
@@ -166,8 +194,26 @@ function sameBoard(a: string | null | undefined, b: string | null | undefined) {
  */
 export function assessHrBoard(
   pkgs: ReadonlyArray<Pick<FotaPackageInfo, "computedSha256" | "sha256Valid">>,
-  gate: Pick<HrBoardGate, "connectedDeviceType" | "knownImages" | "source">,
+  gate: Pick<
+    HrBoardGate,
+    "connectedDeviceType" | "knownImages" | "source" | "foreignImages"
+  >,
 ): HrBoardVerdict {
+  // A file the catalog knows as something other than HR firmware is certainly wrong for
+  // these earbuds. That is not a case for a typed confirmation.
+  for (const pkg of pkgs) {
+    const hash = pkg.computedSha256.toLowerCase();
+    const foreign = gate.foreignImages?.find(
+      (k) => k.sha256.toLowerCase() === hash,
+    );
+    if (foreign) {
+      return {
+        status: "blocked",
+        kind: "not-hr",
+        reason: `This file is the catalog build "${foreign.label}", which is not firmware for HR earbuds. It cannot be flashed from the HR card.`,
+      };
+    }
+  }
   if (gate.source === "demo") return { status: "verified", via: "demo" };
   const connected = gate.connectedDeviceType?.trim() || null;
   if (gate.source === "vendor-lookup" && connected) {
@@ -188,6 +234,7 @@ export function assessHrBoard(
   if (named.length > 1) {
     return {
       status: "blocked",
+      kind: "two-boards",
       reason: `The loaded files are catalog builds for two different boards (${named.join(" and ")}). Load two files for the same board.`,
     };
   }
@@ -902,7 +949,7 @@ export async function flashHr1562TwsFota(
       message: "Committing firmware on both buds — earbuds will reboot automatically…",
     });
     const COMMIT_WAIT_MS = 10 * 60_000;
-    const outcome = await new Promise<"rebooted" | "timeout" | Error>(
+    const outcome = await new Promise<"rebooted" | Error>(
       (resolve) => {
         let settled = false;
         // A dropped link only means "rebooted into the new firmware" once both commit
@@ -910,7 +957,7 @@ export async function flashHr1562TwsFota(
         // decides what state the pair is in.
         let partnerCommit: "pending" | "writing" | "sent" = "pending";
         let agentCommit: "pending" | "writing" | "sent" = "pending";
-        const done = (v: "rebooted" | "timeout" | Error) => {
+        const done = (v: "rebooted" | Error) => {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
@@ -940,21 +987,61 @@ export async function flashHr1562TwsFota(
             `The connection dropped before the commit was sent${why}. The new firmware was not activated and the current firmware still runs. Reconnect and run the update again.`,
           );
         };
-        const timer = setTimeout(() => done("timeout"), COMMIT_WAIT_MS);
+        // At the deadline, say what was actually sent. No reply was seen either way, so
+        // none of these may claim that the earbuds accepted anything.
+        const commitTimedOut = (): Error => {
+          if (agentCommit === "sent") {
+            return new Error(
+              "Both commit commands were sent, but the earbuds did not reboot within 10 minutes and nothing confirmed the commit. Reconnect with both buds out of the case and check the installed version before doing anything else.",
+            );
+          }
+          const stuckOn =
+            agentCommit === "writing" ? "the connected bud" : "the partner bud";
+          return new Error(
+            `The commit for ${stuckOn} had still not left after 10 minutes. Studio cannot tell whether it arrived${agentCommit === "writing" ? "" : ", and the connected bud was not committed"}. Reconnect with both buds out of the case and check the installed version before doing anything else.`,
+          );
+        };
+        const timer = setTimeout(() => done(commitTimedOut()), COMMIT_WAIT_MS);
         const unsubDisc = race.transport.onDisconnect(() =>
           done(agentCommit === "sent" ? "rebooted" : commitInterrupted()),
         );
+        const commitRejected = (status: number): Error =>
+          new Error(
+            status === 21
+              ? "Commit rejected: earbuds battery is too low."
+              : `Commit rejected by the earbuds (status 0x${status.toString(16)}).`,
+          );
         const unsubFrame = race.onFrame((f) => {
+          // The connected bud answers its own commit directly.
+          if (f.cmd === RACE_CMD.FOTA_COMMIT) {
+            if (f.payload.length > 0 && !is1562OkStatus(f.payload[0])) {
+              done(commitRejected(f.payload[0]));
+            }
+            return;
+          }
+          if (f.cmd !== RACE_CMD.RELAY_PASS_TO_DST) return;
+          const p = f.payload;
+          // The partner's answer arrives wrapped: [peerType, peerId, 05 5B len(2) cmd(2) status…].
           if (
-            f.cmd === RACE_CMD.FOTA_COMMIT &&
-            f.payload.length > 0 &&
-            !is1562OkStatus(f.payload[0])
+            f.type === RACE_TYPE_INDICATION &&
+            p.length >= 9 &&
+            (p[6] | (p[7] << 8)) === RACE_CMD.FOTA_COMMIT &&
+            !is1562OkStatus(p[8])
+          ) {
+            done(commitRejected(p[8]));
+            return;
+          }
+          // The connected bud refused to forward the partner's commit at all.
+          if (
+            f.type === RACE_TYPE_RESPONSE &&
+            p.length === 1 &&
+            p[0] !== 0 &&
+            partnerCommit !== "pending" &&
+            agentCommit === "pending"
           ) {
             done(
               new Error(
-                f.payload[0] === 21
-                  ? "Commit rejected: earbuds battery is too low."
-                  : `Commit rejected by the earbuds (status 0x${f.payload[0].toString(16)}).`,
+                `The connected bud could not pass the commit on to the partner bud (relay status 0x${p[0].toString(16)}). Neither bud was committed and the current firmware still runs. Reconnect with both buds out of the case and run the update again.`,
               ),
             );
           }
@@ -990,11 +1077,6 @@ export async function flashHr1562TwsFota(
       },
     );
     if (outcome instanceof Error) throw outcome;
-    if (outcome === "timeout") {
-      throw new Error(
-        "The earbuds accepted the install but didn't reboot within 10 minutes.",
-      );
-    }
     onProgress({
       stage: "complete",
       percent: 100,
@@ -1003,6 +1085,44 @@ export async function flashHr1562TwsFota(
   };
 
   return { agentPkg, partnerPkg, commit };
+}
+
+/**
+ * Identifies one HR flash selection: the mode and the exact images in their assigned
+ * order. The typed board confirmation and the risk acknowledgement are stored against
+ * this key, so neither survives a switch between a single image and a pair, a changed
+ * image, or left and right being swapped.
+ */
+export function hrConsentKey(
+  mode: "dual" | "unified",
+  headerSha256s: readonly string[],
+): string {
+  return `${mode}:${headerSha256s.map((sha) => sha.toLowerCase()).join(",")}`;
+}
+
+/**
+ * The RACE probe's battery reading for one side, used when the HR session did not report
+ * that side itself.
+ *
+ * The probe reads "connected bud" and "partner bud". Those map onto left and right only
+ * when the probe knows which side the connected bud is. When it does not, a reading
+ * cannot be pinned to a bud, so both sides take the lower of the two: otherwise the
+ * partner's level stood in for both and a nearly empty connected bud passed the check.
+ * One unread level leaves both unknown.
+ */
+export function hrProbeBatteryFor(
+  side: "left" | "right",
+  probe:
+    | Pick<HrFotaProbe, "agentSide" | "batteryAgent" | "batteryPartner">
+    | null
+    | undefined,
+): number | null {
+  if (!probe) return null;
+  const agent = probe.batteryAgent ?? null;
+  const partner = probe.batteryPartner ?? null;
+  if (probe.agentSide) return probe.agentSide === side ? agent : partner;
+  if (agent === null || partner === null) return null;
+  return Math.min(agent, partner);
 }
 
 /**
@@ -1043,12 +1163,8 @@ export async function flashHrTwsFota(
     );
   }
 
-  const effBattL =
-    batteryLeft ??
-    (probe.agentSide === "left" ? probe.batteryAgent : probe.batteryPartner);
-  const effBattR =
-    batteryRight ??
-    (probe.agentSide === "right" ? probe.batteryAgent : probe.batteryPartner);
+  const effBattL = batteryLeft ?? hrProbeBatteryFor("left", probe);
+  const effBattR = batteryRight ?? hrProbeBatteryFor("right", probe);
   // Unknown is not a pass: same rule as the TigerBuilder flash card.
   requireBatteryLevels(
     [

@@ -1004,6 +1004,8 @@ const EN = {
   "hrFota.boardViaDemo": "Demo package on the simulated earbuds.",
   "hrFota.boardTwoBoards":
     "The two files are catalog builds for different boards. Load a matching pair.",
+  "hrFota.boardNotHr":
+    "This file is a catalog build for a different product, not HR firmware. It cannot be flashed here.",
   "hrFota.boardNeedsConfirm":
     "Not confirmed for this board. Read the warning below.",
   "hrFota.boardConfirmedByYou":
@@ -2357,6 +2359,8 @@ const ZH: Record<MessageKey, string> = {
   "hrFota.boardViaDemo": "模拟耳机上的演示固件包。",
   "hrFota.boardTwoBoards":
     "两个文件是固件库中不同主板的版本，请载入配套的一对。",
+  "hrFota.boardNotHr":
+    "此文件是固件库中其他产品的版本，不是 HR 固件，不能在这里刷入。",
   "hrFota.boardNeedsConfirm": "尚未确认适用于当前主板，请阅读下方警告。",
   "hrFota.boardConfirmedByYou": "Studio 未能验证。你已输入 {token} 确认。",
   "hrFota.boardConfirmTitle": "Studio 无法确认此文件适用于你的耳机",

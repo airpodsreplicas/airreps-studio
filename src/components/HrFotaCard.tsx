@@ -43,7 +43,10 @@ import {
   clearHrOtaRecovery,
   flashHrTwsFota,
   getBullSuperOtaLookup,
+  hrConsentKey,
+  hrForeignImagesFromCatalog,
   hrKnownImagesFromCatalog,
+  hrProbeBatteryFor,
   isHrBoardCleared,
   loadHrOtaRecovery,
   probeHrRaceChannel,
@@ -67,11 +70,17 @@ import { copyText, cx, formatBytes } from "../util";
 import { useI18n, type MessageKey } from "../i18n";
 import {
   COMMUNITY_FIRMWARES,
+  WITHHELD_FIRMWARES,
   type CommunityFirmwareEntry,
 } from "../lib/models";
 
 const MIN_BATTERY = 20;
 const HR_KNOWN_IMAGES = hrKnownImagesFromCatalog(COMMUNITY_FIRMWARES);
+// Builds for the other product families, and withheld ones: never flashable from here.
+const HR_FOREIGN_IMAGES = hrForeignImagesFromCatalog([
+  ...COMMUNITY_FIRMWARES,
+  ...WITHHELD_FIRMWARES,
+]);
 
 export interface HrCatalogPackage {
   entry: CommunityFirmwareEntry;
@@ -149,9 +158,11 @@ export function HrFotaCard({
   >(null);
   const [raceError, setRaceError] = useState<string | null>(null);
 
-  const [ack, setAck] = useState(false);
+  const [ackRaw, setAck] = useState(false);
   // Typed board confirmation for packages the catalog cannot vouch for.
-  const [boardConfirm, setBoardConfirm] = useState("");
+  const [boardConfirmRaw, setBoardConfirm] = useState("");
+  // Which selection (mode and exact images) the two values above were given for.
+  const [consentFor, setConsentFor] = useState<string | null>(null);
   const [flash, setFlash] = useState<FlashState>({ phase: "idle" });
   const [recovery, setRecovery] = useState<HrOtaRecoverySnapshot | null>(() =>
     loadHrOtaRecovery(),
@@ -588,18 +599,9 @@ export function HrFotaCard({
     ((leftBin?.sideHint === "right" && rightBin?.sideHint !== "right") ||
       (rightBin?.sideHint === "left" && leftBin?.sideHint !== "left"));
 
-  const battL =
-    hr.info.batteryLeft ??
-    (raceProbe?.agentSide === "left"
-      ? raceProbe.batteryAgent
-      : raceProbe?.batteryPartner) ??
-    null;
-  const battR =
-    hr.info.batteryRight ??
-    (raceProbe?.agentSide === "right"
-      ? raceProbe.batteryAgent
-      : raceProbe?.batteryPartner) ??
-    null;
+  // Same rule as the flasher: a probe reading is only assigned to a side it belongs to.
+  const battL = hr.info.batteryLeft ?? hrProbeBatteryFor("left", raceProbe);
+  const battR = hr.info.batteryRight ?? hrProbeBatteryFor("right", raceProbe);
   // An unread battery level is not a pass: a bud that dies mid-write is the failure
   // this check exists to prevent, so both levels must be known and high enough.
   const batteryKnown = battL !== null && battR !== null;
@@ -622,6 +624,16 @@ export function HrFotaCard({
       : unifiedBin
         ? [unifiedBin]
         : [];
+  // The typed confirmation and the risk acknowledgement count for one selection only.
+  // Switching between a single image and a pair, or changing an image, voids both, so a
+  // confirmation given for one package can never clear a different one.
+  const selectionKey = hrConsentKey(
+    mode,
+    activeBins.map((b) => b.pkg.headerSha256),
+  );
+  const consentCurrent = consentFor === selectionKey;
+  const boardConfirm = consentCurrent ? boardConfirmRaw : "";
+  const ack = consentCurrent && ackRaw;
   const connectedDeviceType = otaLookup?.deviceType ?? null;
   const boardSource: HrPackageSource =
     isDemo && activeBins.every((b) => b.source === "demo")
@@ -637,6 +649,7 @@ export function HrFotaCard({
   const boardGate = {
     connectedDeviceType,
     knownImages: HR_KNOWN_IMAGES,
+    foreignImages: HR_FOREIGN_IMAGES,
     source: boardSource,
   };
   const boardVerdict =
@@ -1349,7 +1362,11 @@ export function HrFotaCard({
                           })
                         : t("hrFota.boardViaDemo")
                     : boardVerdict.status === "blocked"
-                      ? t("hrFota.boardTwoBoards")
+                      ? t(
+                          boardVerdict.kind === "not-hr"
+                            ? "hrFota.boardNotHr"
+                            : "hrFota.boardTwoBoards",
+                        )
                       : boardOk
                         ? t("hrFota.boardConfirmedByYou", {
                             token: boardVerdict.token,
@@ -1400,6 +1417,7 @@ export function HrFotaCard({
                       onChange={(e) => {
                         setBoardConfirm(e.target.value);
                         setAck(false);
+                        setConsentFor(selectionKey);
                       }}
                     />
                   </label>
@@ -1414,7 +1432,12 @@ export function HrFotaCard({
               className="mt-0.5 size-4 flex-none accent-[#ec645d]"
               checked={ack}
               disabled={busy || packageLoading}
-              onChange={(e) => setAck(e.target.checked)}
+              onChange={(e) => {
+                // Anything typed for an earlier selection does not carry over.
+                if (!consentCurrent) setBoardConfirm("");
+                setAck(e.target.checked);
+                setConsentFor(selectionKey);
+              }}
             />
             <span>{t("hrFota.ackBody")}</span>
           </label>
