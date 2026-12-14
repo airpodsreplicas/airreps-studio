@@ -759,7 +759,9 @@ async function restoreSettings(
   const peer = await race.getPeerDestination();
   const targetFamily = await peq.resolveChipFamily();
 
-  const registeredGroups = new Set<number>();
+  const confirmedKeys = new Set<number>();
+  const requestedKeys = new Set<number>();
+  let requestedGroupMismatch = false;
   const failuresBeforeSlots = failed.length;
 
   // 1. Restore custom PEQ slots BEFORE selecting eqPresetIndex so registered custom slots exist.
@@ -775,6 +777,24 @@ async function restoreSettings(
       );
     } else {
       const map = getPeqNvkeyMap(targetFamily);
+      // Each phase in the requested group can reference a different slot.
+      // Keep that evidence even if a later timeout prevents another table read.
+      let requestedGroup: Uint8Array | undefined;
+      const rememberGroup = (table: Uint8Array) => {
+        if (!s.eqPresetIndex) return;
+        const group = parsePeqGroups(table)[s.eqPresetIndex - 1];
+        if (!group) return;
+        const phases = new Uint8Array(group.buffer, group.byteOffset, group.byteLength);
+        if (requestedGroup && !bytesEqual(requestedGroup, phases)) {
+          requestedGroupMismatch = true;
+          return;
+        }
+        requestedGroup = phases;
+        for (let offset = 2; offset < group.byteLength; offset += 4) {
+          const key = group.getUint16(offset, true);
+          if (key >= map.customCoefBase && key < map.customCoefBase + 4) requestedKeys.add(key);
+        }
+      };
       const pendingRelays = new Map<number, {
         subsetNvkey: number;
         groupIndex: number;
@@ -786,7 +806,8 @@ async function restoreSettings(
           if (pending.subsetNvkey !== subsetNvkey) continue;
           const match = upsertPeqSubsetNvkey(groups, key);
           if (match.added || match.groupIndex !== pending.groupIndex) continue;
-          registeredGroups.add(match.groupIndex);
+          if (match.groupIndex === s.eqPresetIndex) rememberGroup(groups);
+          confirmedKeys.add(key);
           restored.push(pending.item);
           pendingRelays.delete(key);
         }
@@ -809,13 +830,17 @@ async function restoreSettings(
           const updatedSubset = await preparePeqGroupUpdate(race, map, nvkey, peer, pendingRelays);
           deferred = 0;
           const { subsetNvkey, partner } = updatedSubset;
+          if (updatedSubset.groupIndex === s.eqPresetIndex) {
+            rememberGroup(updatedSubset.bytes);
+            if (partner && !updatedSubset.relay) rememberGroup(partner);
+          }
           // A lost reply can hide a successful write until the next read.
           if (partner) confirmRegistrations(subsetNvkey, partner);
 
           const writeCoef = !bytesEqual(existingCoef, coefBytes);
           const relayCoef = peer && (writeCoef || !bytesEqual(await race.readPeerNvkey(nvkey, peer), coefBytes));
           if (!writeCoef && !relayCoef && !updatedSubset.added && !updatedSubset.relay) {
-            registeredGroups.add(updatedSubset.groupIndex);
+            confirmedKeys.add(nvkey);
             unchanged.push(label);
             continue;
           }
@@ -869,7 +894,7 @@ async function restoreSettings(
             confirmRegistrations(subsetNvkey, updatedSubset.relay);
           }
 
-          registeredGroups.add(updatedSubset.groupIndex);
+          confirmedKeys.add(nvkey);
           restored.push(label);
         } catch (e) {
           assertConnected();
@@ -1235,15 +1260,17 @@ async function restoreSettings(
     const eqIdx = s.eqPresetIndex;
     // A newly registered group may not be reflected in the preset count yet.
     // The advertised count alone cannot confirm a slot whose restore failed.
-    const confirmed = registeredGroups.has(eqIdx);
-    let inRange = eqIdx === 0 || (!slotFailed && (eqIdx < current.eqPresetCount || confirmed));
-    if (!inRange && targetFamily === snapshot.device.chipFamily) {
+    const confirmed = requestedKeys.size > 0 &&
+      Array.from(requestedKeys).every((key) => confirmedKeys.has(key));
+    let inRange = eqIdx === 0 || (!requestedGroupMismatch &&
+      (confirmed || (!slotFailed && eqIdx < current.eqPresetCount)));
+    if (!inRange && !requestedGroupMismatch && targetFamily === snapshot.device.chipFamily) {
       const group = await readExistingGroup((key) => race.readNvkey(key), targetFamily, eqIdx)
         .catch(() => null);
       // A failed slot restore must not activate the previous contents of that slot.
       const attempted = options.restoreCustomPeq !== false &&
         snapshot.customPeqSlots?.some((entry) => entry.slot === group?.slot);
-      if (group && (!attempted || confirmed)) {
+      if (group && !attempted) {
         const partner = peer
           ? await readExistingGroup((key) => race.readPeerNvkey(key, peer), targetFamily, eqIdx)
               .catch(() => null)

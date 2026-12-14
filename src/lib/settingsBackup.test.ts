@@ -445,6 +445,49 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
+  it.each(["single", "multi", "mismatched"])("checks a %s group after an unrelated read timeout", async (layout) => {
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const yfy = new YfyDevice(race);
+    const peq = new PeqController(race, "ab157x");
+    const { info } = await yfy.handshakeAndRead();
+    const { groupBase, coefBase, customCoefBase } = PEQ_NVKEY_AB157X;
+    let groups: Uint8Array | null = null;
+    for (let i = 0; i < 4; i++) groups = upsertPeqSubsetNvkey(groups, coefBase + i).bytes;
+    await race.writeNvkey(groupBase, groups!);
+    transport.peerNvkeys.set(groupBase, groups!);
+    await peq.saveCustomSlot(1, createDefaultBands());
+    if (layout !== "single") {
+      const current = transport.peerNvkeys.get(groupBase)!;
+      const extended = new Uint8Array([...current, 1, 0, 0x10, 0xe4]);
+      extended[current.length - 6] = 2;
+      await race.writeNvkey(groupBase, extended);
+      transport.peerNvkeys.set(groupBase, extended.slice());
+    }
+    await peq.saveCustomSlot(2, createDefaultBands());
+    if (layout === "mismatched") {
+      const table = transport.peerNvkeys.get(groupBase)!;
+      table[table.length - 10] = 2; // The second phase uses a different ID.
+    }
+    const backup = await captureYfySettingsBackup(yfy, race, peq, info);
+    backup.settings = { eqPresetIndex: 5 };
+    const read = race.readNvkey.bind(race);
+    vi.spyOn(race, "readNvkey").mockImplementation((key, timeout) => {
+      if (key === customCoefBase + 1) {
+        vi.spyOn(race, "waitFor").mockRejectedValueOnce(new RaceTimeoutError("Read timeout"));
+      }
+      return read(key, timeout);
+    });
+    const result = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(result.failed).toContainEqual(expect.objectContaining({ item: "Custom EQ Slot 2" }));
+    if (layout === "mismatched") {
+      expect(result.skipped).toContain("Active EQ Preset");
+    } else {
+      expect(result.settings.eqPresetIndex).toBe(5);
+    }
+    await race.close();
+  });
+
   it.each([false, true])("checks whether a failed slot shares the requested group (shared: %s)", async (shared) => {
     const transport = new DemoTransport("865.8");
     const race = new RaceClient(transport);
