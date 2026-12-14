@@ -28,6 +28,7 @@ import { isFactoryName } from "./identityGuard";
 import {
   getPeqNvkeyMap,
   preparePeqGroupUpdate,
+  readPeqGroupCount,
   type PeqChipFamily,
   type PeqController,
 } from "./peq";
@@ -1122,7 +1123,14 @@ export async function restoreYfySettingsBackup(
     if (refreshedBeforeEq) current = refreshedBeforeEq;
     const eqIdx = s.eqPresetIndex;
     // A newly registered group may not be reflected in the preset count yet.
-    const inRange = eqIdx === 0 || eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx);
+    let inRange = eqIdx === 0 || eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx);
+    // Nor may a group registered earlier, which is all there is to go on when the custom
+    // slots were not restored in this run: ask the earbuds' own list. An unreadable list
+    // vouches for nothing.
+    if (!inRange) {
+      const count = await readPeqGroupCount(race, getPeqNvkeyMap(targetFamily));
+      inRange = count !== null && eqIdx <= count;
+    }
     await runSetting(
       "Active EQ Preset",
       inRange,

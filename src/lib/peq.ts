@@ -772,6 +772,34 @@ export function upsertPeqSubsetNvkey(
   };
 }
 
+/**
+ * How many groups the earbuds' EQ preset list registers (valid group indexes are
+ * 1..count). Read-only. Null when the list cannot be read or does not parse: an unknown
+ * list never vouches for a group.
+ */
+export async function readPeqGroupCount(
+  race: RaceClient,
+  map: PeqNvkeyMap,
+): Promise<number | null> {
+  try {
+    const path = await race.readNvkey(map.audioPath);
+    if (!path) return null;
+    const subset = await race.readNvkey(parsePeqAudioPathSubsetKey(path, map.groupBase));
+    if (!subset || subset.length < 2) return null;
+    const dv = new DataView(subset.buffer, subset.byteOffset, subset.byteLength);
+    const numSets = dv.getUint16(0, true);
+    let pos = 2;
+    for (let idx = 0; idx < numSets; idx++) {
+      if (pos + 2 > subset.length) return null;
+      pos += 2 + 4 * dv.getUint16(pos, true);
+      if (pos > subset.length) return null;
+    }
+    return numSets;
+  } catch {
+    return null;
+  }
+}
+
 const PEQ_READ_FAILED_HINT =
   "Nothing was saved and the presets stored on the earbuds were left as they are. Try again, or reconnect first.";
 
