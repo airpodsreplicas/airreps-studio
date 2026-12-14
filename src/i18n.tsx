@@ -1233,15 +1233,16 @@ const EN = {
   // After a flash (post-flash checklist on the three flash cards)
   "postFlash.title": "After the update: what to expect",
   "postFlash.yfyReconnect":
-    "The earbuds restart on their own. Give them about 15 seconds, connect to Studio again, and check that this tab shows the build you flashed.",
+    "The earbuds restart on their own. Give them about 15 seconds, then connect to Studio again.",
   "postFlash.yfyReconnectHeadset":
-    "The headset restarts on its own. Give it about 15 seconds, connect to Studio again, and check that this tab shows the build you flashed.",
+    "The headset restarts on its own. Give it about 15 seconds, then connect to Studio again.",
+  "postFlash.yfyCheckVersion": "Check that this tab shows the build you flashed.",
   "postFlash.yfyChimePack":
-    "A chime pack does not change the version number. Listen for the new chimes to confirm it.",
+    "A chime pack does not change the version number, so the version shown here stays the same. Listen for the new chimes to confirm it.",
   "postFlash.yfyCase":
     "If the two earbuds do not come back together, put both in the case and close the lid for 5 seconds.",
   "postFlash.yfyIdentity":
-    "The update can reset the Bluetooth name and serial to their defaults. If that happened, open the {tab} tab after reconnecting: Studio saved yours before the update and offers a one-click {restore} there.",
+    "The update can reset the Bluetooth name and serial to their defaults. If that happened, open the {tab} tab after reconnecting: if Studio could save yours before the update, it offers a one-click {restore} there. If no offer appears, enter them again on that tab.",
   "postFlash.yfySettings":
     "Settings such as gestures, chime volume and custom EQ can reset too. Bring them back with “{backup}” below if you exported a backup, or set them again on the {tab} tab.",
   "postFlash.hrReconnect":
@@ -2577,15 +2578,16 @@ const ZH: Record<MessageKey, string> = {
   // After a flash (post-flash checklist on the three flash cards)
   "postFlash.title": "更新完成后：接下来会发生什么",
   "postFlash.yfyReconnect":
-    "耳机会自动重启。等待约 15 秒后重新连接 Studio，并确认本页显示的是刚刷入的版本。",
+    "耳机会自动重启。等待约 15 秒后重新连接 Studio。",
   "postFlash.yfyReconnectHeadset":
-    "头戴式耳机会自动重启。等待约 15 秒后重新连接 Studio，并确认本页显示的是刚刷入的版本。",
+    "头戴式耳机会自动重启。等待约 15 秒后重新连接 Studio。",
+  "postFlash.yfyCheckVersion": "确认本页显示的是刚刷入的版本。",
   "postFlash.yfyChimePack":
-    "提示音包不会改变版本号，请通过听新的提示音来确认。",
+    "提示音包不会改变版本号，本页显示的版本保持不变。请通过听新的提示音来确认。",
   "postFlash.yfyCase":
     "如果两只耳机没有一起恢复连接，请把它们都放回充电仓并合盖 5 秒。",
   "postFlash.yfyIdentity":
-    "更新可能会把蓝牙名称和序列号重置为默认值。如果出现这种情况，请在重新连接后打开「{tab}」页：Studio 在更新前已保存原来的值，可在那里一键{restore}。",
+    "更新可能会把蓝牙名称和序列号重置为默认值。如果出现这种情况，请在重新连接后打开「{tab}」页：如果 Studio 在更新前成功保存了原来的值，那里会提供一键{restore}；没有出现该选项时，请在该页重新填写。",
   "postFlash.yfySettings":
     "手势、提示音音量、自定义 EQ 等设置也可能被重置。如果之前导出过备份，可用下方的「{backup}」恢复，否则请在「{tab}」页重新设置。",
   "postFlash.hrReconnect": "两只耳机会自动重启。请重新连接 Studio 并确认版本号。",

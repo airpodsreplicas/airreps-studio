@@ -22,6 +22,7 @@ describe("post-flash checklist", () => {
   it("tailors the steps to the vendor family and to what was flashed", () => {
     expect(postFlashSteps({ family: "yfy" })).toEqual([
       "postFlash.yfyReconnect",
+      "postFlash.yfyCheckVersion",
       "postFlash.yfyCase",
       "postFlash.yfyIdentity",
       "postFlash.yfySettings",
@@ -86,13 +87,30 @@ describe("post-flash checklist", () => {
     const en = MESSAGES.en;
     expect(en["postFlash.yfyReconnect"]).toMatch(/restart on their own.*15 seconds.*connect to Studio again/);
     expect(en["postFlash.yfyIdentity"]).toMatch(/can reset the Bluetooth name and serial.*one-click/);
+    // The restore offer exists only when the identity could be saved (storage may refuse),
+    // so the line must not promise it.
+    expect(en["postFlash.yfyIdentity"]).toMatch(/if Studio could save yours.*If no offer appears/);
+    expect(en["postFlash.yfyIdentity"]).not.toMatch(/Studio saved yours/);
+    // A chime pack is never asked to show a new version: that step is replaced, and the
+    // reconnect line itself no longer mentions the version.
+    for (const headset of [false, true]) {
+      const full = postFlashSteps({ family: "yfy", headset });
+      const chime = postFlashSteps({ family: "yfy", headset, chimePackOnly: true });
+      expect(full).toContain("postFlash.yfyCheckVersion");
+      expect(chime).not.toContain("postFlash.yfyCheckVersion");
+      expect(chime).toContain("postFlash.yfyChimePack");
+    }
+    for (const key of ["postFlash.yfyReconnect", "postFlash.yfyReconnectHeadset"] as const) {
+      expect(en[key]).not.toMatch(/build|version/i);
+      expect(MESSAGES.zh[key]).not.toMatch(/版本/);
+    }
     expect(en["postFlash.repair"]).toMatch(/^When to forget and re-pair:/);
     const zh = MESSAGES.zh;
     expect(zh["postFlash.yfyIdentity"]).toMatch(/蓝牙名称和序列号.*一键/);
     expect(zh["postFlash.repair"]).toMatch(/忽略设备并重新配对/);
     // Chinese is a translation, never the English text copied over.
     const keys = (Object.keys(en) as MessageKey[]).filter((k) => k.startsWith("postFlash."));
-    expect(keys.length).toBe(12);
+    expect(keys.length).toBe(13);
     for (const key of keys) {
       expect(zh[key], key).not.toBe(en[key]);
       expect(zh[key], key).toMatch(/[一-鿿]/);

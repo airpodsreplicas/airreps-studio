@@ -25,7 +25,8 @@ export function postFlashSteps(ctx: PostFlashContext): MessageKey[] {
     case "yfy":
       return [
         ctx.headset ? "postFlash.yfyReconnectHeadset" : "postFlash.yfyReconnect",
-        ...(ctx.chimePackOnly ? (["postFlash.yfyChimePack"] as const) : []),
+        // A chime pack leaves the version as it was, so it is confirmed by ear instead.
+        ctx.chimePackOnly ? "postFlash.yfyChimePack" : "postFlash.yfyCheckVersion",
         ...(ctx.headset ? [] : (["postFlash.yfyCase"] as const)),
         "postFlash.yfyIdentity",
         "postFlash.yfySettings",
