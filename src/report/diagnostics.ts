@@ -7,6 +7,7 @@
  */
 
 import { describeSession } from "../deviceView";
+import type { BudIdentity, IphoneIdentityResult } from "../lib/iphoneIdentity";
 import type { Chipset, Session } from "../session";
 import {
   REDACTION_VERSION,
@@ -19,6 +20,8 @@ import {
   type JsonValue,
   type ReportDevice,
   type ReportDiagnostics,
+  type ReportIdentityBud,
+  type ReportIdentityCheck,
   type ReportLogEntry,
 } from "./schema";
 import type { RawLogEntry, SessionLog } from "./sessionLog";
@@ -48,6 +51,8 @@ export interface DiagnosticsInput {
   fotaLock: boolean;
   /** Firmware string read from the partner bud, when the form managed to ask for it. */
   partnerFirmware?: string | null;
+  /** The iPhone identity check of this connection, when it was run. */
+  identityCheck?: IphoneIdentityResult | null;
   log: SessionLog;
   now?: number;
 }
@@ -247,6 +252,42 @@ function describeDevice(
   };
 }
 
+function describeIdentityBud(bud: BudIdentity, redactor: Redactor): ReportIdentityBud {
+  const records: ReportIdentityBud["records"] = {};
+  for (const r of bud.records) {
+    records[r.key.toString(16).toUpperCase().padStart(4, "0")] = {
+      state: r.state,
+      length: r.length,
+    };
+  }
+  return {
+    verdict: bud.verdict,
+    mode: bud.mode === null ? null : bud.mode & 0xff,
+    // A model number is not personal, but it is device text: mask it like any other.
+    modelNumber: bud.model === null ? null : redactor.text(bud.model).slice(0, 40),
+    records,
+  };
+}
+
+/**
+ * The identity check as it goes into a report: per record whether it is stored and
+ * how long it is, plus the mode byte and the model number. The check itself never
+ * keeps serial or build-number bytes, and this copies named fields only.
+ */
+export function describeIdentityCheck(
+  result: IphoneIdentityResult,
+  now: number,
+  redactor: Redactor,
+): ReportIdentityCheck {
+  return {
+    ranSecAgo: Math.max(0, Math.round((now - result.checkedAt) / 1000)),
+    verdict: result.verdict,
+    partnerStatus: result.partnerStatus,
+    connected: describeIdentityBud(result.connected, redactor),
+    partner: result.partner ? describeIdentityBud(result.partner, redactor) : null,
+  };
+}
+
 function hexToAscii(hex: string): string {
   let out = "";
   for (let i = 0; i + 1 < hex.length; i += 2) {
@@ -385,6 +426,10 @@ export function collectDiagnostics(input: DiagnosticsInput): CollectedDiagnostic
       firmwareUpdateInProgress: input.fotaLock,
     },
     device,
+    // Only with the connection it was run on: the form passes the current session's result.
+    ...(session && input.identityCheck
+      ? { identityCheck: describeIdentityCheck(input.identityCheck, now, redactor) }
+      : {}),
     settings,
     log,
     errors,

@@ -415,6 +415,18 @@ function nvkeyReplyChannel(frame: RaceFrame): string | null {
   return null;
 }
 
+/**
+ * The connected bud refused to forward a frame to its partner: it answered the relay
+ * command itself with a non-zero status. Typed so callers can tell "the partner cannot
+ * be reached" from a reply that merely timed out.
+ */
+export class PartnerRelayRejectedError extends Error {
+  constructor(message = "Partner relay rejected.") {
+    super(message);
+    this.name = "PartnerRelayRejectedError";
+  }
+}
+
 function isRelayRejection(frame: RaceFrame): boolean {
   return (
     frame.cmd === RACE_CMD.RELAY_PASS_TO_DST &&
@@ -696,8 +708,17 @@ export class RaceClient {
     }
   }
 
-  async readPeerNvkey(nvkey: number, peer: PeerDestination): Promise<Uint8Array | null> {
-    const reply = await this.relayFrame(buildReadNvkeyFrame(nvkey), peer, RACE_CMD.NVKEY_READ);
+  async readPeerNvkey(
+    nvkey: number,
+    peer: PeerDestination,
+    timeoutMs = 2500,
+  ): Promise<Uint8Array | null> {
+    const reply = await this.relayFrame(
+      buildReadNvkeyFrame(nvkey),
+      peer,
+      RACE_CMD.NVKEY_READ,
+      timeoutMs,
+    );
     if (!reply) throw new Error("Missing partner read response.");
     return parseNvkeyPayload(reply.payload.slice(8));
   }
@@ -742,7 +763,7 @@ export class RaceClient {
             },
             timeoutMs,
           );
-    if (resp.type === RACE_TYPE_RESPONSE) throw new Error("Partner relay rejected.");
+    if (resp.type === RACE_TYPE_RESPONSE) throw new PartnerRelayRejectedError();
     if (expectedInnerCmd === RACE_CMD.NVKEY_WRITE && resp.payload[8] !== 0) {
       throw new Error("Partner rejected the setting.");
     }
@@ -896,7 +917,7 @@ export class RaceClient {
         timeoutMs,
       );
       if (reply.type === RACE_TYPE_RESPONSE) {
-        throw new Error(
+        throw new PartnerRelayRejectedError(
           `Partner relay rejected (status 0x${(reply.payload[0] ?? 0xff).toString(16)}).`,
         );
       }
@@ -938,7 +959,7 @@ export class RaceClient {
       timeoutMs,
     );
     if (resp.type === RACE_TYPE_RESPONSE) {
-      throw new Error(
+      throw new PartnerRelayRejectedError(
         `Partner relay rejected (status 0x${(resp.payload[0] ?? 0xff).toString(16)}).`,
       );
     }

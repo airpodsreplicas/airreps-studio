@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { CircleCheck, Copy, Fingerprint, History, IdCard, Lock, Share2, Tag, TriangleAlert } from "lucide-react";
 import { clearIdentity, identityDrift, loadIdentity } from "../lib/identityGuard";
+import { iphoneIdentityCheckApplies } from "../lib/iphoneIdentity";
 import { asHl, asHr, asYfy, useSession, type HrSession, type HuilianSession, type Session, type YfySession } from "../session";
 import { SERIAL_MAX_LEN, YFY_NVKEY } from "../lib/yfy";
 import { HR_SERIAL_MAX_LEN } from "../lib/hr";
 import { Button, Card } from "../components/ui";
 import { ProductRender } from "../components/Earbuds";
 import { ChipBadge, ChipLogo } from "../components/Chipset";
+import { IPhoneIdentityCard } from "../components/IPhoneIdentityCard";
 import { describeSession } from "../deviceView";
 import { copyText, cx, hex16 } from "../util";
 import { useI18n, type I18nContextValue } from "../i18n";
@@ -518,6 +520,11 @@ function YfyIdentity({ session }: { session: YfySession }) {
           resetKey={session.id}
         />
       </div>
+
+      {/* Verified on Pro 3 V7 TB (S865) only; other AB157x models are not offered it. */}
+      {iphoneIdentityCheckApplies(describeSession(session).model?.yfyProject) && (
+        <IPhoneIdentityCard session={session} className="lg:col-span-2" />
+      )}
     </div>
   );
 }

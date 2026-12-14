@@ -869,8 +869,12 @@ export class DemoTransport implements ByteTransport {
     0x00, // 37: reserved / live translation experimental
   ]);
 
+  /** Partner bud NVKEY records (test hook). A key that is not in the map does not exist. */
   readonly peerNvkeys = new Map<number, Uint8Array>();
-  private nvkeys = new Map<number, Uint8Array>();
+  /** Connected bud NVKEY records (test hook). A key that is not in the map does not exist. */
+  readonly nvkeys = new Map<number, Uint8Array>();
+  /** Test hook: NVKEY ids whose read gets no reply from either bud (a lost frame). */
+  readonly silentNvkeyReads = new Set<number>();
   private profile: DemoFirmwareProfile;
   private peqGroupIndex = 0;
   /** Test hook: answer this many dual-erase commands with status 0x2 (busy) first. */
@@ -953,6 +957,14 @@ export class DemoTransport implements ByteTransport {
     this.nvkeys.set(0xfb02, enc.encode(isS705 ? "A3047" : "A3065"));
     this.nvkeys.set(0xfb17, enc.encode("GMPHK302SKG0000UHZ"));
     this.nvkeys.set(0xfb18, enc.encode("GFGHKW0B5A30000UHY"));
+    if (!isS705) {
+      // The rest of the identity set a fully provisioned S865 stores (1, 10, 8 and 2 bytes).
+      // Synthetic values: only their presence and length matter to the iPhone identity check.
+      this.nvkeys.set(0xfb00, new Uint8Array([0x01]));
+      this.nvkeys.set(0xfb07, enc.encode("DEMO BUDS "));
+      this.nvkeys.set(0xfb19, enc.encode("DEMO001\0"));
+      this.nvkeys.set(0xfb24, new Uint8Array([0x00, 0x00]));
+    }
     const fwTag =
       profile === "865.8"
         ? "V310.1.865.8"
@@ -1088,6 +1100,9 @@ export class DemoTransport implements ByteTransport {
 
     if (cmd === RACE_CMD.NVKEY_READ && payload.length >= 2) {
       const key = payload[0] | (payload[1] << 8);
+      if (this.silentNvkeyReads.has(key)) return;
+      // A record that does not exist is answered with a zero length: the reply the app
+      // reads as "nothing stored", as opposed to no reply at all.
       const val = this.nvkeys.get(key) ?? new Uint8Array(0);
       const out = new Uint8Array(2 + val.length);
       out[0] = val.length & 0xff;
@@ -1137,6 +1152,7 @@ export class DemoTransport implements ByteTransport {
       } else if (innerCmd === RACE_CMD.NVKEY_WRITE) {
         this.peerNvkeys.set(key, innerPayload.slice(2));
       } else if (innerCmd === RACE_CMD.NVKEY_READ) {
+        if (this.silentNvkeyReads.has(key)) return;
         const value = this.peerNvkeys.get(key) ?? new Uint8Array();
         result = new Uint8Array([value.length & 255, value.length >> 8, ...value]);
       }

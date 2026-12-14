@@ -143,6 +143,30 @@ export interface ReportDevice {
   flags: Record<string, string | number | boolean | null>;
 }
 
+/** One bud's side of the iPhone identity check: flags and lengths, never record contents. */
+export interface ReportIdentityBud {
+  verdict: "ok" | "mode-off" | "missing" | "inconclusive";
+  /** First byte of the mode switch (`FB00`) when it is stored; 0 means off. */
+  mode: number | null;
+  modelNumber: string | null;
+  /** Keyed by record id (`FB00` … `FB24`). `length` is the stored size in bytes. */
+  records: Record<
+    string,
+    { state: "present" | "missing" | "unreadable"; length: number | null }
+  >;
+}
+
+/** Result of the read-only iPhone identity check, when it was run in this session. */
+export interface ReportIdentityCheck {
+  /** Seconds between the check and the report. */
+  ranSecAgo: number;
+  verdict: ReportIdentityBud["verdict"];
+  partnerStatus: "checked" | "unreachable";
+  connected: ReportIdentityBud;
+  /** Null when the partner bud could not be reached. */
+  partner: ReportIdentityBud | null;
+}
+
 export interface ReportDiagnostics {
   app: {
     version: string;
@@ -175,6 +199,8 @@ export interface ReportDiagnostics {
     firmwareUpdateInProgress: boolean;
   };
   device: ReportDevice | null;
+  /** Present only when the iPhone identity check was run on this connection. */
+  identityCheck?: ReportIdentityCheck;
   settings: Record<string, JsonValue> | null;
   log: ReportLogEntry[];
   errors: ReportErrorEntry[];

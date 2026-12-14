@@ -931,6 +931,62 @@ const EN = {
     "{label} read back as {actual} instead of {expected}. Check that both buds are out of the case and try again.",
   "identity.copiedToast": "{label} copied",
 
+  // iPhone identity check (Pro 3 V7 TB / S865 only)
+  "identity.check.title": "iPhone identity check",
+  "identity.check.eyebrow": "NVKEY 0xFB00 – 0xFB24",
+  "identity.check.intro":
+    "Does your iPhone show these earbuds’ model and serial number as unknown, or are features missing? The earbuds only introduce themselves to iOS when eight identity records are all stored and Apple mode is on. This check reads them from both earbuds and tells you what it finds. It changes nothing.",
+  "identity.check.run": "Run check",
+  "identity.check.rerun": "Check again",
+  "identity.check.hint": "Takes a few seconds. Keep both earbuds out of the case.",
+  "identity.check.failed": "Identity check failed",
+  "identity.check.colRecord": "Record",
+  "identity.check.colConnected": "Connected earbud",
+  "identity.check.colPartner": "Partner earbud",
+  "identity.check.rec.mode": "Apple mode switch",
+  "identity.check.rec.serial": "Serial number",
+  "identity.check.rec.serialLeft": "Left earbud serial",
+  "identity.check.rec.serialRight": "Right earbud serial",
+  "identity.check.rec.model": "Model number",
+  "identity.check.rec.maker": "Manufacturer name",
+  "identity.check.rec.build": "Build number",
+  "identity.check.rec.extra": "Extra value (purpose unknown)",
+  "identity.check.cellBytes": "{n} bytes",
+  "identity.check.cellOneByte": "1 byte",
+  "identity.check.cellStored": "Stored",
+  "identity.check.cellMissing": "Missing",
+  "identity.check.cellUnread": "Not read",
+  "identity.check.cellModeOn": "On · {hex}",
+  "identity.check.cellModeOff": "Off · {hex}",
+  "identity.check.cellNotChecked": "Not checked yet",
+  "identity.check.cellNotReached": "Not reached",
+  "identity.check.valuesHidden":
+    "Serial numbers and the build number are only checked for being there. Their values are not shown here and never go into a problem report.",
+  "identity.check.okTitle": "All eight records are stored and Apple mode is on",
+  "identity.check.okBody":
+    "Both earbuds have everything iOS asks for, so your iPhone should show the model and serial number.",
+  "identity.check.okStill":
+    "If it still shows them as unknown, the cause is something else. Please tell us:",
+  "identity.check.okOneTitle": "The connected earbud is fine",
+  "identity.check.okOneBody":
+    "It stores all eight records and Apple mode is on. The partner earbud keeps its own copy and could not be reached, so it was not checked. Take both earbuds out of the case and check again.",
+  "identity.check.missingTitle": "Identity records are missing",
+  "identity.check.missingBody":
+    "When even one of the eight is missing, the earbuds do not send their details to the iPhone. iOS then shows the model and serial number as unknown and may hide features.",
+  "identity.check.modeOffTitle": "Apple mode is switched off",
+  "identity.check.modeOffBody":
+    "The Apple mode switch is stored as 0. While it is off, the earbuds do not send their details to the iPhone. iOS then shows the model and serial number as unknown and may hide features.",
+  "identity.check.budMissing": "{bud}: missing {list}",
+  "identity.check.budModeOff": "{bud}: Apple mode is off",
+  "identity.check.noRepair":
+    "Studio has no one-click repair for this yet. Please report it so the maintainers can collect cases like yours. The report carries this result, without any serial numbers.",
+  "identity.check.inconclusiveTitle": "Some records could not be read",
+  "identity.check.inconclusiveBody":
+    "Not every read got an answer ({count} did not), so there is no verdict yet. A read that gets no answer does not mean the record is missing. Keep both earbuds out of the case and close to this device, then check again.",
+  "identity.check.inconclusiveStill": "If the same records keep failing, please tell us:",
+  "identity.check.partnerNotChecked":
+    "The partner earbud could not be reached, so only the connected one was checked.",
+
   // Advanced Lab Tab
   "lab.title": "Advanced Lab",
   "lab.subtitle":
@@ -2421,6 +2477,60 @@ const ZH: Record<MessageKey, string> = {
   "identity.hrSerialMismatch":
     "{label} 回读结果为 {actual}（预期 {expected}）。请确认双耳在仓外后重试。",
   "identity.copiedToast": "已复制 {label}",
+
+  // iPhone identity check (Pro 3 V7 TB / S865 only)
+  "identity.check.title": "iPhone 身份检查",
+  "identity.check.eyebrow": "NVKEY 0xFB00 – 0xFB24",
+  "identity.check.intro":
+    "iPhone 上这副耳机的型号和序列号显示为“未知”，或者少了某些功能？只有当八条身份记录全部存在、并且 Apple 模式已开启时，耳机才会向 iOS 报告自己的信息。本检查会从左右耳分别读取这些记录并告诉你结果，不会改动任何内容。",
+  "identity.check.run": "开始检查",
+  "identity.check.rerun": "重新检查",
+  "identity.check.hint": "只需几秒钟。请把两只耳机都从充电仓中取出。",
+  "identity.check.failed": "身份检查失败",
+  "identity.check.colRecord": "记录",
+  "identity.check.colConnected": "当前连接的耳机",
+  "identity.check.colPartner": "副耳",
+  "identity.check.rec.mode": "Apple 模式开关",
+  "identity.check.rec.serial": "序列号",
+  "identity.check.rec.serialLeft": "左耳序列号",
+  "identity.check.rec.serialRight": "右耳序列号",
+  "identity.check.rec.model": "型号代码",
+  "identity.check.rec.maker": "制造商名称",
+  "identity.check.rec.build": "版本号 (Build)",
+  "identity.check.rec.extra": "附加值（用途未知）",
+  "identity.check.cellBytes": "{n} 字节",
+  "identity.check.cellOneByte": "1 字节",
+  "identity.check.cellStored": "已存储",
+  "identity.check.cellMissing": "缺失",
+  "identity.check.cellUnread": "未读到",
+  "identity.check.cellModeOn": "开 · {hex}",
+  "identity.check.cellModeOff": "关 · {hex}",
+  "identity.check.cellNotChecked": "尚未检查",
+  "identity.check.cellNotReached": "未连上",
+  "identity.check.valuesHidden":
+    "序列号和版本号只检查是否存在，其内容不会显示在这里，也绝不会写入问题反馈。",
+  "identity.check.okTitle": "八条记录齐全，Apple 模式已开启",
+  "identity.check.okBody":
+    "两只耳机都具备 iOS 所需的全部信息，iPhone 应当能正常显示型号和序列号。",
+  "identity.check.okStill": "如果仍然显示为“未知”，说明原因在别处，请告诉我们：",
+  "identity.check.okOneTitle": "当前连接的耳机一切正常",
+  "identity.check.okOneBody":
+    "它存有全部八条记录，Apple 模式已开启。副耳有自己独立的一份记录，但这次没能连上，所以未检查。请把两只耳机都从充电仓中取出后重新检查。",
+  "identity.check.missingTitle": "身份记录缺失",
+  "identity.check.missingBody":
+    "八条记录中只要缺少一条，耳机就不会把自己的信息发给 iPhone。iOS 会把型号和序列号显示为“未知”，并可能隐藏部分功能。",
+  "identity.check.modeOffTitle": "Apple 模式已关闭",
+  "identity.check.modeOffBody":
+    "Apple 模式开关存储的值为 0。关闭状态下，耳机不会把自己的信息发给 iPhone。iOS 会把型号和序列号显示为“未知”，并可能隐藏部分功能。",
+  "identity.check.budMissing": "{bud}：缺少 {list}",
+  "identity.check.budModeOff": "{bud}：Apple 模式已关闭",
+  "identity.check.noRepair":
+    "Studio 目前还没有一键修复的办法。请提交问题反馈，方便维护者收集类似案例。反馈会附带本次检查结果，不含任何序列号。",
+  "identity.check.inconclusiveTitle": "部分记录未能读取",
+  "identity.check.inconclusiveBody":
+    "有 {count} 次读取没有收到应答，因此暂时无法下结论。没有应答并不代表记录缺失。请把两只耳机都从充电仓中取出并靠近本设备，然后重新检查。",
+  "identity.check.inconclusiveStill": "如果总是同样的记录读取失败，请告诉我们：",
+  "identity.check.partnerNotChecked": "副耳没能连上，因此只检查了当前连接的耳机。",
 
   // Advanced Lab Tab
   "lab.title": "高级实验室",
