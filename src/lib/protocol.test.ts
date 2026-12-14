@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
+import { flashHr1562TwsFota } from "./hrFota";
 import {
+  AWS_PEER_TYPE,
   RACE_CMD,
   RACE_TYPE_INDICATION,
   RACE_TYPE_RESPONSE,
@@ -46,6 +48,7 @@ import {
   isRofsOnlyFotaPackage,
   crc8Airoha,
   extractProjectCode,
+  flashSingle1562Fota,
   flashTwsFota,
   getFlyccFotaUrls,
   isCatalogEntryCompatible,
@@ -660,6 +663,34 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
         onProgress: () => {},
       }),
     ).rejects.toThrow(/second bud rejected its staged firmware \(status 0x1\)/i);
+    await race.close();
+  });
+
+  it("keeps withdrawn AB1562AE iCloud packages out of the public build and rejects saved copies", async () => {
+    const archive = "scripts/magicpairing_xtensa_1562ae/withdrawn";
+    for (const model of ["H25_V310.6.25.13", "S505_V310.6.505.190"]) {
+      for (const side of ["L", "R"]) {
+        const name = `${model}_icloud_beta_${side}_fota.bin`;
+        const bytes = new Uint8Array(fs.readFileSync(`${archive}/${name}`));
+        await expect(parseFotaPackage(bytes)).rejects.toThrow(/withdrawn/i);
+        expect(fs.existsSync(`public/firmware/${name}`)).toBe(false);
+      }
+    }
+  });
+
+  it("stops a withdrawn image before sending any single or paired flash command", async () => {
+    const left = fs.readFileSync("public/firmware/H25_V310.6.25.13_ultra_chimes_L_fota.bin");
+    const right = fs.readFileSync(
+      "scripts/magicpairing_xtensa_1562ae/withdrawn/H25_V310.6.25.13_icloud_beta_R_fota.bin",
+    );
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const write = vi.spyOn(transport, "write");
+    const options = { onProgress: () => {} };
+    await expect(flashSingle1562Fota(race, right, 90, options)).rejects.toThrow(/withdrawn/i);
+    await expect(flashHr1562TwsFota(race, left, right, { type: AWS_PEER_TYPE, id: 6 }, options))
+      .rejects.toThrow(/withdrawn/i);
+    expect(write).not.toHaveBeenCalled();
     await race.close();
   });
 

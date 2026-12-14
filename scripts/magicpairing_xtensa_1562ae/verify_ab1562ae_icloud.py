@@ -10,7 +10,7 @@ Verifies all 4 built binaries (H25 L/R & S505 L/R):
   6. mover[1] exact byte-diff audit + relay table & hook site disassembly check.
   7. mover[2] packed NVKEY CRC-8 + exact {0xF202, 0x3900, 0x3901} name fix + BLE ADV <= 31B.
   8. mover[3] ROFS Block 0 bit-exact + Block 1 alignment/bounds + ffmpeg/ffprobe 48kHz MP3 check.
-  9. Real AirReps Studio `src/lib/fota.ts` parseFotaPackage() + checkFotaProjectMatch() + side check.
+  9. Real AirReps Studio `src/lib/fota.ts` inspectFotaPackage() + checkFotaProjectMatch() + side check.
 """
 from __future__ import annotations
 
@@ -33,7 +33,6 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 from build_max_chimes import (
     CHIME_MAP_48K,
-    DEFAULT_OUT_DIR,
     DEFAULT_STOCK_DIR,
     ensure_stock_file,
     parse_unencrypted_fota,
@@ -42,6 +41,7 @@ from build_max_chimes import (
 )
 from verify_max_chimes import verify_nvkey_diff, verify_rofs_diff
 from build_ab1562ae_icloud import (
+    DEFAULT_OUT_DIR,
     CODE_BASE,
     MP_EXPAND,
     OBJCOPY,
@@ -407,7 +407,7 @@ def run_studio_fota_ts_check(out_dir: Path) -> None:
         ts_path.write_text(f"""
 import fs from "node:fs";
 import path from "node:path";
-import {{ parseFotaPackage, checkFotaProjectMatch, detectFotaSideHint }} from {json.dumps(str(fota_ts))};
+import {{ inspectFotaPackage, checkFotaProjectMatch, detectFotaSideHint }} from {json.dumps(str(fota_ts))};
 
 const fwDir = {json.dumps(str(out_dir))};
 const cases = [
@@ -419,7 +419,7 @@ const cases = [
 
 for (const c of cases) {{
   const buf = new Uint8Array(fs.readFileSync(path.join(fwDir, c.file)));
-  const pkg = await parseFotaPackage(buf);
+  const pkg = await inspectFotaPackage(buf);
   const side = detectFotaSideHint(c.file, pkg);
   const match = checkFotaProjectMatch(c.devVer, pkg.version, c.file);
   const cross = checkFotaProjectMatch("V310.1.865.10", pkg.version, c.file);

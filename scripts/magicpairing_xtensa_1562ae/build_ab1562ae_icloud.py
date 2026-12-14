@@ -31,7 +31,6 @@ sys.path.insert(0, str(SCRIPTS_ROOT))
 
 from build_max_chimes import (
     DEFAULT_CHIMES_DIR,
-    DEFAULT_OUT_DIR,
     DEFAULT_STOCK_DIR,
     ensure_stock_file,
     load_chimes_48k,
@@ -52,6 +51,8 @@ OBJCOPY = str(TOOLCHAIN / "xtensa-esp32-elf-objcopy")
 READELF = str(TOOLCHAIN / "xtensa-esp32-elf-readelf")
 
 WORK_DIR   = Path("/tmp/xtensa-1562ae")
+# Never publish experimental rebuilds with the Studio website by default.
+DEFAULT_OUT_DIR = WORK_DIR / "firmware"
 CODE_BASE  = 0x08015000
 RELAY_LOW  = 0x080151C0  # Inside 589-byte boot-stub zero padding (0x080151B4..0x08015401)
 MP_EXPAND  = 0x2000      # +8 KB (2 flash pages) into 212-274 KB unused gap before 0x19B000
