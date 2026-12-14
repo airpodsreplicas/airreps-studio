@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRaceFrame, buildReadNvkeyFrame, RACE_CMD, RACE_TYPE_RESPONSE, toHex } from "../lib/race";
+import { buildRaceFrame, buildReadNvkeyFrame, buildWriteNvkeyFrame, RACE_CMD, RACE_TYPE_RESPONSE, toHex } from "../lib/race";
 import type { Session } from "../session";
 import {
   collectDiagnostics,
@@ -352,6 +352,25 @@ describe("collectDiagnostics log and redaction", () => {
     const { diagnostics } = collectDiagnostics(input({ session: renamed, log }));
     expectNoIdentifiers(diagnostics);
     expect(JSON.stringify(diagnostics)).not.toContain("NEWSERIAL99");
+  });
+
+  it("masks a serial that was only ever proposed: the failed write and the toast that quotes it", () => {
+    const log = new SessionLog();
+    const proposed = "GQ7XNEWSERIAL00042Z";
+    const frame = buildWriteNvkeyFrame(0xfb01, ascii(proposed));
+    log.packet({ ts: NOW - 900, dir: "tx", cmd: frame[4] | (frame[5] << 8), hex: toHex(frame), proto: "race" });
+    // What session.tsx records for the error toast of that write.
+    log.error("toast", `Could not write the serial: Read-back mismatch: expected "${proposed}", got "empty".`, NOW - 800);
+    log.error("toast", `Write failed: ${proposed} was not accepted`, NOW - 700);
+    // The session still reports the old serial: the proposed one is known from the frame alone.
+    const { diagnostics } = collectDiagnostics(input({ session: yfySession(), log }));
+    const out = JSON.stringify(diagnostics);
+    expect(out).not.toContain(proposed);
+    expect(out).not.toContain(hexOf(proposed));
+    expect(diagnostics.errors.map((e) => e.message)).toEqual([
+      'Could not write the serial: Read-back mismatch: expected "[serial ..2Z]", got "empty".',
+      "Write failed: [serial ..2Z] was not accepted",
+    ]);
   });
 
   it("keeps what maintainers need: order, direction, command, length, safe payloads", () => {

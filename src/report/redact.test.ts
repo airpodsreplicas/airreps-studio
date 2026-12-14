@@ -93,6 +93,23 @@ describe("Redactor.text: serial numbers and other identifiers", () => {
     expect(r.text("serial_no=AB12-CD34-EF56")).toBe("serial_no=[serial ..56]");
   });
 
+  it("masks the values a failed read-back quotes, but not file-format words", () => {
+    const r = new Redactor();
+    expect(r.text('Read-back mismatch: expected "GMPHK302SKG0000UHZ", got "empty".')).toBe(
+      'Read-back mismatch: expected "[serial ..HZ]", got "empty".',
+    );
+    expect(r.text("expected 'ab12cd34ef56gh78', got 'zz98yy76'")).toBe(
+      "expected '[serial ..78]', got '[serial ..76]'",
+    );
+    for (const line of [
+      'Invalid Huilian .up header magic (expected "CONFIG", got "HLKJ").',
+      "Latency must be a 5 ms multiple; got 12 ms",
+      'Unsupported backup format (expected "settings" v1).',
+    ]) {
+      expect(r.text(line)).toBe(line);
+    }
+  });
+
   it("masks Apple-style serials that stand alone", () => {
     const out = new Redactor().text("popup shows H3KJX2ABCDK7 instead of mine");
     expect(out).toBe("popup shows [serial ..K7] instead of mine");

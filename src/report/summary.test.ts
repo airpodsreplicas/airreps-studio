@@ -120,6 +120,20 @@ describe("summarizeReport", () => {
     expect(summary.firmware).toBe("V1.0 injected row, partner 99 everyone");
   });
 
+  it("only ever passes on a transport Studio knows", () => {
+    const report = sampleConnectedReport();
+    for (const transport of ["webserial", "webbluetooth", "bridge", "demo"] as const) {
+      report.diagnostics.connection.transport = transport;
+      expect(summarizeReport("AR-7F3K2Q", report).transport).toBe(transport);
+    }
+    // A stored report from a modified client: free text must not reach a public issue.
+    (report.diagnostics.connection as { transport: unknown }).transport = "| x | @everyone <@&1>";
+    const summary = summarizeReport("AR-7F3K2Q", report);
+    expect(summary.transport).toBeNull();
+    expect(buildIssueDraft(summary).body).not.toContain("@everyone");
+    expect(buildWebhookBody(summary).content).not.toContain("@everyone");
+  });
+
   it("has a label for every category", () => {
     for (const category of REPORT_CATEGORIES) expect(CATEGORY_LABELS[category]).toBeTruthy();
   });

@@ -142,13 +142,15 @@ export async function submitReport(
   options: SubmitOptions,
 ): Promise<SubmitResult> {
   if (options.online === false) return { ok: false, reason: "offline" };
+  // Cancelled before it started (the dialog was closed while a file was being read).
+  if (options.signal?.aborted) return { ok: false, reason: "network", detail: "cancelled" };
   const form = buildReportForm(payload, attachments, options.turnstileToken);
   if (options.honeypot) form.set(HONEYPOT_FIELD, options.honeypot);
   const doFetch = options.fetchImpl ?? fetch;
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), options.timeoutMs ?? 45_000);
   const onOuterAbort = () => timeout.abort();
-  options.signal?.addEventListener("abort", onOuterAbort);
+  options.signal?.addEventListener("abort", onOuterAbort, { once: true });
   try {
     const res = await doFetch(`${options.endpoint.replace(/\/+$/, "")}/reports`, {
       method: "POST",

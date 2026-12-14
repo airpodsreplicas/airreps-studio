@@ -11,7 +11,7 @@
  */
 
 import { Redactor } from "./redact";
-import type { ReportCategory, ReportPayload } from "./schema";
+import { knownTransport, type ReportCategory, type ReportPayload } from "./schema";
 
 export const CATEGORY_LABELS: Record<ReportCategory, string> = {
   connect: "Won't connect / can't find earbuds",
@@ -108,7 +108,8 @@ export function summarizeReport(
     model: d.device?.model ? sanitizeForPublic(d.device.model, 80) : null,
     firmware: firmwareLine(payload),
     platform: sanitizeForPublic(`${d.platform.browser} on ${d.platform.os}`, 80),
-    transport: d.connection.transport,
+    // Stored reports are validated, but this text ends up in public places.
+    transport: knownTransport(d.connection.transport),
     appVersion: sanitizeForPublic(d.app.version, 30),
     connected: d.connection.state === "connected",
     demo: d.connection.demo === true,

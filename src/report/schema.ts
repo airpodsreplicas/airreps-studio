@@ -30,6 +30,14 @@ export type ReportStatus = (typeof REPORT_STATUSES)[number];
 export const REPORT_FAMILIES = ["yfy", "huilian", "hr"] as const;
 export type ReportFamily = (typeof REPORT_FAMILIES)[number];
 
+export const REPORT_TRANSPORTS = ["webserial", "webbluetooth", "bridge", "demo"] as const;
+export type ReportTransport = (typeof REPORT_TRANSPORTS)[number];
+
+/** The transport when it is one Studio knows, otherwise null. Never free text. */
+export function knownTransport(value: unknown): ReportTransport | null {
+  return (REPORT_TRANSPORTS as readonly unknown[]).includes(value) ? (value as ReportTransport) : null;
+}
+
 export const REPORT_LIMITS = {
   descriptionMin: 3,
   descriptionMax: 4000,
@@ -157,7 +165,7 @@ export interface ReportDiagnostics {
   };
   connection: {
     state: "connected" | "connecting" | "disconnected";
-    transport: "webserial" | "webbluetooth" | "bridge" | "demo" | null;
+    transport: ReportTransport | null;
     transportName: string | null;
     demo: boolean;
     connectedForSec: number | null;
@@ -401,6 +409,12 @@ export function validateReportPayload(input: unknown): ValidationResult<ReportPa
       connection.state !== "disconnected"
     ) {
       errors.push("report.diagnostics.connection.state: unknown state");
+    } else if (
+      connection.transport !== null &&
+      connection.transport !== undefined &&
+      knownTransport(connection.transport) === null
+    ) {
+      errors.push("report.diagnostics.connection.transport: unknown transport");
     }
     const device = diag.device;
     if (device !== null) {

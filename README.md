@@ -116,7 +116,7 @@ npx vite-node scripts/reports-cli.ts -- delete AR-7F3K2Q --yes
 npx vite-node scripts/reports-cli.ts -- promote AR-7F3K2Q       # dry run; add --yes to open a GitHub issue
 ```
 
-`promote` opens a public issue through `gh` from a sanitised summary only (problem type, description, model, firmware, platform, Studio version, report ID). Contact details, identifiers and logs stay private. Read the dry run before adding `--yes`.
+`promote` opens a public issue through `gh` from a sanitised summary only (problem type, description, model, firmware, platform, Studio version, report ID). Contact details, identifiers and logs stay private. Read the dry run before adding `--yes`. If the issue opens but the inbox update fails, the CLI prints a `link <id> <issue-url>` command that records the existing issue instead of opening a second one.
 
 Deploying the Worker (`cd workers/reports`):
 

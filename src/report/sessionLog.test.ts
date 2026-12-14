@@ -129,6 +129,65 @@ describe("SessionLog identity-frame classification", () => {
     expect(log.snapshot()[0].maskFrom).toBe(8);
   });
 
+  it("masks a late serial reply that arrives after the next, safe request went out", () => {
+    const log = new SessionLog();
+    // The serial read times out, Studio moves on, and only then the reply shows up.
+    log.packet(race("tx", buildReadNvkeyFrame(0xfb01), 1000));
+    log.packet(race("tx", buildReadNvkeyFrame(0xfc06), 4000));
+    log.packet(race("rx", nvkeyReply(ascii("H3KJX2ABCDK7")), 4010));
+    log.packet(race("rx", nvkeyReply(ascii("V310.1.865.8")), 4020));
+    const [, , late, second] = log.snapshot();
+    expect(late.maskFrom).toBe(8);
+    // Which reply is which cannot be told apart, so the second is masked as well.
+    expect(second.maskFrom).toBe(8);
+  });
+
+  it("masks both replies when they come back in the other order", () => {
+    const log = new SessionLog();
+    log.packet(race("tx", buildReadNvkeyFrame(0xfb01), 1000));
+    log.packet(race("tx", buildReadNvkeyFrame(0xfc06), 4000));
+    log.packet(race("rx", nvkeyReply(ascii("V310.1.865.8")), 4010));
+    log.packet(race("rx", nvkeyReply(ascii("H3KJX2ABCDK7")), 4020));
+    const [, , first, late] = log.snapshot();
+    expect(first.maskFrom).toBe(8);
+    expect(late.maskFrom).toBe(8);
+  });
+
+  it("shows replies again once the unanswered serial read is settled or has expired", () => {
+    const settled = new SessionLog();
+    settled.packet(race("tx", buildReadNvkeyFrame(0xfb01), 1000));
+    settled.packet(race("tx", buildReadNvkeyFrame(0xfc06), 4000));
+    settled.packet(race("rx", nvkeyReply(ascii("H3KJX2ABCDK7")), 4010));
+    settled.packet(race("rx", nvkeyReply(ascii("V310.1.865.8")), 4020));
+    settled.packet(race("tx", buildReadNvkeyFrame(0xfc06), 5000));
+    settled.packet(race("rx", nvkeyReply(ascii("V310.1.865.8")), 5010));
+    expect(settled.snapshot().at(-1)?.maskFrom).toBeUndefined();
+
+    // The reply never came at all: later reads stay masked for a while, not for good.
+    const lost = new SessionLog();
+    lost.packet(race("tx", buildReadNvkeyFrame(0xfb01), 1000));
+    lost.packet(race("tx", buildReadNvkeyFrame(0xfc06), 4000));
+    lost.packet(race("rx", nvkeyReply(ascii("V310.1.865.8")), 4010));
+    lost.packet(race("tx", buildReadNvkeyFrame(0xfb02), 6000));
+    lost.packet(race("rx", nvkeyReply(ascii("A2084")), 6010));
+    expect(lost.snapshot().at(-1)?.maskFrom).toBe(8);
+    lost.packet(race("tx", buildReadNvkeyFrame(0xfb02), 30_000));
+    lost.packet(race("rx", nvkeyReply(ascii("A2084")), 30_010));
+    expect(lost.snapshot().at(-1)?.maskFrom).toBeUndefined();
+  });
+
+  it("shows overlapping replies when every waiting request is for a safe key", () => {
+    const log = new SessionLog();
+    log.packet(race("tx", buildReadNvkeyFrame(0xfc06), 1000));
+    log.packet(race("tx", buildReadNvkeyFrame(0xfb02), 1001));
+    log.packet(race("rx", nvkeyReply(ascii("V310.1.865.8")), 1010));
+    log.packet(race("rx", nvkeyReply(ascii("A2084")), 1011));
+    expect(log.snapshot().map((e) => e.maskFrom)).toEqual([undefined, undefined, undefined, undefined]);
+    // A third reply nobody asked for is not shown.
+    log.packet(race("rx", nvkeyReply(ascii("H3KJX2ABCDK7")), 1012));
+    expect(log.snapshot().at(-1)?.maskFrom).toBe(8);
+  });
+
   it("masks serial and name writes after the key id", () => {
     const log = new SessionLog();
     log.packet(race("tx", buildWriteNvkeyFrame(0xfb01, ascii("NEWSERIAL01"))));
@@ -198,6 +257,47 @@ describe("SessionLog identity-frame classification", () => {
     expect(cb.maskFrom).toBe("CB=05,".length);
     expect(battery.maskFrom).toBeUndefined();
     expect(query.maskFrom).toBeUndefined();
+  });
+
+  it("learns the values it sees in identity frames, so text that quotes them is masked too", () => {
+    const log = new SessionLog();
+    // A serial being written (it may never reach the earbuds), in all three protocols.
+    log.packet(race("tx", buildWriteNvkeyFrame(0xfb01, ascii("GMPHK302SKG0000UHZ"))));
+    log.packet({ ts: 1, dir: "tx", cmd: 0x4154, hex: toHex(ascii("AT+SNL=LEFT0001\r\n")), proto: "hr" });
+    log.packet({ ts: 1, dir: "tx", cmd: 0xc061, hex: toHex(new Uint8Array([0xc0, 0x61, 11, ...ascii("HLSERIAL001")])), proto: "huilian" });
+    // A serial read back, padded with NULs, and names in name fields.
+    log.packet(race("tx", buildReadNvkeyFrame(0xfb17)));
+    log.packet(race("rx", nvkeyReply(new Uint8Array([...ascii("OLDLEFT0042"), 0, 0, 0]))));
+    log.packet(race("tx", buildWriteNvkeyFrame(0xf203, ascii("Maria's AirPods"))));
+    log.packet({ ts: 1, dir: "rx", cmd: 0x4154, hex: toHex(ascii("CA=Workshop Buds")), proto: "hr" });
+    // Not learned: stock names, binary values, values of safe keys, text in a non-name field.
+    log.packet(race("tx", buildWriteNvkeyFrame(0xf203, ascii("AirPods Pro"))));
+    log.packet(race("tx", buildWriteNvkeyFrame(0x1234, new Uint8Array([0xde, 0xad, 0xbe, 0xef, 0x01]))));
+    log.packet(race("tx", buildWriteNvkeyFrame(0x1234, ascii("enable"))));
+    log.packet(race("tx", buildReadNvkeyFrame(0xfc06)));
+    log.packet(race("rx", nvkeyReply(ascii("V310.1.865.8"))));
+    log.packet({ ts: 1, dir: "rx", cmd: 0xc006, hex: "c00606aabbccddee4f", proto: "huilian" });
+
+    expect(log.knownIdentifiers()).toEqual({
+      addresses: [],
+      serials: ["GMPHK302SKG0000UHZ", "LEFT0001", "HLSERIAL001", "OLDLEFT0042"],
+      names: ["Maria's AirPods", "Workshop Buds"],
+    });
+    log.clear();
+    expect(log.knownIdentifiers().serials).toHaveLength(4);
+  });
+
+  it("keeps learned values from crowding out the ones the session reported", () => {
+    const log = new SessionLog();
+    for (let i = 0; i < 200; i++) {
+      log.packet(race("tx", buildWriteNvkeyFrame(0xfb01, ascii(`BULK${String(i).padStart(6, "0")}`))));
+    }
+    log.noteIdentifiers({ serials: ["REALSERIAL01"] });
+    const { serials } = log.knownIdentifiers();
+    expect(serials).toContain("REALSERIAL01");
+    expect(serials).toContain("BULK000199");
+    expect(serials).not.toContain("BULK000000");
+    expect(serials.length).toBeLessThanOrEqual(49);
   });
 
   it("remembers every identifier it was told about, including replaced ones", () => {

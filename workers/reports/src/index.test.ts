@@ -618,5 +618,42 @@ describe("report intake: retention", () => {
     expect(left.map((r) => r.id)).toEqual([fresh]);
     const counters = db.raw.prepare("SELECT bucket FROM rate_counters").all() as Array<{ bucket: string }>;
     expect(counters.every((c) => c.bucket.startsWith("ip:"))).toBe(true);
+    expect(swept.more).toBe(false);
+  });
+
+  it("keeps sweeping past one batch and reports what is left for the next run", async () => {
+    const { env, kv, db } = makeEnv();
+    const seed = (await submit(env, payload(), { ip: "198.51.100.1" })).json.id as string;
+    const fresh = (await submit(env, payload(), { ip: "198.51.100.2" })).json.id as string;
+    const now = Date.now();
+    const expired = now - (REPORT_RETENTION_DAYS + 1) * 86400_000;
+    db.raw.prepare("UPDATE reports SET created_at = ? WHERE id = ?").run(expired, seed);
+    // A backlog bigger than one batch: clone the expired row, oldest ids last.
+    const clone = db.raw.prepare(
+      "INSERT INTO reports SELECT ?, ?, updated_at, status, category, locale, app_version, platform, transport, " +
+        "family, model, firmware, connected, demo, has_contact, verified, excerpt, attachments, bytes, issue_url " +
+        "FROM reports WHERE id = ?",
+    );
+    const total = 131;
+    for (let i = 1; i < total; i++) {
+      const id = `AR-T${String(i).padStart(5, "0")}`;
+      clone.run(id, expired - i, seed);
+      kv.map.set(`reports/${id}/report.json`, kv.map.get(`reports/${seed}/report.json`)!);
+    }
+    const count = () => (db.raw.prepare("SELECT COUNT(*) AS n FROM reports").get() as { n: number }).n;
+    expect(count()).toBe(total + 1);
+
+    const first = await runRetention(env, now, 120);
+    expect(first).toEqual({ deleted: 120, more: true });
+    // Oldest first: the seed row is the newest of the expired ones and is still there.
+    expect(count()).toBe(12);
+    expect(kv.map.has(`reports/${seed}/report.json`)).toBe(true);
+    expect(kv.map.has("reports/AR-T00130/report.json")).toBe(false);
+
+    const second = await runRetention(env, now, 120);
+    expect(second).toEqual({ deleted: 11, more: false });
+    const left = db.raw.prepare("SELECT id FROM reports").all() as Array<{ id: string }>;
+    expect(left.map((r) => r.id)).toEqual([fresh]);
+    expect([...kv.map.keys()].filter((k) => k.startsWith("reports/"))).toEqual([`reports/${fresh}/report.json`]);
   });
 });

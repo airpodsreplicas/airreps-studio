@@ -50,6 +50,12 @@ const MAC_AFTER_KEYWORD = new RegExp(
 /** "serial number: X", "S/N X", "SN=X", "SNL=X" … the value needs a digit or to be all caps. */
 const SERIAL_AFTER_KEYWORD =
   /((?<![A-Za-z0-9])(?:serial(?:[ _-]?(?:number|no\.?|num))?|s\/n|sn[lr]?)(?![A-Za-z0-9])\s*(?:is|was|to|=|:|#)?\s*["'“‘]?)([A-Za-z0-9][A-Za-z0-9-]{3,29})/gi;
+/**
+ * `expected "X", got "Y"`: a write that failed its read-back quotes the value it
+ * tried to store. Only values with a digit count, so `expected "CONFIG"` stays.
+ */
+const QUOTED_AFTER_COMPARISON =
+  /((?<![A-Za-z])(?:expected|got|wrote|sent|received|read[ -]?back)\s*:?\s*["'“‘])([^"'“”‘’\s]{6,40})(?=["'”’])/gi;
 /** Stand-alone Apple-style serial: 10–12 upper-case letters and digits, both present. */
 const SERIAL_APPLE_STYLE =
   /(?<![A-Za-z0-9_.-])(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,12}(?![A-Za-z0-9_-])/g;
@@ -211,6 +217,11 @@ export class Redactor {
     });
     out = out.replace(SERIAL_AFTER_KEYWORD, (m, lead: string, value: string) => {
       if (!looksLikeSerialValue(value)) return m;
+      count();
+      return `${lead}${maskSerial(value)}`;
+    });
+    out = out.replace(QUOTED_AFTER_COMPARISON, (m, lead: string, value: string) => {
+      if (!/[0-9]/.test(value)) return m;
       count();
       return `${lead}${maskSerial(value)}`;
     });

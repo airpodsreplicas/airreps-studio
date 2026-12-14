@@ -19,7 +19,7 @@
  * Storage
  *   - report JSON + attachments: private blob store (R2 when bound, otherwise KV)
  *   - index: D1 `reports` table, one row per report
- *   - everything is deleted after REPORT_RETENTION_DAYS (daily cron + store expiry)
+ *   - everything is deleted after REPORT_RETENTION_DAYS (hourly cron + store expiry)
  *
  * Abuse controls for an unauthenticated endpoint
  *   - Origin allowlist, POST only, multipart only
@@ -81,6 +81,13 @@ export const ALLOWED_ORIGINS = new Set<string>([
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RETENTION_MS = REPORT_RETENTION_DAYS * DAY_MS;
+/**
+ * One sweep deletes at most this many reports, in batches, so a single run stays
+ * well inside the per-invocation limit on storage calls (a report is up to five
+ * of them). The sweep runs hourly, which clears far more than a day's intake cap.
+ */
+const RETENTION_BATCH = 50;
+const RETENTION_MAX_PER_RUN = 150;
 const DEFAULT_DAILY_PER_IP = 10;
 const DEFAULT_DAILY_PER_IP_UNVERIFIED = 4;
 const DEFAULT_DAILY_GLOBAL = 250;
@@ -719,17 +726,36 @@ async function handleAdmin(request: Request, env: ReportsEnv, url: URL): Promise
   throw new HttpError(405, "method_not_allowed", "Method not allowed");
 }
 
-/** Daily retention sweep: reports past their 90 days, and expired rate counters. */
-export async function runRetention(env: ReportsEnv, now = Date.now()): Promise<{ deleted: number }> {
+/**
+ * Retention sweep: reports past their 90 days, and expired rate counters.
+ * Oldest first, batch after batch until none are left or the per-run budget is
+ * spent; `more` says whether the next run still has work.
+ */
+export async function runRetention(
+  env: ReportsEnv,
+  now = Date.now(),
+  maxPerRun = RETENTION_MAX_PER_RUN,
+): Promise<{ deleted: number; more: boolean }> {
   const cutoff = now - RETENTION_MS;
-  const { results } = await env.REPORTS_DB.prepare(
-    "SELECT * FROM reports WHERE created_at < ?1 ORDER BY created_at ASC LIMIT 100",
-  )
-    .bind(cutoff)
-    .all<ReportRow>();
-  for (const row of results) await deleteReport(env, row);
+  let deleted = 0;
+  let more = false;
+  while (true) {
+    const room = Math.min(RETENTION_BATCH, maxPerRun - deleted);
+    // One row past the batch tells us whether anything is left without another query.
+    const { results } = await env.REPORTS_DB.prepare(
+      "SELECT * FROM reports WHERE created_at < ?1 ORDER BY created_at ASC LIMIT ?2",
+    )
+      .bind(cutoff, room + 1)
+      .all<ReportRow>();
+    for (const row of results.slice(0, room)) {
+      await deleteReport(env, row);
+      deleted++;
+    }
+    more = results.length > room;
+    if (!more || deleted >= maxPerRun) break;
+  }
   await env.REPORTS_DB.prepare("DELETE FROM rate_counters WHERE expires_at < ?1").bind(now).run();
-  return { deleted: results.length };
+  return { deleted, more };
 }
 
 export async function handleRequest(
@@ -795,7 +821,7 @@ export default {
   async scheduled(_controller: ScheduledController, env: ReportsEnv, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       runRetention(env).then((r) => {
-        console.log(JSON.stringify({ event: "retention_sweep", deleted: r.deleted }));
+        console.log(JSON.stringify({ event: "retention_sweep", deleted: r.deleted, more: r.more }));
       }),
     );
   },

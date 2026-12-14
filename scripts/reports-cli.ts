@@ -7,6 +7,7 @@
  *   npx vite-node scripts/reports-cli.ts -- status <id> <new|triaged|closed>
  *   npx vite-node scripts/reports-cli.ts -- delete <id> --yes
  *   npx vite-node scripts/reports-cli.ts -- promote <id> [--yes] [--repo owner/name] [--label bug]
+ *   npx vite-node scripts/reports-cli.ts -- link <id> <issue-url>
  *
  * Needs REPORTS_API_URL and REPORTS_ADMIN_TOKEN, from the environment or from
  * ~/.config/airreps-studio/reports.env (override the path with REPORTS_ENV_FILE).
@@ -54,6 +55,8 @@ interface ReportRow {
 
 const DEFAULT_REPO = "airpodsreplicas/airreps-studio";
 const VALUE_FLAGS = new Set(["status", "category", "since", "before", "limit", "out", "repo", "label"]);
+const SWITCH_FLAGS = new Set(["yes", "force", "json", "log", "help"]);
+const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/;
 
 class CliError extends Error {}
 
@@ -67,15 +70,33 @@ function parseArgs(argv: string[]): { positional: string[]; flags: Map<string, s
       positional.push(arg);
       continue;
     }
-    const [name, inline] = arg.slice(2).split("=", 2);
-    if (inline !== undefined) flags.set(name, inline);
-    else if (VALUE_FLAGS.has(name)) {
-      const value = args[++i];
-      if (value === undefined) throw new CliError(`--${name} needs a value`);
+    const eq = arg.indexOf("=");
+    const name = arg.slice(2, eq < 0 ? undefined : eq);
+    const inline = eq < 0 ? undefined : arg.slice(eq + 1);
+    if (SWITCH_FLAGS.has(name)) {
+      // A switch is on or absent. `--yes=false` must not count as a confirmation.
+      if (inline !== undefined) throw new CliError(`--${name} does not take a value`);
+      flags.set(name, true);
+    } else if (VALUE_FLAGS.has(name)) {
+      const value = inline ?? args[++i];
+      if (value === undefined || value === "") throw new CliError(`--${name} needs a value`);
       flags.set(name, value);
-    } else flags.set(name, true);
+    } else throw new CliError(`Unknown option --${name}`);
   }
   return { positional, flags };
+}
+
+/** https anywhere, plain http only for a wrangler dev server on this machine. */
+function isAllowedApiUrl(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.username || url.password) return false;
+  if (url.protocol === "https:") return true;
+  return url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
 }
 
 /** KEY=value lines; quotes optional, `#` comments and blank lines ignored. */
@@ -101,7 +122,7 @@ function loadConfig(): { api: string; token: string } {
         "~/.config/airreps-studio/reports.env (see README, \"Problem reports\").",
     );
   }
-  if (!/^https:\/\//.test(api) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(api)) {
+  if (!isAllowedApiUrl(api)) {
     throw new CliError("REPORTS_API_URL must be https (or a local wrangler dev address).");
   }
   return { api: api.replace(/\/+$/, ""), token };
@@ -318,30 +339,55 @@ async function cmdDelete(config: { api: string; token: string }, id: string, fla
 }
 
 async function cmdPromote(config: { api: string; token: string }, id: string, flags: Map<string, string | true>): Promise<void> {
+  const repoFlag = flags.get("repo");
+  const repo = typeof repoFlag === "string" ? repoFlag : (process.env.REPORTS_ISSUE_REPO ?? DEFAULT_REPO);
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new CliError("--repo must look like owner/name");
+  const label = flags.get("label");
+  if (typeof label === "string" && !/^[\w][\w .:/-]{0,49}$/.test(label)) {
+    throw new CliError("--label must be a plain label name");
+  }
   const data = await callJson<{ report: ReportRow; payload: ReportPayload | null }>(config, "GET", `/admin/reports/${id}`);
   if (!data.payload) throw new CliError("The report body is no longer stored, so there is nothing to promote.");
   if (data.report.issueUrl && !flags.has("force")) {
     throw new CliError(`Already promoted: ${data.report.issueUrl} (use --force to open another issue).`);
   }
   const draft = buildIssueDraft(summarizeReport(id, data.payload, 1200));
-  const repoFlag = flags.get("repo");
-  const repo = typeof repoFlag === "string" ? repoFlag : (process.env.REPORTS_ISSUE_REPO ?? DEFAULT_REPO);
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new CliError("--repo must look like owner/name");
   console.log(`Repository: ${repo} (public)\nTitle:      ${draft.title}\n\n${draft.body}\n`);
   if (!flags.has("yes")) {
     console.log("Dry run. Read the text above: it will be public. Run again with --yes to open the issue.");
     return;
   }
   const args = ["issue", "create", "--repo", repo, "--title", draft.title, "--body-file", "-"];
-  const label = flags.get("label");
   if (typeof label === "string") args.push("--label", label);
   const gh = spawnSync("gh", args, { input: draft.body, encoding: "utf8" });
   if (gh.error) throw new CliError(`Could not run gh: ${gh.error.message}`);
   if (gh.status !== 0) throw new CliError(`gh issue create failed: ${gh.stderr.trim()}`);
   const issueUrl = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+/.exec(gh.stdout)?.[0];
   if (!issueUrl) throw new CliError(`gh did not print an issue URL: ${gh.stdout.trim()}`);
+  // The issue exists from here on. Say so before the inbox update, which can still fail.
+  console.log(`Opened ${issueUrl}`);
+  try {
+    await linkIssue(config, id, issueUrl);
+  } catch (e) {
+    throw new CliError(
+      `${e instanceof Error ? e.message : String(e)}\n` +
+        `The issue is open but ${id} is not linked to it yet. Do not promote again; run:\n` +
+        `  npx vite-node scripts/reports-cli.ts -- link ${id} ${issueUrl}`,
+    );
+  }
+}
+
+async function linkIssue(config: { api: string; token: string }, id: string, issueUrl: string): Promise<void> {
   await callJson(config, "PATCH", `/admin/reports/${id}`, { status: "triaged", issueUrl });
-  console.log(`Opened ${issueUrl}\n${id} is now triaged`);
+  console.log(`${id} is now triaged and linked to ${issueUrl}`);
+}
+
+/** Record an issue that already exists, without opening one. */
+async function cmdLink(config: { api: string; token: string }, id: string, issueUrl: string | undefined): Promise<void> {
+  if (!issueUrl || !ISSUE_URL.test(issueUrl)) {
+    throw new CliError("Expected an issue URL such as https://github.com/owner/name/issues/12.");
+  }
+  await linkIssue(config, id, issueUrl);
 }
 
 const USAGE = `Usage: npx vite-node scripts/reports-cli.ts -- <command>
@@ -351,7 +397,8 @@ const USAGE = `Usage: npx vite-node scripts/reports-cli.ts -- <command>
   download <id> [--out <dir>]
   status <id> <new|triaged|closed>
   delete <id> --yes
-  promote <id> [--yes] [--repo owner/name] [--label <label>]`;
+  promote <id> [--yes] [--force] [--repo owner/name] [--label <label>]
+  link <id> <issue-url>`;
 
 async function main(): Promise<void> {
   const { positional, flags } = parseArgs(process.argv.slice(2));
@@ -374,6 +421,8 @@ async function main(): Promise<void> {
       return cmdDelete(config, requireId(idArg), flags);
     case "promote":
       return cmdPromote(config, requireId(idArg), flags);
+    case "link":
+      return cmdLink(config, requireId(idArg), extra);
     default:
       throw new CliError(`Unknown command "${command}".\n\n${USAGE}`);
   }

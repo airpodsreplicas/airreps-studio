@@ -106,6 +106,7 @@ describe("validateReportPayload: diagnostics bounds", () => {
     ["an empty app version", { app: { version: "" } }, "report.diagnostics.app.version"],
     ["a missing user agent", { platform: {} }, "report.diagnostics.platform.userAgent"],
     ["an unknown connection state", { connection: { state: "haunted" } }, "report.diagnostics.connection.state"],
+    ["a made-up transport", { connection: { state: "connected", transport: "<@&1> carrier pigeon" } }, "report.diagnostics.connection.transport"],
     ["an unknown chipset family", { device: { family: "bes" } }, "report.diagnostics.device.family"],
     ["a non-object device", { device: "AirPods" }, "report.diagnostics.device"],
     ["non-object settings", { settings: [1, 2] }, "report.diagnostics.settings"],

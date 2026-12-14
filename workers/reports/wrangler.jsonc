@@ -41,9 +41,10 @@
       "simple": { "limit": 4, "period": 60 }
     }
   ],
-  // Daily retention sweep (reports older than 90 days, expired rate counters).
+  // Hourly retention sweep (reports older than 90 days, expired rate counters).
+  // Each run deletes a bounded number, so it runs often rather than once a day.
   "triggers": {
-    "crons": ["17 3 * * *"]
+    "crons": ["17 * * * *"]
   },
   "vars": {
     // "off" | "soft" | "required". Soft: a failed or missing check still gets

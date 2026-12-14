@@ -8,7 +8,9 @@
  *   - a ring of recent protocol frames and app events (connect attempts, toasts);
  *   - a short ring of recent errors;
  *   - every identifier the session has shown us, so an old serial that was
- *     since rewritten is still masked in earlier frames.
+ *     since rewritten is still masked in earlier frames. That includes values
+ *     seen inside identity frames (a serial being written, a name read back), so
+ *     an error message that quotes one is masked as well.
  */
 
 import { isGenericDeviceName, normalizeAddress, type KnownIdentifiers } from "./redact";
@@ -23,6 +25,16 @@ const FOLD_LOOKBACK = 4;
 /** A frame kind seen this often in the recent window is bulk traffic and folds too. */
 const BURST_WINDOW = 24;
 const BURST_THRESHOLD = 10;
+/**
+ * An NVKEY read reply carries no key id, so it is matched to the requests still
+ * waiting. A request that never got its reply stops counting after this long:
+ * far beyond any RACE timeout, short enough that one lost reply does not blank
+ * the rest of the session.
+ */
+const NVKEY_PENDING_TTL_MS = 15_000;
+const NVKEY_PENDING_MAX = 16;
+/** Identifiers picked up from identity frames, per kind. Oldest are dropped first. */
+const LEARNED_CAPACITY = 48;
 
 export type PacketProto = "race" | "huilian" | "hr";
 
@@ -68,6 +80,8 @@ const RACE_TYPE_REQUEST = 0x5a;
  * commands Studio itself uses are shown; any other reply or request body is masked.
  */
 const RACE_BLUETOOTH_SAFE = new Set([0x0c02, 0x0cd4, 0x0cd6]);
+/** Bluetooth name, LE name and the name shown to Apple devices. */
+const RACE_NAME_NVKEYS = new Set([0xf203, 0xf202, 0x3901]);
 
 /**
  * NVKEYs whose contents are settings or tuning data. Anything else (serials,
@@ -76,7 +90,7 @@ const RACE_BLUETOOTH_SAFE = new Set([0x0c02, 0x0cd4, 0x0cd6]);
 const SAFE_NVKEYS = new Set([
   0xfb02, // model number
   0xfc06, // firmware version
-  0xf204, // EMP switch
+  0xf204, // AAC codec flag
   0xf233,
   0xf234,
   0xf260,
@@ -94,6 +108,7 @@ export function isSafeNvkey(key: number): boolean {
 
 /** Huilian 0xC0 commands that read or write the address, device id, serial or name. */
 const HUILIAN_IDENTITY_CMDS = new Set([0xc006, 0xc007, 0xc051, 0xc054, 0xc061, 0xc064]);
+const HUILIAN_NAME_CMDS = new Set([0xc054, 0xc064]);
 
 /** HR `KEY=VALUE` lines whose value is a serial, the Bluetooth name or the address tag. */
 const HR_IDENTITY_LINE = /^(?:AT\+)?(SN[LR]?|CA|CB)=/i;
@@ -115,16 +130,47 @@ function hexToAscii(hex: string): string {
   return out;
 }
 
+/** Text carried by an identity field, or null when the bytes are not readable text. */
+function identityText(valueHex: string): string | null {
+  const pairs = valueHex.match(/[0-9a-f]{2}/g);
+  if (!pairs) return null;
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(
+      Uint8Array.from(pairs, (p) => parseInt(p, 16)),
+    );
+  } catch {
+    return null;
+  }
+  // Fixed-size fields are padded with NULs; AT lines end in CR LF.
+  while (text.endsWith(String.fromCharCode(0))) text = text.slice(0, -1);
+  text = text.trim();
+  if (text.length < 3 || text.length > 40) return null;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return null;
+  }
+  return text;
+}
+
+interface PendingNvkeyRead {
+  key: number;
+  ts: number;
+}
+
 export class SessionLog {
   private entries: RawLogEntry[] = [];
   private errorEntries: RawErrorEntry[] = [];
   private addresses = new Set<string>();
   private serials = new Set<string>();
   private names = new Set<string>();
-  /** NVKEY id of the read request still waiting for its reply, per RACE channel. */
-  private pendingNvkey: Record<"direct" | "relay", number | null> = {
-    direct: null,
-    relay: null,
+  /** Serials and names seen inside identity frames. Kept apart so they cannot crowd out the above. */
+  private learnedSerials = new Set<string>();
+  private learnedNames = new Set<string>();
+  /** NVKEY read requests still waiting for a reply, oldest first, per RACE channel. */
+  private pendingNvkey: Record<"direct" | "relay", PendingNvkeyRead[]> = {
+    direct: [],
+    relay: [],
   };
 
   constructor(
@@ -140,13 +186,34 @@ export class SessionLog {
   }
 
   /**
+   * Remember the value of an identity field (a serial being written, a name read
+   * back) so it is masked wherever else it turns up, such as in the error message
+   * of a write that failed. Only readable text is kept: something with a digit and
+   * no spaces counts as a serial, anything else in a name field as a name.
+   */
+  private learnIdentity(valueHex: string, nameField: boolean): void {
+    const text = identityText(valueHex);
+    if (!text) return;
+    const remember = (set: Set<string>) => {
+      set.delete(text);
+      set.add(text);
+      if (set.size > LEARNED_CAPACITY) set.delete(set.values().next().value as string);
+    };
+    if (text.length >= 4 && /^[!-~]+$/.test(text) && /[0-9]/.test(text)) {
+      remember(this.learnedSerials);
+    } else if (nameField && !isGenericDeviceName(text)) {
+      remember(this.learnedNames);
+    }
+  }
+
+  /**
    * Where identity data starts inside a RACE frame, or undefined when the frame
    * is safe to show. `base` is the offset of the 0x05 head byte.
    */
   private classifyRace(
     hex: string,
     base: number,
-    dir: "tx" | "rx",
+    ts: number,
     channel: "direct" | "relay",
   ): number | undefined {
     const total = hex.length / 2;
@@ -157,7 +224,7 @@ export class SessionLog {
     if (cmd === RACE_RELAY && channel === "direct") {
       const innerHead = byteAt(hex, payload + 2);
       if (total >= payload + 8 && (innerHead === 0x05 || innerHead === 0x15)) {
-        return this.classifyRace(hex, payload + 2, dir, "relay");
+        return this.classifyRace(hex, payload + 2, ts, "relay");
       }
       return undefined;
     }
@@ -166,36 +233,63 @@ export class SessionLog {
     }
     if (cmd === RACE_NVKEY_WRITE) {
       if (type !== RACE_TYPE_REQUEST || total < payload + 2) return undefined;
-      return isSafeNvkey(u16le(hex, payload)) ? undefined : payload + 2;
+      const key = u16le(hex, payload);
+      if (isSafeNvkey(key)) return undefined;
+      this.learnIdentity(hex.slice((payload + 2) * 2), RACE_NAME_NVKEYS.has(key));
+      return payload + 2;
     }
     if (cmd === RACE_NVKEY_READ) {
+      const pending = this.pendingNvkey[channel].filter((p) => ts - p.ts <= NVKEY_PENDING_TTL_MS);
+      this.pendingNvkey[channel] = pending;
       if (type === RACE_TYPE_REQUEST) {
-        this.pendingNvkey[channel] = total >= payload + 2 ? u16le(hex, payload) : null;
+        if (total >= payload + 2) {
+          pending.push({ key: u16le(hex, payload), ts });
+          if (pending.length > NVKEY_PENDING_MAX) this.settleNvkeyRead(pending);
+        }
         return undefined;
       }
-      const key = this.pendingNvkey[channel];
-      this.pendingNvkey[channel] = null;
-      // A reply we cannot match to a request is masked too: better blank than leaked.
-      if (key !== null && isSafeNvkey(key)) return undefined;
-      return total > payload + 2 ? payload + 2 : undefined;
+      // The reply does not say which key it answers. It is shown only when every
+      // request still waiting is for a safe key: after a timeout, a late reply to a
+      // serial read must not pass as the answer to the firmware-version read that
+      // followed it. A reply with no request waiting is masked too.
+      const safe = pending.length > 0 && pending.every((p) => isSafeNvkey(p.key));
+      const nameField = pending.some((p) => RACE_NAME_NVKEYS.has(p.key));
+      this.settleNvkeyRead(pending);
+      if (safe) return undefined;
+      if (total <= payload + 2) return undefined;
+      this.learnIdentity(hex.slice((payload + 2) * 2), nameField);
+      return payload + 2;
     }
     return undefined;
   }
 
+  /**
+   * One reply arrived: stop waiting for one request. A safe one goes first, so an
+   * identity read that was never answered keeps later replies masked until it expires.
+   */
+  private settleNvkeyRead(pending: PendingNvkeyRead[]): void {
+    const safe = pending.findIndex((p) => isSafeNvkey(p.key));
+    pending.splice(safe >= 0 ? safe : 0, 1);
+  }
+
   private classify(input: PacketInput): number | undefined {
     const { hex, proto } = input;
-    if (proto === "race") return this.classifyRace(hex, 0, input.dir, "direct");
+    if (proto === "race") return this.classifyRace(hex, 0, input.ts, "direct");
     if (proto === "huilian") {
-      return HUILIAN_IDENTITY_CMDS.has(input.cmd) && hex.length / 2 > 3 ? 3 : undefined;
+      if (!HUILIAN_IDENTITY_CMDS.has(input.cmd) || hex.length / 2 <= 3) return undefined;
+      this.learnIdentity(hex.slice(6), HUILIAN_NAME_CMDS.has(input.cmd));
+      return 3;
     }
     const line = hexToAscii(hex);
     const m = HR_IDENTITY_LINE.exec(line);
     if (!m) return undefined;
-    if (m[1].toUpperCase() === "CB") {
+    const field = m[1].toUpperCase();
+    if (field === "CB") {
       // `CB=<ic>,<address tag>`: the chip code is useful, the tag is not ours to keep.
       const comma = line.indexOf(",", m[0].length);
       return comma >= 0 ? comma + 1 : undefined;
     }
+    this.learnIdentity(hex.slice(m[0].length * 2), field === "CA");
     return m[0].length;
   }
 
@@ -306,8 +400,8 @@ export class SessionLog {
   knownIdentifiers(): KnownIdentifiers {
     return {
       addresses: [...this.addresses],
-      serials: [...this.serials],
-      names: [...this.names],
+      serials: [...new Set([...this.serials, ...this.learnedSerials])],
+      names: [...new Set([...this.names, ...this.learnedNames])],
     };
   }
 
@@ -326,7 +420,7 @@ export class SessionLog {
   clear(): void {
     this.entries = [];
     this.errorEntries = [];
-    this.pendingNvkey = { direct: null, relay: null };
+    this.pendingNvkey = { direct: [], relay: [] };
   }
 }
 

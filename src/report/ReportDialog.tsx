@@ -370,6 +370,8 @@ function ReportDialogPanel({
   const fileRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  /** Bumped whenever the screenshot choice changes, so a slower earlier pick cannot overwrite it. */
+  const shotPickRef = useRef(0);
 
   const [draft, setDraft] = useState<Draft>(() => {
     const saved = loadDraft();
@@ -534,7 +536,13 @@ function ReportDialogPanel({
     if (phase === "sent") copyIdRef.current?.focus({ preventScroll: true });
   }, [phase]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      shotPickRef.current++;
+    },
+    [],
+  );
   useEffect(
     () => () => {
       if (screenshot) URL.revokeObjectURL(screenshot.url);
@@ -574,15 +582,25 @@ function ReportDialogPanel({
 
   const pickImage = async (file: File | undefined) => {
     if (!file) return;
+    const pick = ++shotPickRef.current;
     setScreenshotError(false);
     try {
       const blob = await prepareScreenshot(file);
+      // Removed, unticked or replaced while the image was being prepared: drop this one.
+      if (pick !== shotPickRef.current) return;
       setScreenshot({ blob, url: URL.createObjectURL(blob) });
       setScreenshotOn(true);
     } catch {
+      if (pick !== shotPickRef.current) return;
       setScreenshot(null);
       setScreenshotError(true);
     }
+  };
+
+  const clearScreenshot = () => {
+    shotPickRef.current++;
+    setScreenshot(null);
+    setScreenshotOn(false);
   };
 
   const descriptionOk = draft.description.trim().length >= REPORT_LIMITS.descriptionMin;
@@ -626,6 +644,11 @@ function ReportDialogPanel({
           return;
         }
         dumpError = e instanceof Error ? e.message : String(e);
+      }
+      // Cancelled just as the read finished: nothing may be uploaded after a cancel.
+      if (controller.signal.aborted) {
+        setPhase("form");
+        return;
       }
     }
 
@@ -706,8 +729,7 @@ function ReportDialogPanel({
     setFailure(null);
     setShowErrors(false);
     setIncludeDump(false);
-    setScreenshot(null);
-    setScreenshotOn(false);
+    clearScreenshot();
     setPreviewOpen(false);
     setCollected(snapshot(partnerFirmware));
     setPhase("form");
@@ -974,6 +996,8 @@ function ReportDialogPanel({
                     checked={screenshotOn}
                     aria-describedby={`${previewId}-shot-hint`}
                     onChange={(e) => {
+                      // Unticking also cancels a pick that is still being prepared.
+                      if (!e.target.checked) shotPickRef.current++;
                       setScreenshotOn(e.target.checked);
                       if (e.target.checked && !screenshot) fileRef.current?.click();
                     }}
@@ -1021,10 +1045,7 @@ function ReportDialogPanel({
                               className="icon-btn !size-[30px]"
                               aria-label={t("report.screenshotRemove")}
                               title={t("report.screenshotRemove")}
-                              onClick={() => {
-                                setScreenshot(null);
-                                setScreenshotOn(false);
-                              }}
+                              onClick={clearScreenshot}
                             >
                               <X size={14} />
                             </button>

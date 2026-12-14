@@ -191,6 +191,19 @@ describe("submitReport", () => {
     expect(await pending).toMatchObject({ ok: false, reason: "network" });
   });
 
+  it("sends nothing when the caller had already aborted", async () => {
+    const outer = new AbortController();
+    outer.abort();
+    const fetchImpl = vi.fn(async () => jsonResponse(201, { ok: true, id: "AR-7F3K2Q" }));
+    const result = await submitReport(sampleReport(), [], {
+      endpoint: ENDPOINT,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      signal: outer.signal,
+    });
+    expect(result).toMatchObject({ ok: false, reason: "network" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("forwards a filled-in honeypot so the Worker can drop the submission", async () => {
     let sent: FormData | null = null;
     const fetchImpl = async (_url: string | URL | Request, init?: RequestInit) => {
