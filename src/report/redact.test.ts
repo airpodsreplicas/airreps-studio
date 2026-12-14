@@ -110,6 +110,25 @@ describe("Redactor.text: serial numbers and other identifiers", () => {
     }
   });
 
+  it("masks both values of a read-back mismatch, whatever they look like", () => {
+    const r = new Redactor({ serials: ["KNOWNSERIAL"] });
+    expect(r.text('Read-back mismatch: expected "LONGNEWSERIAL", got "Abc12".')).toBe(
+      'Read-back mismatch: expected "[serial ..AL]", got "[serial ..12]".',
+    );
+    expect(r.text('Write failed: Read-back mismatch: expected "abcd", got "empty".')).toBe(
+      'Write failed: Read-back mismatch: expected "[serial ..]", got "empty".',
+    );
+    // A value the session already knew is masked once, not twice.
+    const before = r.masked;
+    expect(r.text('Readback mismatch: expected "KNOWNSERIAL", got "My Buds".')).toBe(
+      'Readback mismatch: expected "[serial ..AL]", got "[serial ..ds]".',
+    );
+    expect(r.masked - before).toBe(2);
+    // Quotes in ordinary lines are left alone.
+    const plain = 'The "Connect" button does nothing and the popup says "AirPods Pro".';
+    expect(r.text(plain)).toBe(plain);
+  });
+
   it("masks Apple-style serials that stand alone", () => {
     const out = new Redactor().text("popup shows H3KJX2ABCDK7 instead of mine");
     expect(out).toBe("popup shows [serial ..K7] instead of mine");

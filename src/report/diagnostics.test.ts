@@ -388,6 +388,35 @@ describe("collectDiagnostics log and redaction", () => {
     );
   });
 
+  it("masks a read-back value it could not learn because NVKEY reads overlapped", () => {
+    const log = new SessionLog();
+    const race = (dir: "tx" | "rx", frame: Uint8Array, ts: number) =>
+      log.packet({ ts, dir, cmd: frame[4] | (frame[5] << 8), hex: toHex(frame), proto: "race" });
+    const reply = (data: Uint8Array) => {
+      const p = new Uint8Array(2 + data.length);
+      p[0] = data.length;
+      p.set(data, 2);
+      return buildRaceFrame(RACE_CMD.NVKEY_READ, p, RACE_TYPE_RESPONSE);
+    };
+    // A firmware-version read never gets its reply, then the serial is written and read back.
+    race("tx", buildReadNvkeyFrame(0xfc06), NOW - 3000);
+    race("tx", buildWriteNvkeyFrame(0xfb01, ascii("LONGNEWSERIAL")), NOW - 1000);
+    race("tx", buildReadNvkeyFrame(0xfb01), NOW - 900);
+    race("rx", reply(ascii("Abc12")), NOW - 890);
+    log.error("toast", 'Could not write the serial: Read-back mismatch: expected "LONGNEWSERIAL", got "Abc12".', NOW - 800);
+    // The overlap means the read-back was not learned from its frame…
+    expect(log.knownIdentifiers().serials).toEqual(["LONGNEWSERIAL"]);
+    const { diagnostics } = collectDiagnostics(input({ session: yfySession(), log }));
+    const out = JSON.stringify(diagnostics);
+    // …and it is still masked: in the frame, and in the error that quotes it.
+    expect(out).not.toContain("Abc12");
+    expect(out).not.toContain(hexOf("Abc12"));
+    expect(out).not.toContain("LONGNEWSERIAL");
+    expect(diagnostics.errors[0].message).toBe(
+      'Could not write the serial: Read-back mismatch: expected "[serial ..AL]", got "[serial ..12]".',
+    );
+  });
+
   it("keeps what maintainers need: order, direction, command, length, safe payloads", () => {
     const { diagnostics } = collectDiagnostics(input({ session: yfySession(), log: busyLog() }));
     const [fwReq, fwRep, , serialRep, vendor, btAddr, hrSerial, hrBattery, hlMac, error, warning] = diagnostics.log;
