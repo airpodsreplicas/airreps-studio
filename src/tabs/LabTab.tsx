@@ -34,10 +34,17 @@ const QUICK_KEYS: Array<{ key: number; labelKey?: MessageKey; literal?: string }
   { key: 0xfc06, labelKey: "lab.qkFwVersion" },
   { key: 0xfc08, literal: "FC08" },
   { key: 0xfc0c, literal: "FC0C" },
-  { key: 0xf204, labelKey: "lab.qkEmpEnable" },
+  // 0xF204 is the AAC codec switch (`YFY_NVKEY.AAC_ENABLE`), not the multipoint flag
+  // it was once labelled as. Off means the earbuds fall back to SBC.
+  { key: 0xf204, labelKey: "lab.qkAacCodec" },
   { key: 0xf203, labelKey: "lab.qkBtName" },
   { key: 0xfb02, labelKey: "lab.qkModel" },
 ];
+
+/** Caution shown in the inspector while a key with a known side effect is selected. */
+export function nvkeyCautionKey(key: number | null): MessageKey | null {
+  return key === 0xf204 ? "lab.f204Notice" : null;
+}
 
 const DUMP_PRESET_KEYS: Record<string, { label: MessageKey; desc: MessageKey }> = {
   "rofs-chimes": { label: "lab.dumpPreset.rofs-chimes", desc: "lab.dumpPreset.rofs-chimesDesc" },
@@ -81,6 +88,7 @@ function NvkeyInspector() {
   const armTimer = useRef<number | null>(null);
 
   const key = parseNvkeyId(keyText);
+  const cautionKey = nvkeyCautionKey(key);
   const editBytes = useMemo(() => {
     if (mode === "ascii") return { ok: true as const, bytes: new TextEncoder().encode(edit) };
     try {
@@ -97,6 +105,7 @@ function NvkeyInspector() {
 
   const doRead = async (k = key) => {
     if (k === null) return;
+    if (k !== key) setArmed(false);
     setKeyText(hex16(k));
     const bytes = await act("nvRead", (s) => asYfy(s).yfy.readCustomNvkey(k), { errorTitle: `Read ${hex16(k)} failed` });
     if (bytes !== undefined) {
@@ -170,13 +179,24 @@ function NvkeyInspector() {
           aria-label="NVKEY id"
           aria-invalid={key === null}
           spellCheck={false}
-          onChange={(e) => setKeyText(e.target.value)}
+          onChange={(e) => {
+            setKeyText(e.target.value);
+            // The confirmation is for one key: retargeting the write cancels it.
+            setArmed(false);
+          }}
           onKeyDown={(e) => e.key === "Enter" && void doRead()}
         />
         <Button onClick={() => void doRead()} loading={pending.nvRead} disabled={!yfyReady || key === null}>
           {t("common.read")}
         </Button>
       </div>
+
+      {cautionKey && (
+        <div className="notice notice-warn mt-4">
+          <TriangleAlert size={15} className="mt-0.5 flex-none" />
+          <span>{t(cautionKey)}</span>
+        </div>
+      )}
 
       {read && (
         <div className="well mt-4">

@@ -839,7 +839,9 @@ const EN = {
     "NVKEYs are an Airoha RACE feature. {chip} earbuds don’t expose them.",
   "lab.qkSerial": "Serial",
   "lab.qkFwVersion": "FW version",
-  "lab.qkEmpEnable": "EMP enable",
+  "lab.qkAacCodec": "AAC codec",
+  "lab.f204Notice":
+    "0xF204 is the AAC codec switch. It is not the multipoint (two-device) setting. Turning it off drops the earbuds to the SBC codec, which sounds worse, until it is turned back on. Reading it is safe. Note the current value before you change it: every write here needs the two-step confirmation on the Write button.",
   "lab.qkBtName": "BT name",
   "lab.qkModel": "Model",
   "lab.emptyBytes": "(empty: 0 bytes)",
@@ -2040,7 +2042,9 @@ const ZH: Record<MessageKey, string> = {
     "NVKEY 为洛达 RACE 专属机制，{chip} 耳机不开放此接口。",
   "lab.qkSerial": "序列号",
   "lab.qkFwVersion": "固件版本",
-  "lab.qkEmpEnable": "一拖二开关",
+  "lab.qkAacCodec": "AAC 编码",
+  "lab.f204Notice":
+    "0xF204 是 AAC 编码开关，不是一拖二（多点连接）设置。关闭后耳机会退回到 SBC 编码，音质会变差，直到重新开启。读取是安全的。修改前请先记下当前值：这里的每次写入都需要在“写入”按钮上进行两步确认。",
   "lab.qkBtName": "蓝牙名称",
   "lab.qkModel": "型号",
   "lab.emptyBytes": "（空：0 字节）",

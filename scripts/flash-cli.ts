@@ -198,7 +198,8 @@ async function main() {
     return;
   }
   if (mode === "settings") {
-    // Read-only: YFY settings block + connection-related NVKEYs (multipoint research).
+    // Read-only: YFY settings block + the listed NVKEYs. The default, 0xF204, is the AAC
+    // codec switch (it was once taken for the multipoint flag).
     const { YfyDevice } = await import("../src/lib/yfy");
     const dev = new YfyDevice(race);
     const s = await dev.readSettings().catch((e) => String(e));
