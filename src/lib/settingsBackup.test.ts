@@ -217,7 +217,7 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     await race.close();
   });
 
-  it("keeps a failed slot's position free until restore can retry in order", async () => {
+  async function partialRestore() {
     const { race, yfy, peq, backup } = await slotBackup(2);
     backup.settings = { eqPresetIndex: 5 };
     const groups = await resetToFactoryGroups(race);
@@ -235,16 +235,36 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     expect(partial.skipped).toContain("Custom EQ Slot 2");
     expect(partial.skipped).toContain("Active EQ Preset");
     expect(await read(PEQ_NVKEY_AB157X.groupBase)).toEqual(groups);
+    return { race, yfy, peq, backup };
+  }
+
+  it("keeps a failed slot's position free until restore can retry in order", async () => {
+    const { race, yfy, peq, backup } = await partialRestore();
     const retry = await restoreYfySettingsBackup(backup, yfy, race, peq);
     expect(retry.settings.eqPresetIndex).toBe(5);
-    const list = await read(PEQ_NVKEY_AB157X.groupBase);
+    const list = await race.readNvkey(PEQ_NVKEY_AB157X.groupBase);
     expect(upsertPeqSubsetNvkey(list, PEQ_NVKEY_AB157X.customCoefBase)).toMatchObject({
       groupIndex: 5, added: false,
     });
     await race.close();
   });
 
-  it("does not activate a group when its second phase fails to restore", async () => {
+  it("skips an ambiguous selection if a manual save took the missing group before retry", async () => {
+    const { race, yfy, peq, backup } = await partialRestore();
+    const saved = await peq.saveCustomSlotDetailed(2, createDefaultBands());
+    expect(saved.groupIndex).toBe(5);
+    const select = vi.spyOn(peq, "setGroupIndex");
+    const retry = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(retry.skipped).toContain("Active EQ Preset");
+    expect(select).not.toHaveBeenCalled();
+    const list = await race.readNvkey(PEQ_NVKEY_AB157X.groupBase);
+    expect(upsertPeqSubsetNvkey(list, PEQ_NVKEY_AB157X.customCoefBase)).toMatchObject({
+      groupIndex: 6, added: false,
+    });
+    await race.close();
+  });
+
+  it("only allows a shared group after both phases restore successfully", async () => {
     const { race, yfy, peq, backup } = await slotBackup(2);
     backup.settings = { eqPresetIndex: 1 };
     const map = PEQ_NVKEY_AB157X;
@@ -260,6 +280,10 @@ describe("Pre-flash settings backup & post-flash restore", () => {
     expect(result.unchanged).toContain("Custom EQ Slot 1");
     expect(result.failed).toContainEqual(expect.objectContaining({ item: "Custom EQ Slot 2" }));
     expect(result.skipped).toContain("Active EQ Preset");
+
+    const retry = await restoreYfySettingsBackup(backup, yfy, race, peq);
+    expect(retry.skipped).not.toContain("Active EQ Preset");
+    expect(retry.settings.eqPresetIndex).toBe(1);
     await race.close();
   });
 

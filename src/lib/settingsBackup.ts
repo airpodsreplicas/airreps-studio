@@ -730,7 +730,7 @@ async function restoreSettings(
   const peer = await race.getPeerDestination();
   const targetFamily = await peq.resolveChipFamily();
 
-  const registeredGroups = new Set<number>();
+  const registeredGroups: number[] = [];
   let slotFailed = false;
 
   // 1. Restore custom PEQ slots BEFORE selecting eqPresetIndex so registered custom slots exist.
@@ -765,7 +765,7 @@ async function restoreSettings(
           const { subsetNvkey } = updatedSubset;
 
           if (bytesEqual(existingCoef, coefBytes) && !updatedSubset.added) {
-            registeredGroups.add(updatedSubset.groupIndex);
+            registeredGroups.push(updatedSubset.groupIndex);
             unchanged.push(label);
             continue;
           }
@@ -800,7 +800,7 @@ async function restoreSettings(
             }
           }
 
-          registeredGroups.add(updatedSubset.groupIndex);
+          registeredGroups.push(updatedSubset.groupIndex);
           restored.push(label);
         } catch (e) {
           assertConnected();
@@ -1142,12 +1142,15 @@ async function restoreSettings(
     const refreshedBeforeEq = await yfy.readSettings().catch(() => current);
     if (refreshedBeforeEq) current = refreshedBeforeEq;
     const eqIdx = s.eqPresetIndex;
-    // A group can use several slots. A partial restore only confirms that Off is safe.
-    const inRange =
-      eqIdx === 0 || (!slotFailed && (eqIdx < current.eqPresetCount || registeredGroups.has(eqIdx)));
+    // Backups have no source group map. Reject detected reordering on retry,
+    // but allow multiple phases of one group to reference different slots.
+    const custom = registeredGroups.includes(eqIdx);
+    const reordered = registeredGroups.some((group, i) => i > 0 && group < registeredGroups[i - 1]);
+    const canSelect =
+      eqIdx === 0 || (!slotFailed && (custom ? !reordered : eqIdx < current.eqPresetCount));
     await runSetting(
       "Active EQ Preset",
-      inRange,
+      canSelect,
       current.eqPresetIndex !== eqIdx,
       async () => {
         await peq.setGroupIndex(eqIdx).catch(() => false);
