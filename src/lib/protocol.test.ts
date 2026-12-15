@@ -666,6 +666,34 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
     expect(crc8Airoha(page)).toBe(0x0d);
   });
 
+  it("refuses a TWS flash before any FOTA command when the other bud is not linked", async () => {
+    const pkg = new Uint8Array(0x1200).fill(0xff);
+    const dv = new DataView(pkg.buffer);
+    const chip = new TextEncoder().encode("AB1571AM_Earbuds");
+    dv.setUint16(0x100, 0x0020, true);
+    dv.setUint16(0x102, chip.length, true);
+    pkg.set(chip, 0x104);
+    pkg.set(new Uint8Array(await crypto.subtle.digest("SHA-256", pkg.slice(0x100))), 0);
+
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const write = vi.spyOn(transport, "write");
+    // One bud in the case or out of range: the relay table lists no partner.
+    vi.spyOn(race, "getPeerDestination").mockResolvedValue(null);
+    await expect(
+      flashTwsFota(race, pkg, 80, 80, { ...S865_FLASH, onProgress: () => {} }),
+    ).rejects.toThrow(
+      /Both buds must be connected\. Take both out of the case and wait until Studio shows both batteries\. Nothing was written\./,
+    );
+    // A bud that reports no battery is refused before the partner is even asked for.
+    await expect(
+      flashTwsFota(race, pkg, 80, null, { ...S865_FLASH, onProgress: () => {} }),
+    ).rejects.toThrow(/Battery level could not be read.*Partner: unknown.*Nothing was written/i);
+    // Nothing reached the earbuds: no partition query, no erase, no write.
+    expect(write).not.toHaveBeenCalled();
+    await race.close();
+  });
+
   it("blocks FOTA flash when battery is below 20%", async () => {
     const pkg = new Uint8Array(0x1200).fill(0xff);
     const dv = new DataView(pkg.buffer);

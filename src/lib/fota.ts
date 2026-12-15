@@ -1011,7 +1011,7 @@ export async function flashTwsFota(
   const peer = await race.getPeerDestination();
   if (!peer) {
     throw new Error(
-      "Both earbuds must be out of the case and linked together for TWS FOTA.",
+      "Both buds must be connected. Take both out of the case and wait until Studio shows both batteries. Nothing was written.",
     );
   }
 

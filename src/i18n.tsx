@@ -1417,7 +1417,8 @@ const EN = {
   "firmware.needsTbConnection": "Needs a TigerBuilder (FlyCC) connection.",
   "firmware.singleUnitActive": "Single-unit Airoha FOTA mode active.",
   "firmware.partnerRelayUp": "Partner relay is up.",
-  "firmware.partnerNotAnswering": "Partner bud isn’t answering.",
+  "firmware.partnerNotAnswering":
+    "The other bud isn’t answering. Both buds must be connected: take both out of the case and wait until Studio shows both batteries.",
   "firmware.checkBatteryMax": "Battery ≥ {min}%",
   "firmware.checkBatteryBoth": "Battery ≥ {min}% on both buds",
   "firmware.batteryNoReading":
@@ -3049,7 +3050,7 @@ const ZH: Record<MessageKey, string> = {
   "firmware.needsTbConnection": "需要连接悦虎 (TigerBuilder / FlyCC) 耳机。",
   "firmware.singleUnitActive": "单机洛达 FOTA 模式已就绪。",
   "firmware.partnerRelayUp": "副耳中继正常。",
-  "firmware.partnerNotAnswering": "副耳无响应。",
+  "firmware.partnerNotAnswering": "另一只耳机无响应。两只耳机都必须连接：请将两只耳机都从充电盒中取出，等待 Studio 显示两只耳机的电量。",
   "firmware.checkBatteryMax": "电量 ≥ {min}%",
   "firmware.checkBatteryBoth": "双耳电量均 ≥ {min}%",
   "firmware.batteryNoReading": "尚未读取到耳机电量，刷机前需确认双耳电量。",
