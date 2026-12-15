@@ -70,7 +70,51 @@ describe("HR (BullSuper) FOTA & AirPods Max Single-Unit FOTA", () => {
     expect(selectHrFotaProtocol("AB1562AE")).toBe("ab1562");
     expect(selectHrFotaProtocol("AB1562E")).toBe("ab1562");
     expect(selectHrFotaProtocol("AB1568")).toBe("ab1568");
-    expect(selectHrFotaProtocol("AB1571AM")).toBe("ab1568");
+    expect(selectHrFotaProtocol("AB1565")).toBe("ab1568");
+    expect(selectHrFotaProtocol("MT2822")).toBe("ab1568");
+    // No RACE chip name: the AT+CB chip decides, as before for AB1562 boards.
+    expect(selectHrFotaProtocol(null, "Airoha AB1562AE · BullSuper")).toBe("ab1562");
+    expect(selectHrFotaProtocol("", "Airoha AB1562 · BullSuper")).toBe("ab1562");
+  });
+
+  it("refuses AB1563 and chips it cannot map, as BullSuper would not use libfota1562 there", () => {
+    // BullSuper's AirohaConnector sends these to libfota155x, which Studio does not implement.
+    expect(selectHrFotaProtocol("AB1563E")).toBeNull();
+    expect(selectHrFotaProtocol("AB1563")).toBeNull();
+    expect(selectHrFotaProtocol("AB1571AM")).toBeNull();
+    expect(selectHrFotaProtocol("AB1558")).toBeNull();
+    // An AT+CB chip code of 15E (AB1563E) wins even when RACE names AB1562.
+    expect(selectHrFotaProtocol("AB1562AE", "Airoha AB1563E · BullSuper")).toBeNull();
+    expect(selectHrFotaProtocol(null, "Airoha AB1563E · BullSuper")).toBeNull();
+    // Nothing known at all.
+    expect(selectHrFotaProtocol(null, "Airoha · BullSuper (HR)")).toBeNull();
+    expect(selectHrFotaProtocol(null, null)).toBeNull();
+  });
+
+  it("refuses to flash an AB1563 HR unit before writing anything, official firmware included", async () => {
+    const transport = new DemoHrRaceTransport({ chipName: "AB1563E", agentSide: "right" });
+    const race = new RaceClient(transport);
+    const probe = await probeHrRaceChannel(race, "Airoha AB1563E · BullSuper");
+    expect(probe.protocol).toBeNull();
+    expect(probe.chipName).toBe("AB1563E");
+    const data = await buildDemoHrFotaPackage({ chip: "AB1563E", version: "HR_1563E_V009" });
+    const write = vi.spyOn(transport, "write");
+    for (const source of ["vendor-lookup", "file"] as const) {
+      await expect(
+        flashHrTwsFota(race, { mode: "dual", leftData: data, rightData: data }, 90, 90, {
+          hrChipModel: "Airoha AB1563E · BullSuper",
+          probe,
+          boardGate: {
+            connectedDeviceType: "A6E_BY_G02_A6F_ST",
+            knownImages: [],
+            source,
+          },
+          onProgress: () => {},
+        }),
+      ).rejects.toThrow(/not supported yet.*AB1563E.*Nothing was written/i);
+    }
+    expect(write).not.toHaveBeenCalled();
+    await race.close();
   });
 
   it("enforces strict HR compatibility and blocks TigerBuilder cross-flashes", async () => {

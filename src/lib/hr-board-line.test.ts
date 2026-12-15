@@ -156,9 +156,11 @@ describe("HR board-line lock: A6E never gets an A5G iOS 27 patch", () => {
   it("the flasher sends nothing when an A5G patch meets an A6E board", async () => {
     const patch = a5gPatches[0];
     const data = readBundled(patch.bundledUrl!);
-    const transport = new DemoHrRaceTransport({ chipName: "AB1563E", agentSide: "right" });
+    // An AB1563E unit is refused earlier, by the update-method check. Here the RACE chip
+    // name is an AB1562 one, so the board-line check is what stops it.
+    const transport = new DemoHrRaceTransport({ chipName: "AB1562AE", agentSide: "right" });
     const race = new RaceClient(transport);
-    const probe = await probeHrRaceChannel(race, "AB1563E");
+    const probe = await probeHrRaceChannel(race, "AB1562AE");
     const write = vi.spyOn(transport, "write");
     const gate: HrBoardGate = {
       connectedDeviceType: connected,
@@ -168,7 +170,7 @@ describe("HR board-line lock: A6E never gets an A5G iOS 27 patch", () => {
     };
     await expect(
       flashHrTwsFota(race, { mode: "dual", leftData: data, rightData: data }, 90, 90, {
-        hrChipModel: "AB1563E",
+        hrChipModel: "AB1562AE",
         probe,
         boardGate: gate,
         onProgress: () => {},

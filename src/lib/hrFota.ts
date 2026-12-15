@@ -53,8 +53,14 @@ export type HrFotaProtocol = "ab1562" | "ab1568";
 
 export interface HrFotaProbe {
   chipName: string | null;
+  /** Where `chipName` was read: NVKEY `0x1002` (what BullSuper checks) or the build info. */
+  chipNameSource?: "nvkey-0x1002" | "build-info" | null;
   chipFamily: AirohaChipFamily;
-  protocol: HrFotaProtocol;
+  /**
+   * `null`: Studio has not confirmed how this chip takes firmware updates (AB1563, or a chip
+   * it cannot map), so flashing is refused before anything is sent.
+   */
+  protocol: HrFotaProtocol | null;
   agentSide: "left" | "right" | null;
   peer: PeerDestination | null;
   batteryAgent: number | null;
@@ -360,16 +366,33 @@ export function getBullSuperOtaLookup(
   };
 }
 
-/** Decide whether an Airoha chip string uses `libfota1562` or `libfota1568` (matches `AirohaConnector.java`). */
+/** Shown when HR firmware updates are refused for a chip whose update method is unconfirmed. */
+export const HR_FOTA_UNCONFIRMED_MESSAGE =
+  "Firmware updates for this HR board are not supported yet: Studio hasn't confirmed its update protocol. Reading and settings still work.";
+
+/**
+ * Which FOTA library an HR unit takes, or `null` to refuse flashing.
+ *
+ * BullSuper's `AirohaConnector` reads the chip name (NVKEY `0x1002`) and picks:
+ * `AB1562*` → `libfota1562`; `AB1565*` / `AB1568*` / `MT*` → `libfota1568`; anything else,
+ * including AB1563, → `libfota155x`, which Studio does not implement. Studio follows the
+ * first two and refuses the rest until a protocol is confirmed on hardware:
+ * - any AB1563 in the RACE chip name or the `AT+CB` chip (e.g. code `15E`);
+ * - a chip name, or with none an `AT+CB` chip, that maps to neither library.
+ */
 export function selectHrFotaProtocol(
   chipName: string | null | undefined,
   hrChipModel?: string | null,
-): HrFotaProtocol {
-  const combined = `${chipName ?? ""} ${hrChipModel ?? ""}`.toUpperCase();
-  if (/AB1562/.test(combined)) return "ab1562";
-  if (/AB156[58]|AB157\d|AB158\d|MT\d{4}/.test(combined)) return "ab1568";
-  // Default HR earbuds without an explicit AB1568/157x tag to AB1562 (BullSuper's primary silicon).
-  return "ab1562";
+): HrFotaProtocol | null {
+  const race = (chipName ?? "").trim().toUpperCase();
+  const atcb = (hrChipModel ?? "").trim().toUpperCase();
+  if (/AB1563/.test(`${race} ${atcb}`)) return null;
+  const pick = (chip: string): HrFotaProtocol | null => {
+    if (/AB1562/.test(chip)) return "ab1562";
+    if (/AB156[58]|\bMT\d{4}/.test(chip)) return "ab1568";
+    return null;
+  };
+  return race ? pick(race) : pick(atcb);
 }
 
 /**
@@ -435,7 +458,8 @@ export async function probeHrRaceChannel(
   race: RaceClient,
   hrChipModel?: string | null,
 ): Promise<HrFotaProbe> {
-  const chipName = await race.readChipName(1800);
+  const { name: chipName, source: chipNameSource } =
+    await race.readChipNameWithSource(1800);
   const chipFamily = classifyAirohaChipFamily(chipName || hrChipModel);
   const protocol = selectHrFotaProtocol(chipName, hrChipModel);
   const agentSide = await race.getAudioChannel(1500);
@@ -483,6 +507,7 @@ export async function probeHrRaceChannel(
 
   return {
     chipName,
+    chipNameSource,
     chipFamily,
     protocol,
     agentSide,
@@ -1197,6 +1222,13 @@ export async function flashHrTwsFota(
   const probe =
     options.probe ?? (await probeHrRaceChannel(race, hrChipModel));
 
+  // Before any other check or write: an unconfirmed update method is never tried.
+  if (!probe.protocol) {
+    throw new Error(
+      `${HR_FOTA_UNCONFIRMED_MESSAGE} (Chip: ${probe.chipName ?? hrChipModel ?? "unknown"}.) Nothing was written.`,
+    );
+  }
+
   if (!probe.peer) {
     throw new Error(
       "Both earbuds must be out of the case and linked together before flashing HR firmware.",
@@ -1481,7 +1513,7 @@ export class DemoHrRaceTransport implements ByteTransport {
   committedPartner = false;
   readonly chipName: string;
   readonly agentSide: "left" | "right";
-  readonly protocol: HrFotaProtocol;
+  readonly protocol: HrFotaProtocol | null;
   readonly failPartnerIntegrity: boolean;
 
   constructor(opts?: {

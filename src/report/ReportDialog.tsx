@@ -30,6 +30,7 @@ import { useI18n, type MessageKey } from "../i18n";
 import { dumpFlashRegion, getDumpPresetsForDevice } from "../lib/dumper";
 import { YFY_NVKEY } from "../lib/yfy";
 import { identityCheckFor } from "../identityCheckStore";
+import { hrRaceProbeFor } from "../hrRaceProbeStore";
 import { useSession, type Session } from "../session";
 import { copyText, cx, formatBytes } from "../util";
 import { APP_COMMIT, APP_VERSION, REPORT_ENDPOINT, TURNSTILE_SITE_KEY } from "./config";
@@ -431,6 +432,7 @@ function ReportDialogPanel({
         fotaLock: liveRef.current.fotaLock,
         partnerFirmware: partner,
         identityCheck: identityCheckFor(sessionRef.current?.id),
+        hrRace: hrRaceProbeFor(sessionRef.current?.id),
         log: reportLog,
       }),
     [],

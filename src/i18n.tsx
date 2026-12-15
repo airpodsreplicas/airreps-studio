@@ -1228,6 +1228,9 @@ const EN = {
     "This file is a catalog build for a different product, not HR firmware. It cannot be flashed here.",
   "hrFota.boardOtherFamily":
     "This file is a catalog build for another HR board line, not for these earbuds. It cannot be flashed here.",
+  "hrFota.protocolUnconfirmed":
+    "Firmware updates for this HR board are not supported yet: Studio hasn't confirmed its update protocol. Reading and settings still work.",
+  "hrFota.protocolUnconfirmedShort": "updates not supported yet",
   "hrFota.boardNeedsConfirm":
     "Not confirmed for this board. Read the warning below.",
   "hrFota.boardConfirmedByYou":
@@ -2807,6 +2810,9 @@ const ZH: Record<MessageKey, string> = {
     "此文件是固件库中其他产品的版本，不是 HR 固件，不能在这里刷入。",
   "hrFota.boardOtherFamily":
     "此文件是固件库中另一条 HR 主板系列的版本，不适用于这副耳机，不能在这里刷入。",
+  "hrFota.protocolUnconfirmed":
+    "暂不支持为这款 HR 主板更新固件：Studio 尚未确认它的更新协议。读取信息和各项设置仍可正常使用。",
+  "hrFota.protocolUnconfirmedShort": "暂不支持更新",
   "hrFota.boardNeedsConfirm": "尚未确认适用于当前主板，请阅读下方警告。",
   "hrFota.boardConfirmedByYou": "Studio 未能验证。你已输入 {token} 确认。",
   "hrFota.boardConfirmTitle": "Studio 无法确认此文件适用于你的耳机",
