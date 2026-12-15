@@ -78,6 +78,7 @@ const EN = {
   "tabs.firmware": "Firmware",
   "tabs.lab": "Advanced Lab",
   "tabs.labShort": "Advanced",
+  "tabs.eqShort": "EQ",
   "tabs.labTitle": "Advanced Lab: firmware dumper, NVKEY inspector, packet console",
   "tabs.fotaLockHint": "Finish or cancel the firmware update first",
   "tabs.needsDeviceTitle": "{tab} needs your earbuds",
@@ -1747,6 +1748,7 @@ const ZH: Record<MessageKey, string> = {
   "tabs.firmware": "固件刷机",
   "tabs.lab": "高级实验室",
   "tabs.labShort": "高级",
+  "tabs.eqShort": "均衡器",
   "tabs.labTitle": "高级实验室：固件提取、NVKEY 读写、蓝牙数据包控制台",
   "tabs.fotaLockHint": "请先完成或取消当前固件刷写",
   "tabs.needsDeviceTitle": "请先连接耳机以使用「{tab}」",
@@ -3418,7 +3420,7 @@ export function LanguageToggle({ className }: { className?: string }) {
         aria-pressed={locale === "en"}
         onClick={() => setLocale("en")}
         className={cx(
-          "cursor-pointer rounded-full px-2 py-1 font-medium transition-colors",
+          "cursor-pointer rounded-full px-2 py-1 font-medium transition-colors pointer-coarse:px-2.5 pointer-coarse:py-[9px]",
           locale === "en"
             ? "bg-white/[0.12] text-ink"
             : "text-ink-3 hover:text-ink-2",
@@ -3431,7 +3433,7 @@ export function LanguageToggle({ className }: { className?: string }) {
         aria-pressed={locale === "zh"}
         onClick={() => setLocale("zh")}
         className={cx(
-          "cursor-pointer rounded-full px-2 py-1 font-medium transition-colors",
+          "cursor-pointer rounded-full px-2 py-1 font-medium transition-colors pointer-coarse:px-2.5 pointer-coarse:py-[9px]",
           locale === "zh"
             ? "bg-white/[0.12] text-ink"
             : "text-ink-3 hover:text-ink-2",
