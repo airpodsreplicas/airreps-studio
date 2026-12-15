@@ -8,6 +8,7 @@
 
 import { describeSession } from "../deviceView";
 import type { BudIdentity, IphoneIdentityResult } from "../lib/iphoneIdentity";
+import type { HrRaceProbeSummary } from "../hrRaceProbeStore";
 import type { Chipset, Session } from "../session";
 import {
   REDACTION_VERSION,
@@ -53,6 +54,8 @@ export interface DiagnosticsInput {
   partnerFirmware?: string | null;
   /** The iPhone identity check of this connection, when it was run. */
   identityCheck?: IphoneIdentityResult | null;
+  /** HR only: what the card's read-only RACE probe read on this connection, when it ran. */
+  hrRace?: HrRaceProbeSummary | null;
   log: SessionLog;
   now?: number;
 }
@@ -154,6 +157,7 @@ function describeDevice(
   session: Session,
   redactor: Redactor,
   partnerFirmware: string | null | undefined,
+  hrRace?: HrRaceProbeSummary | null,
 ): ReportDevice {
   const view = describeSession(session);
   const identifiers: Record<string, string> = {};
@@ -230,6 +234,13 @@ function describeDevice(
     flags.supportsAnc = i.supportsAnc;
     flags.supportsHeadGestures = i.supportsHeadGestures;
     flags.supportsConversationAwareness = i.supportsConversationAwareness;
+    // The chip name BullSuper's Airoha SDK reads (NVKEY 0x1002) to choose its update
+    // method, from the HR card's read-only RACE probe. Absent until that probe has run.
+    if (hrRace) {
+      flags.raceChipName = clip(hrRace.chipName, 60);
+      flags.raceChipNameSource = hrRace.chipNameSource;
+      flags.fotaProtocol = hrRace.protocol ?? "unconfirmed";
+    }
   }
 
   const rawName = view.btName;
@@ -356,7 +367,7 @@ export function collectDiagnostics(input: DiagnosticsInput): CollectedDiagnostic
   let settings: Record<string, JsonValue> | null = null;
   if (session) {
     try {
-      device = describeDevice(session, redactor, input.partnerFirmware);
+      device = describeDevice(session, redactor, input.partnerFirmware, input.hrRace);
     } catch {
       device = null;
     }

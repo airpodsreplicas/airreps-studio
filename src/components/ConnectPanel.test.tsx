@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { I18nProvider, type Locale } from "../i18n";
+import { I18nProvider, MESSAGES, type Locale } from "../i18n";
+import { IOS_CONNECT_PREP } from "../lib/connectGuidance";
 import { SessionProvider } from "../session";
 import { ConnectPanel } from "./ConnectPanel";
 
@@ -47,4 +48,18 @@ describe("ConnectPanel on Apple devices", () => {
     expect(html).toContain("Connect via macOS Bridge");
     expect(html).not.toContain("Get Bluefy on the App Store");
   });
+
+  it.each(["en", "zh"] as const)(
+    "shows the iPhone prep points in Bluefy and in the no-Bluetooth card (%s)",
+    (locale) => {
+      const m = MESSAGES[locale];
+      for (const ble of [true, false]) {
+        const html = renderPanel(5, ble, locale);
+        for (const key of IOS_CONNECT_PREP) expect(html, `${key} ble=${ble}`).toContain(m[key]);
+        expect(html.includes("data-ios-connect-prep"), `ble=${ble}`).toBe(ble);
+      }
+      // Never on a Mac.
+      expect(renderPanel(0, true, locale)).not.toContain(m["guide.iosPickName"]);
+    },
+  );
 });

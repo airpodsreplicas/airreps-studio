@@ -901,18 +901,29 @@ export class RaceClient {
    * (`CommonStageReadChipName.java` in Airoha SDK / BullSuper), falling back to `GET_BUILD_INFO`.
    */
   async readChipName(timeoutMs = 1500): Promise<string | null> {
+    return (await this.readChipNameWithSource(timeoutMs)).name;
+  }
+
+  /**
+   * Read-only chip name, and where it came from: NVKEY `0x1002`, the string the Airoha SDK
+   * (`CommonStageReadChipName`, as used by BullSuper's `AirohaConnector`) reads to pick its
+   * FOTA library, or a chip tag found in the build info when that NVKEY is empty.
+   */
+  async readChipNameWithSource(
+    timeoutMs = 1500,
+  ): Promise<{ name: string | null; source: "nvkey-0x1002" | "build-info" | null }> {
     try {
       const raw = await this.readNvkey(0x1002, timeoutMs);
       if (raw && raw.length > 0) {
         const s = parseNullStrings(raw, false)[0];
-        if (s) return s;
+        if (s) return { name: s, source: "nvkey-0x1002" };
       }
     } catch {
       // Fallback below
     }
     const build = await this.getBuildInfo();
     const match = build.find((s) => /\b(AB15\w+|MT\d+\w*)\b/i.test(s));
-    return match ?? null;
+    return match ? { name: match, source: "build-info" } : { name: null, source: null };
   }
 
   /**

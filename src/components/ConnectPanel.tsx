@@ -12,6 +12,7 @@ import {
   Terminal,
 } from "lucide-react";
 import {
+  IOS_CONNECT_PREP,
   connectGuidance,
   shouldShowBraveBluetoothNotice,
 } from "../lib/connectGuidance";
@@ -56,6 +57,18 @@ const PILLARS: ReadonlyArray<{
     bodyKey: "connect.pillar4Body",
   },
 ];
+
+/** What to know before connecting on an iPhone or iPad (Bluefy or a browser without Bluetooth). */
+function IosConnectPrep() {
+  const { t } = useI18n();
+  return (
+    <ul className="mt-2 list-disc space-y-1 pl-4 text-[12.5px] text-ink-2">
+      {IOS_CONNECT_PREP.map((key) => (
+        <li key={key}>{t(key)}</li>
+      ))}
+    </ul>
+  );
+}
 
 // Subtle contour wave echoing the dual teal/coral rim lighting on the hardware.
 function StudioBackdrop() {
@@ -102,6 +115,7 @@ export function ConnectPanel() {
     connect,
     connecting,
     connectError,
+    connectFailure,
     setTab,
   } = useSession();
   const { t } = useI18n();
@@ -250,6 +264,7 @@ export function ConnectPanel() {
                 <p className="mt-0.5 text-[12.5px] text-ink-2">
                   {t("connect.iosBluefyBody")}
                 </p>
+                <IosConnectPrep />
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <a
                     href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055"
@@ -261,6 +276,16 @@ export function ConnectPanel() {
                     {t("connect.iosBluefyCta")}
                   </a>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {isIos && bleSupport.supported && !connectFailure && (
+            <div className="notice mt-4" role="note" data-ios-connect-prep>
+              <Smartphone size={17} className="mt-0.5 flex-none" />
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{t("connect.iosPrepTitle")}</div>
+                <IosConnectPrep />
               </div>
             </div>
           )}

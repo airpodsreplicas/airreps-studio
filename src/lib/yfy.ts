@@ -792,6 +792,31 @@ function decodeName(bytes: Uint8Array | null): string | null {
   return new TextDecoder().decode(bytes).replace(/\0+$/, "").trim() || null;
 }
 
+/** iPhone identity records (serials, model, Apple mode switch): 0xFB00–0xFB24. */
+export function isIdentityNvkey(key: number | null | undefined): boolean {
+  return typeof key === "number" && key >= 0xfb00 && key <= 0xfb24;
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * A Lab NVKEY write. `partner`:
+ * - `not-relayed`: relay was off (or the connected bud refused, `ok: false`);
+ * - `no-partner`: relay was on but no partner bud was connected;
+ * - `verified`: the partner reads back the written value;
+ * - `mismatch`: the partner reads back something else;
+ * - `unreadable`: the partner could not be read back;
+ * - `relay-failed`: the partner refused or did not answer the relayed write.
+ */
+export interface CustomNvkeyWriteResult {
+  ok: boolean;
+  partner: "not-relayed" | "no-partner" | "verified" | "mismatch" | "unreadable" | "relay-failed";
+}
+
 export class YfyDevice {
   private requiresAppleName = false;
   private verifiedYfy = false;
@@ -801,6 +826,8 @@ export class YfyDevice {
   private _capabilities: YfyCapabilities | null = null;
   private lastFirmwareVersion: string | null = null;
   private lastPeer: PeerDestination | null = null;
+  /** SDK / build / FOTA module strings from the handshake, for chip detection. */
+  private chipHint = "";
   /** EQ preset that was active before "Fixed" moved the PEQ group (this session only). */
   private preSpatialEqIndex: number | null = null;
   /** EQ preset the firmware switched to when "Fixed" was applied (this session only). */
@@ -816,6 +843,19 @@ export class YfyDevice {
 
   get capabilities(): YfyCapabilities | null {
     return this._capabilities;
+  }
+
+  /**
+   * A single-unit AB1561M AirPods Max (H20 / H23 / H230, project 0x80): one chip, so there
+   * is never a partner. The dual-cup H25 (project 0x81, AB1562AE) is not single-unit.
+   */
+  get isSingleUnitHeadset(): boolean {
+    const caps = this.capabilities;
+    if (caps?.projectId === YFY_PROJECT_MAX_2MIC) return false;
+    return (
+      caps?.projectId === YFY_PROJECT_MAX_1MIC ||
+      (/AB1561/i.test(this.chipHint) && caps?.isAirPodsMax !== false)
+    );
   }
 
   /**
@@ -866,6 +906,7 @@ export class YfyDevice {
     }
     const peer = await this.race.getPeerDestination(1800);
     const battery = initialBattery ?? await readRoleBatteries(this.race);
+    this.chipHint = [chipHint, fotaModule ?? ""].join(" ");
 
     const resolvedSettings: YfySettings = settings;
 
@@ -1430,26 +1471,44 @@ export class YfyDevice {
     return this.race.readNvkey(nvkey);
   }
 
+  /**
+   * Write one NVKEY on the connected bud and, when asked, relay the write to the partner.
+   * A relayed write is read back from the partner, so the result says what the partner
+   * really holds instead of assuming the relay worked.
+   */
   async writeCustomNvkey(
     nvkey: number,
     value: Uint8Array,
     relayToPeer = true,
-  ): Promise<boolean> {
+  ): Promise<CustomNvkeyWriteResult> {
     this.assertVerified();
     const ok = await this.race.writeNvkey(nvkey, value);
-    if (!ok) return false;
-    if (relayToPeer) {
-      const peer = await this.race.getPeerDestination();
-      if (peer) {
-        await this.race.relayFrame(
-          buildWriteNvkeyFrame(nvkey, value),
-          peer,
-          RACE_CMD.NVKEY_WRITE,
-          2000,
-        );
-      }
+    if (!ok) return { ok: false, partner: "not-relayed" };
+    if (!relayToPeer) return { ok: true, partner: "not-relayed" };
+    const peer = await this.race.getPeerDestination();
+    if (!peer) return { ok: true, partner: "no-partner" };
+    let relayFailed = false;
+    try {
+      await this.race.relayFrame(
+        buildWriteNvkeyFrame(nvkey, value),
+        peer,
+        RACE_CMD.NVKEY_WRITE,
+        2000,
+      );
+    } catch {
+      relayFailed = true;
     }
-    return true;
+    let readBack: Uint8Array | null;
+    try {
+      readBack = await this.race.readPeerNvkey(nvkey, peer, 2500, {
+        privateReply: isIdentityNvkey(nvkey),
+      });
+    } catch {
+      return { ok: true, partner: relayFailed ? "relay-failed" : "unreadable" };
+    }
+    if (readBack && bytesEqual(readBack, value)) return { ok: true, partner: "verified" };
+    if (!readBack) return { ok: true, partner: relayFailed ? "relay-failed" : "unreadable" };
+    return { ok: true, partner: relayFailed ? "relay-failed" : "mismatch" };
   }
 
   /**
@@ -1466,15 +1525,34 @@ export class YfyDevice {
     await this.race.sendRaw(buildFindMeFrame(enable, target, blink));
   }
 
-  /** Read both copies before writing. Older models may lack optional name records. */
-  async readNameRecords() {
+  /**
+   * Read both copies before writing. Older models may lack optional name records.
+   * A single-unit AB1561M AirPods Max has no partner: only its own copy is read, and
+   * `partner` is `null` in every record.
+   */
+  async readNameRecords(): Promise<{
+    peer: PeerDestination | null;
+    records: Array<{ key: number; agent: string | null; partner: string | null }>;
+  }> {
     this.assertVerified();
     let peer = await this.race.getPeerDestination();
     for (let retry = 0; !peer && retry < 2; retry++) {
       await new Promise((resolve) => setTimeout(resolve, 200));
       peer = await this.race.getPeerDestination();
     }
-    if (!peer) throw new Error("Both earbuds must be connected to verify the name.");
+    if (!peer) {
+      if (!this.isSingleUnitHeadset) {
+        throw new Error("Both earbuds must be connected to verify the name.");
+      }
+      const records: Array<{ key: number; agent: string | null; partner: null }> = [];
+      for (const key of NAME_KEYS) {
+        const agent = await this.race.readNvkey(key);
+        if (!agent) throw new Error("Incomplete name response from the headset.");
+        if (!agent.length && key !== YFY_NVKEY.BT_DEVICE_NAME && !this.requiresAppleName) continue;
+        records.push({ key, agent: decodeName(agent), partner: null });
+      }
+      return { peer: null, records };
+    }
     const records = [];
     for (const key of NAME_KEYS) {
       const agent = await this.race.readNvkey(key);
@@ -1499,9 +1577,18 @@ export class YfyDevice {
       if (agent !== clean && !(await this.race.writeNvkey(key, bytes))) {
         throw new Error("Primary earbud rejected the name.");
       }
-      if (partner !== clean) {
+      if (peer && partner !== clean) {
         await this.race.relayFrame(buildWriteNvkeyFrame(key, bytes), peer, RACE_CMD.NVKEY_WRITE);
       }
+    }
+    if (!peer) {
+      // Single-unit headset: verify its own copy only.
+      for (const { key } of records) {
+        if (decodeName(await this.race.readNvkey(key)) !== clean) {
+          throw new Error(`Name verification failed on the headset (0x${key.toString(16)}).`);
+        }
+      }
+      return true;
     }
     for (const { key } of records) {
       const agent = decodeName(await this.race.readNvkey(key));

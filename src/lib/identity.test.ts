@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { RaceClient, RACE_CMD, buildRaceFrame, fromHex, parseNvkeyPayload } from "./race";
 import { DemoTransport } from "./transport";
-import { parseYfySettings, YfyDevice, YFY_NVKEY } from "./yfy";
+import {
+  parseYfySettings,
+  YfyDevice,
+  YFY_NVKEY,
+  YFY_PROJECT_MAX_1MIC,
+  YFY_PROJECT_MAX_2MIC,
+  type YfyCapabilities,
+} from "./yfy";
 
 function setup() {
   const transport = new DemoTransport("865.10");
@@ -84,6 +91,78 @@ describe("TB switching", () => {
     await dev.handshakeAndRead();
     await expect(dev.setEmpMultipoint(true)).rejects.toThrow("does not expose");
     expect((await dev.setEmpMode("normal")).empMode).toBe("normal");
+    await race.close();
+  });
+});
+
+describe("Lab NVKEY write relay", () => {
+  it("reads the partner back after a relayed write and reports what it holds", async () => {
+    const { transport, dev, race } = setup();
+    await dev.handshakeAndRead();
+    const serial = new TextEncoder().encode("D499MQFGQ1");
+    expect(await dev.writeCustomNvkey(YFY_NVKEY.SERIAL_MAIN, serial, true)).toEqual({
+      ok: true,
+      partner: "verified",
+    });
+    expect(transport.peerNvkeys.get(YFY_NVKEY.SERIAL_MAIN)).toEqual(serial);
+
+    // The relay is ACKed but the partner keeps its old value.
+    const relay = race.relayFrame.bind(race);
+    const spy = vi.spyOn(race, "relayFrame").mockImplementation(async (...args) =>
+      args[2] === RACE_CMD.NVKEY_WRITE ? null : relay(...args));
+    expect(await dev.writeCustomNvkey(YFY_NVKEY.SERIAL_MAIN, new Uint8Array([1]), true)).toEqual({
+      ok: true,
+      partner: "mismatch",
+    });
+    spy.mockRestore();
+
+    // Relay off: the partner is not touched.
+    const before = transport.peerNvkeys.get(YFY_NVKEY.SERIAL_MAIN);
+    expect(await dev.writeCustomNvkey(YFY_NVKEY.SERIAL_MAIN, serial, false)).toEqual({
+      ok: true,
+      partner: "not-relayed",
+    });
+    expect(transport.peerNvkeys.get(YFY_NVKEY.SERIAL_MAIN)).toEqual(before);
+
+    vi.spyOn(race, "getPeerDestination").mockResolvedValue(null);
+    expect((await dev.writeCustomNvkey(YFY_NVKEY.SERIAL_MAIN, serial, true)).partner).toBe("no-partner");
+    await race.close();
+  });
+});
+
+/** The demo unit made to look like an AirPods Max of the given project, with no partner. */
+function asMax(dev: YfyDevice, race: RaceClient, projectId: number) {
+  const caps = { ...(dev.capabilities ?? {}), projectId, isAirPodsMax: true } as YfyCapabilities;
+  vi.spyOn(dev, "capabilities", "get").mockReturnValue(caps);
+  vi.spyOn(race, "getPeerDestination").mockResolvedValue(null);
+}
+
+describe("Rename on a single-unit AirPods Max (AB1561M)", () => {
+  it("reads, writes and verifies the headset's own copy when there is no partner", async () => {
+    // A community report: H230 rename failed with "Both earbuds must be connected".
+    const { transport, dev, race } = setup();
+    await dev.handshakeAndRead();
+    asMax(dev, race, YFY_PROJECT_MAX_1MIC);
+    expect(dev.isSingleUnitHeadset).toBe(true);
+    const relay = vi.spyOn(race, "relayFrame");
+    expect(await dev.setBluetoothName("Studio Max")).toBe(true);
+    expect(relay).not.toHaveBeenCalled();
+    const { peer, records } = await dev.readNameRecords();
+    expect(peer).toBeNull();
+    expect(records.length).toBeGreaterThan(0);
+    for (const r of records) expect([r.agent, r.partner]).toEqual(["Studio Max", null]);
+    expect(new TextDecoder().decode(transport.nvkeys.get(YFY_NVKEY.BT_DEVICE_NAME))).toBe("Studio Max");
+    await race.close();
+  });
+
+  it("keeps the dual-cup H25 on the two-cup path: no partner still refuses", async () => {
+    const { dev, race } = setup();
+    await dev.handshakeAndRead();
+    asMax(dev, race, YFY_PROJECT_MAX_2MIC);
+    expect(dev.isSingleUnitHeadset).toBe(false);
+    const write = vi.spyOn(race, "writeNvkey");
+    await expect(dev.setBluetoothName("Studio Max")).rejects.toThrow("Both earbuds");
+    expect(write).not.toHaveBeenCalled();
     await race.close();
   });
 });

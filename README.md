@@ -68,7 +68,7 @@ If the connection fails or the device list is empty, Studio shows the next steps
 ### Android (Chrome / Edge — no computer needed)
 1. Open **[studio.airpodsreplicas.com](https://studio.airpodsreplicas.com)** directly in **Chrome** or **Edge** on Android. *(Brave works only after you enable `brave://flags/#brave-web-bluetooth-api` and relaunch.)*
 2. Take both earbuds out of the case (close FlyCC / StarFun first) and tap **Connect via BLE (Beta)**. The list shows every Bluetooth LE device nearby; pick the entry with your earbuds' name, not an "Unknown or unsupported device" row.
-3. **TigerBuilder (Airoha)** supports controls, ANC, 10-band EQ, popup, Pro Live Tuning, and BLE firmware updates *(~15–20 min over BLE vs ~8 min on desktop RFCOMM)*; **Huilian** supports BLE controls/settings. *(HR BullSuper primary AT controls require desktop Classic SPP.)*
+3. **TigerBuilder (Airoha)** supports controls, ANC, 10-band EQ, popup, Pro Live Tuning, and BLE firmware updates *(~15–20 min over BLE vs ~8 min on desktop RFCOMM)*; **Huilian** has a BLE controls/settings path that has not been tested on hardware yet. *(HR BullSuper primary AT controls require desktop Classic SPP.)*
 
 ### iPhone / iPad (via Bluefy — experimental, no computer needed)
 Apple blocks Web Bluetooth in Safari and all standard iOS browsers. If you don't have a computer, install the free **[Bluefy – Web BLE Browser](https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055)** from the App Store, open `studio.airpodsreplicas.com` inside Bluefy, and tap **Connect via BLE (Beta)** *(experimental — keep the screen awake while flashing; desktop Chrome/Edge is still recommended when available)*.

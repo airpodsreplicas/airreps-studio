@@ -175,6 +175,11 @@ const IC_MAP: Record<string, string> = {
   "15E": "AB1563E",
 };
 
+/** The Airoha IC for a BullSuper `AT+CB` chip code (e.g. `15E` → `AB1563E`), as the BullSuper app maps it. */
+export function hrIcForChipCode(code: string | null | undefined): string | null {
+  return IC_MAP[(code ?? "").trim().toUpperCase()] ?? null;
+}
+
 function extractChipCode(ver: string): string {
   const parts = ver.split("_");
   for (const p of parts) {

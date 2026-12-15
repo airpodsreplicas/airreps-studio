@@ -101,12 +101,12 @@ const EN = {
   "connect.readyInBrowser":
     "Ready in this browser · Zero installs, connects directly over Bluetooth",
   "connect.readyInBleBrowser":
-    "Ready over Web Bluetooth (BLE) · Works directly on Android Chrome/Edge and iOS Bluefy (TigerBuilder & Huilian)",
+    "Ready over Web Bluetooth (BLE) · Works directly on Android Chrome/Edge and iOS Bluefy (TigerBuilder; Huilian over BLE is untested)",
   "connect.unsupportedBrowser":
     "Open Studio in Chrome or Edge on a computer or Android phone (or Bluefy on iOS) to connect earbuds. Equalizer and Firmware work in any browser.",
   "connect.iosBluefyTitle": "No computer? Try Bluefy on iPhone / iPad",
   "connect.iosBluefyBody":
-    "Apple Safari blocks Web Bluetooth, so iPhone/iPad browsers can’t talk to earbuds directly. Download the free Bluefy Web BLE Browser from the App Store and open studio.airpodsreplicas.com inside it to connect TigerBuilder or Huilian earbuds over BLE (experimental — desktop Chrome/Edge is still fastest for firmware updates).",
+    "Apple Safari blocks Web Bluetooth, so iPhone/iPad browsers can’t talk to earbuds directly. Download the free Bluefy Web BLE Browser from the App Store and open studio.airpodsreplicas.com inside it to connect TigerBuilder earbuds over BLE (experimental — desktop Chrome/Edge is still fastest for firmware updates). Huilian over BLE hasn’t been tested on hardware yet.",
   "connect.iosBluefyCta": "Get Bluefy on the App Store",
   "connect.couldntConnect": "Couldn’t connect",
   "connect.connectingBle": "Connecting via BLE…",
@@ -188,7 +188,7 @@ const EN = {
   "guide.macBtPermission":
     "If the list says Bluetooth is off or not allowed, open System Settings → Privacy & Security → Bluetooth, switch your browser on, then quit and reopen the browser.",
   "guide.macBleAlt":
-    "No Terminal? Try Connect via BLE (Beta): first disconnect the earbuds in macOS Bluetooth settings (or open the lid in pairing mode) so they show up in the Bluetooth LE list. It works with TigerBuilder and Huilian, not HR.",
+    "No Terminal? Try Connect via BLE (Beta): first disconnect the earbuds in macOS Bluetooth settings (or open the lid in pairing mode) so they show up in the Bluetooth LE list. It works with TigerBuilder; Huilian over BLE is untested, and HR is not supported.",
   "guide.bridgeWhy":
     "macOS stops browsers from opening the right Bluetooth channel on Huilian and older TigerBuilder (AB1562AE) earbuds. The Bridge is a small helper that runs only on this Mac (127.0.0.1) and passes the Bluetooth data to this page.",
   "guide.bridgeReady":
@@ -225,7 +225,7 @@ const EN = {
   "guide.pickEntry":
     "Back here, press Connect earbuds and pick the entry with your earbuds’ Bluetooth name. If the same name is listed twice, the entries are two different channels: TigerBuilder earbuds use the one ending in 0099-aabbccddeeff, Huilian and HR earbuds use the other one.",
   "guide.bleAlt":
-    "Or use Connect via BLE (Beta). It works with TigerBuilder and Huilian earbuds (not HR) and does not need the serial port.",
+    "Or use Connect via BLE (Beta). It works with TigerBuilder earbuds (Huilian over BLE is untested; not HR) and does not need the serial port.",
   "guide.portOpenSummary":
     "The browser found the earbuds but could not open their Bluetooth serial port. Nothing was changed on them.",
   "guide.portBusy":
@@ -238,7 +238,7 @@ const EN = {
   "guide.bleStepPairingMode":
     "Not there? Put the earbuds in pairing mode (both buds in the case, lid open) and open the list again. If they still do not appear, disconnect them in this device’s Bluetooth settings and try once more.",
   "guide.bleStepChipsets":
-    "BLE (Beta) works with TigerBuilder and Huilian earbuds. HR (BullSuper) earbuds need Connect earbuds on a computer.",
+    "BLE (Beta) works with TigerBuilder earbuds. Huilian over BLE hasn’t been tested on hardware yet. HR (BullSuper) earbuds need Connect earbuds on a computer.",
   "guide.serialAlt":
     "Connect earbuds (serial) is faster and more reliable once the earbuds are paired with this computer.",
   "guide.androidPerms":
@@ -247,6 +247,19 @@ const EN = {
     "Take both earbuds out of the case and close FlyCC / StarFun on this phone.",
   "guide.iosBluefy":
     "On iPhone and iPad only the Bluefy browser can use Bluetooth. Safari and Chrome cannot.",
+  "guide.iosNoSystemLink":
+    "This page can’t use the iPhone’s own connection to the earbuds. Bluefy has to reach them separately, over Bluetooth LE.",
+  "guide.iosDisconnectFirst":
+    "Take the earbuds out of the case, then disconnect them in iOS Settings → Bluetooth (tap ⓘ, then Disconnect) before you tap Connect.",
+  "guide.iosPickName":
+    "In Bluefy’s list, pick the row with the earbuds’ name, not an “Unknown” row.",
+  "guide.iosHrComputer":
+    "HR (BullSuper) earbuds need a computer with Chrome or Edge.",
+  "guide.iosNoBtBrowsers":
+    "Safari, Chrome and Firefox on iPhone and iPad have no Bluetooth at all. Only Bluefy does.",
+  "guide.iosNothingFoundSummary":
+    "Bluefy closed its list without finding earbuds it could use. On iPhone and iPad this usually means the earbuds are still connected to the phone or in the case, so they can’t be reached over Bluetooth LE.",
+  "connect.iosPrepTitle": "Before you connect on iPhone or iPad",
   "guide.bleUnavailableSummary":
     "The browser could not use Bluetooth, so no device list was shown.",
   "guide.btOn": "Make sure Bluetooth is switched on.",
@@ -305,6 +318,10 @@ const EN = {
   "hero.huilianUnknownModelNoCode": "Huilian earbuds",
   "hero.huilianUnknownNote":
     "Studio doesn’t recognise this model code yet, so it shows no specific model and offers no catalog firmware for it. Please send a problem report so it can be added.",
+  "hero.hrUnknownModel": "HR earbuds ({code})",
+  "hero.hrUnknownModelNoCode": "HR earbuds",
+  "hero.hrUnknownNote":
+    "Studio doesn’t recognise this HR board profile yet, so it shows no specific model and offers no catalog firmware for it. Please send a problem report so it can be added.",
   "hero.built": "Built",
   "hero.mac": "MAC",
   "hero.showCompat": "Show compatibility",
@@ -1048,6 +1065,20 @@ const EN = {
   "lab.wroteBytes": "Wrote {n} bytes to {key}",
   "lab.relayedPartner": "Relayed to partner bud.",
   "lab.primaryOnly": "Primary bud only.",
+  "lab.relayNoPartner":
+    "Relay was on, but no partner bud was connected. Only the connected bud has the new value.",
+  "lab.relayMismatch":
+    "The partner bud reads back a different value, so it did not take the write. Only the connected bud has the new value.",
+  "lab.relayUnreadable":
+    "The partner bud could not be read back, so Studio can’t tell whether it took the write.",
+  "lab.relayFailed":
+    "The partner bud did not accept the relayed write. Only the connected bud has the new value.",
+  "lab.identityKeyNotice":
+    "0xFB00–0xFB24 are the iPhone identity records: serial numbers, model and the Apple mode switch. A wrong value here can stop the earbuds pairing as AirPods and is hard to undo. Read the key first and keep a note of its value. Relay to the partner bud starts off for these keys, and a value of a different length needs the key typed out. Don’t write 0xFB00 by hand.",
+  "lab.identityReadFirst": "Read {key} first: identity keys can only be written after a read.",
+  "lab.identityLengthChange":
+    "The new value is {to} bytes, but {key} held {from} bytes. Type {key} to confirm the length change.",
+  "lab.identityTypeKey": "Type {key} to confirm",
   "lab.nvkeyRejected": "Earbuds rejected the write to {key}",
   "lab.liveTransTitle": "Live Translation flag testing (865.10)",
   "lab.liveTransBody":
@@ -1061,6 +1092,28 @@ const EN = {
   "lab.copiedFrames": "Copied {n} frames",
   "lab.consoleEmpty": "Frames appear here as the app talks to the earbuds.",
   "lab.consolePaused": "Paused. New frames are still captured.",
+
+  // Huilian firmware dump: resume after a disconnect
+  "huilianDump.partialBadge": "Partial dump kept",
+  "huilianDump.partialTitle": "Dump stopped at {percent}%",
+  "huilianDump.partialBody":
+    "The {region} dump was cut off. The {bytes} read so far are kept on this page until you close it. Put the earbuds in the case for a moment to wake them, reconnect, then resume.",
+  "huilianDump.regionFull": "full flash",
+  "huilianDump.regionToneEq": "TONE + EQ2P",
+  "huilianDump.resume": "Resume dump",
+  "huilianDump.startOver": "Start over",
+  "huilianDump.resumedAt":
+    "Resumed at {percent}%. The last chunk before the break was read again and matched.",
+  "huilianDump.discardedIdentity":
+    "A partial dump from another unit was discarded. This dump starts from the beginning.",
+  "huilianDump.discardedLayout":
+    "The partition table or flash size changed since the partial dump, so it was discarded. This dump starts from the beginning.",
+  "huilianDump.discardedVerify":
+    "The last chunk before the break read back differently, so the partial dump was discarded. This dump starts from the beginning.",
+  "huilianDump.discardedNoIdentity":
+    "These earbuds report no Bluetooth address or serial, so a partial dump can't be matched to them. This dump starts from the beginning.",
+  "huilianDump.noResumeHint":
+    "These earbuds report no Bluetooth address or serial, so a cut-off dump can't be resumed.",
 
   // Huilian FOTA Card
   "huilianFota.eyebrow": "Huilian StarFun OTA · 55 AA protocol",
@@ -1200,6 +1253,11 @@ const EN = {
     "The two files are catalog builds for different boards. Load a matching pair.",
   "hrFota.boardNotHr":
     "This file is a catalog build for a different product, not HR firmware. It cannot be flashed here.",
+  "hrFota.boardOtherFamily":
+    "This file is a catalog build for another HR board line, not for these earbuds. It cannot be flashed here.",
+  "hrFota.protocolUnconfirmed":
+    "Firmware updates for this HR board are not supported yet: Studio hasn't confirmed its update protocol. Reading and settings still work.",
+  "hrFota.protocolUnconfirmedShort": "updates not supported yet",
   "hrFota.boardNeedsConfirm":
     "Not confirmed for this board. Read the warning below.",
   "hrFota.boardConfirmedByYou":
@@ -1692,12 +1750,12 @@ const ZH: Record<MessageKey, string> = {
   "connect.browseFirmware": "浏览固件库",
   "connect.readyInBrowser": "当前浏览器已就绪 · 零安装，蓝牙直连耳机",
   "connect.readyInBleBrowser":
-    "已就绪 (Web Bluetooth BLE) · 支持安卓 Chrome/Edge 及 iOS Bluefy 直连（悦虎与慧联）",
+    "已就绪 (Web Bluetooth BLE) · 支持安卓 Chrome/Edge 及 iOS Bluefy 直连（悦虎；慧联的 BLE 连接尚未经过测试）",
   "connect.unsupportedBrowser":
     "请在电脑或安卓端使用 Chrome / Edge（或 iOS 端使用 Bluefy 浏览器）打开以连接耳机。均衡器 (EQ) 与固件库支持任意浏览器访问。",
   "connect.iosBluefyTitle": "没有电脑？可在 iPhone / iPad 上尝试 Bluefy",
   "connect.iosBluefyBody":
-    "苹果 Safari 禁止了 Web Bluetooth，因此 iOS 自带浏览器无法直接连接耳机。你可以在 App Store 下载免费的 Bluefy Web BLE Browser，在其中打开 studio.airpodsreplicas.com 通过 BLE 连接悦虎或慧联耳机（实验性功能，刷写固件仍推荐使用电脑端 Chrome/Edge）。",
+    "苹果 Safari 禁止了 Web Bluetooth，因此 iOS 自带浏览器无法直接连接耳机。你可以在 App Store 下载免费的 Bluefy Web BLE Browser，在其中打开 studio.airpodsreplicas.com 通过 BLE 连接悦虎耳机（实验性功能，刷写固件仍推荐使用电脑端 Chrome/Edge）。慧联耳机的 BLE 连接尚未在实机上测试。",
   "connect.iosBluefyCta": "前往 App Store 获取 Bluefy",
   "connect.couldntConnect": "连接失败",
   "connect.connectingBle": "正在通过 BLE 连接…",
@@ -1774,7 +1832,7 @@ const ZH: Record<MessageKey, string> = {
   "guide.macBtPermission":
     "如果列表提示蓝牙已关闭或未获授权，请打开“系统设置 → 隐私与安全性 → 蓝牙”，为浏览器打开开关，然后退出并重新打开浏览器。",
   "guide.macBleAlt":
-    "不方便用终端？可以试试“通过 BLE 连接 (Beta)”：先在 macOS 蓝牙设置中断开耳机（或开盖进入配对模式），耳机才会出现在 BLE 列表中。支持悦虎和慧联，不支持洛达 HR。",
+    "不方便用终端？可以试试“通过 BLE 连接 (Beta)”：先在 macOS 蓝牙设置中断开耳机（或开盖进入配对模式），耳机才会出现在 BLE 列表中。支持悦虎；慧联的 BLE 连接尚未经过测试，不支持洛达 HR。",
   "guide.bridgeWhy":
     "macOS 会阻止浏览器在慧联及老款悦虎 (AB1562AE) 耳机上打开正确的蓝牙通道。蓝牙桥接是只在本机 (127.0.0.1) 运行的小工具，负责把蓝牙数据转交给本页面。",
   "guide.bridgeReady":
@@ -1810,7 +1868,7 @@ const ZH: Record<MessageKey, string> = {
   "guide.pickEntry":
     "回到这里点击“连接耳机”，选择以你耳机蓝牙名称显示的条目。如果同一名称出现两次，它们是两个不同的通道：悦虎 (TigerBuilder) 耳机请选择以 0099-aabbccddeeff 结尾的那一个，慧联 (Huilian) 和洛达 HR 耳机请选择另一个。",
   "guide.bleAlt":
-    "或者使用“通过 BLE 连接 (Beta)”。它支持悦虎和慧联耳机（不支持洛达 HR），且不需要串口。",
+    "或者使用“通过 BLE 连接 (Beta)”。它支持悦虎耳机（慧联的 BLE 连接尚未经过测试；不支持洛达 HR），且不需要串口。",
   "guide.portOpenSummary":
     "浏览器找到了耳机，但无法打开它的蓝牙串口。耳机未被做任何改动。",
   "guide.portBusy":
@@ -1823,7 +1881,7 @@ const ZH: Record<MessageKey, string> = {
   "guide.bleStepPairingMode":
     "没有出现？让耳机进入配对模式（左右耳机放入充电盒并打开盒盖），然后重新打开列表。如果仍未出现，请在本机蓝牙设置中断开耳机后再试一次。",
   "guide.bleStepChipsets":
-    "BLE (Beta) 支持悦虎和慧联耳机。洛达 HR (BullSuper) 耳机需要在电脑上使用“连接耳机”。",
+    "BLE (Beta) 支持悦虎耳机。慧联耳机的 BLE 连接尚未在实机上测试。洛达 HR (BullSuper) 耳机需要在电脑上使用“连接耳机”。",
   "guide.serialAlt": "耳机与这台电脑配对后，“连接耳机（串口）”更快也更稳定。",
   "guide.androidPerms":
     "打开蓝牙和定位，并在 Android 询问时允许浏览器查找附近设备。",
@@ -1831,6 +1889,18 @@ const ZH: Record<MessageKey, string> = {
     "将左右耳机从充电盒中取出，并关闭这部手机上的 FlyCC / StarFun。",
   "guide.iosBluefy":
     "在 iPhone 和 iPad 上只有 Bluefy 浏览器可以使用蓝牙，Safari 和 Chrome 都不行。",
+  "guide.iosNoSystemLink":
+    "此页面无法使用 iPhone 自身与耳机的连接。Bluefy 必须另外通过低功耗蓝牙 (BLE) 连接耳机。",
+  "guide.iosDisconnectFirst":
+    "先把耳机从充电盒中取出，然后在 iOS 设置 → 蓝牙中断开耳机（点 ⓘ，再点“断开连接”），再点“连接”。",
+  "guide.iosPickName":
+    "在 Bluefy 的列表中选择显示耳机名称的那一行，不要选“Unknown”（未知）行。",
+  "guide.iosHrComputer": "洛达 HR (BullSuper) 耳机需要使用装有 Chrome 或 Edge 的电脑。",
+  "guide.iosNoBtBrowsers":
+    "iPhone 和 iPad 上的 Safari、Chrome 和 Firefox 都完全无法使用蓝牙，只有 Bluefy 可以。",
+  "guide.iosNothingFoundSummary":
+    "Bluefy 关闭了列表，没有找到可用的耳机。在 iPhone 和 iPad 上，这通常表示耳机仍连接着手机或还在充电盒里，因此无法通过低功耗蓝牙 (BLE) 连接。",
+  "connect.iosPrepTitle": "在 iPhone 或 iPad 上连接之前",
   "guide.bleUnavailableSummary": "浏览器无法使用蓝牙，因此没有显示设备列表。",
   "guide.btOn": "确认蓝牙已打开。",
   "guide.btPermission":
@@ -1888,6 +1958,10 @@ const ZH: Record<MessageKey, string> = {
   "hero.huilianUnknownModelNoCode": "慧联耳机",
   "hero.huilianUnknownNote":
     "Studio 还无法识别这个型号代码，因此不会显示具体型号，也不会为它提供固件库中的固件。请提交一份问题报告，以便我们添加。",
+  "hero.hrUnknownModel": "HR 耳机（{code}）",
+  "hero.hrUnknownModelNoCode": "HR 耳机",
+  "hero.hrUnknownNote":
+    "Studio 还无法识别这个 HR 主板配置，因此不会显示具体型号，也不会为它提供固件库中的固件。请提交一份问题报告，以便我们添加。",
   "hero.built": "编译",
   "hero.mac": "MAC",
   "hero.showCompat": "查看支持机型",
@@ -2604,6 +2678,15 @@ const ZH: Record<MessageKey, string> = {
   "lab.wroteBytes": "已向 {key} 写入 {n} 字节",
   "lab.relayedPartner": "已同步中继至副耳。",
   "lab.primaryOnly": "仅写入主耳。",
+  "lab.relayNoPartner": "已开启中继，但没有连接副耳。只有当前连接的耳机写入了新值。",
+  "lab.relayMismatch": "副耳回读的值与写入的不同，说明它没有接受这次写入。只有当前连接的耳机写入了新值。",
+  "lab.relayUnreadable": "无法回读副耳，因此 Studio 无法确认副耳是否接受了这次写入。",
+  "lab.relayFailed": "副耳没有接受中继写入。只有当前连接的耳机写入了新值。",
+  "lab.identityKeyNotice":
+    "0xFB00–0xFB24 是 iPhone 身份记录：序列号、型号以及苹果模式开关。这里写错值可能导致耳机无法再以 AirPods 身份配对，而且很难恢复。请先读取该键并记下当前值。这些键的“同步中继至副耳”默认关闭；如果新值的长度不同，需要手动输入键名确认。请不要手动写入 0xFB00。",
+  "lab.identityReadFirst": "请先读取 {key}：身份键必须先读取才能写入。",
+  "lab.identityLengthChange": "新值为 {to} 字节，但 {key} 原来是 {from} 字节。请输入 {key} 以确认长度变化。",
+  "lab.identityTypeKey": "输入 {key} 以确认",
   "lab.nvkeyRejected": "耳机拒绝写入 {key}",
   "lab.liveTransTitle": "865.10 实时翻译标志位研究",
   "lab.liveTransBody":
@@ -2617,6 +2700,28 @@ const ZH: Record<MessageKey, string> = {
   "lab.copiedFrames": "已复制 {n} 条数据包",
   "lab.consoleEmpty": "应用与耳机通信时，原始数据包将实时显示在此。",
   "lab.consolePaused": "已暂停刷新，后台仍在持续抓包。",
+
+  // Huilian firmware dump: resume after a disconnect
+  "huilianDump.partialBadge": "已保留部分转储",
+  "huilianDump.partialTitle": "转储在 {percent}% 处中断",
+  "huilianDump.partialBody":
+    "{region}转储被中断。已读取的 {bytes} 会保留在此页面中，直到关闭页面。请把耳机放回充电盒片刻以唤醒，重新连接后继续。",
+  "huilianDump.regionFull": "完整闪存",
+  "huilianDump.regionToneEq": "TONE + EQ2P ",
+  "huilianDump.resume": "继续转储",
+  "huilianDump.startOver": "重新开始",
+  "huilianDump.resumedAt":
+    "已从 {percent}% 处继续。中断前的最后一块已重新读取并核对一致。",
+  "huilianDump.discardedIdentity":
+    "已丢弃来自另一台设备的部分转储，本次从头开始。",
+  "huilianDump.discardedLayout":
+    "分区表或闪存大小与部分转储时不同，已丢弃部分转储，本次从头开始。",
+  "huilianDump.discardedVerify":
+    "中断前的最后一块重新读取后不一致，已丢弃部分转储，本次从头开始。",
+  "huilianDump.discardedNoIdentity":
+    "这副耳机未报告蓝牙地址或序列号，无法匹配部分转储，本次从头开始。",
+  "huilianDump.noResumeHint":
+    "这副耳机未报告蓝牙地址或序列号，中断的转储无法继续。",
 
   // Huilian FOTA Card
   "huilianFota.eyebrow": "慧联 (Huilian) StarFun OTA · 55 AA 协议",
@@ -2751,6 +2856,11 @@ const ZH: Record<MessageKey, string> = {
     "两个文件是固件库中不同主板的版本，请载入配套的一对。",
   "hrFota.boardNotHr":
     "此文件是固件库中其他产品的版本，不是 HR 固件，不能在这里刷入。",
+  "hrFota.boardOtherFamily":
+    "此文件是固件库中另一条 HR 主板系列的版本，不适用于这副耳机，不能在这里刷入。",
+  "hrFota.protocolUnconfirmed":
+    "暂不支持为这款 HR 主板更新固件：Studio 尚未确认它的更新协议。读取信息和各项设置仍可正常使用。",
+  "hrFota.protocolUnconfirmedShort": "暂不支持更新",
   "hrFota.boardNeedsConfirm": "尚未确认适用于当前主板，请阅读下方警告。",
   "hrFota.boardConfirmedByYou": "Studio 未能验证。你已输入 {token} 确认。",
   "hrFota.boardConfirmTitle": "Studio 无法确认此文件适用于你的耳机",

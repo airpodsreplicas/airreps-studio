@@ -292,6 +292,40 @@ describe("collectDiagnostics with a connected device", () => {
     expectNoIdentifiers(diagnostics);
   });
 
+  it("attaches the HR chip name from the read-only RACE probe, only once it ran", () => {
+    const before = collectDiagnostics(input({ session: hrSession() })).diagnostics.device!;
+    expect(before.flags).not.toHaveProperty("raceChipName");
+    const after = collectDiagnostics(
+      input({
+        session: hrSession(),
+        hrRace: { chipName: "AB1563E", chipNameSource: "nvkey-0x1002", protocol: null },
+      }),
+    ).diagnostics.device!;
+    expect(after.flags).toMatchObject({
+      raceChipName: "AB1563E",
+      raceChipNameSource: "nvkey-0x1002",
+      fotaProtocol: "unconfirmed",
+    });
+    const ab1562 = collectDiagnostics(
+      input({
+        session: hrSession(),
+        hrRace: { chipName: "AB1562AE", chipNameSource: "nvkey-0x1002", protocol: "ab1562" },
+      }),
+    ).diagnostics.device!;
+    expect(ab1562.flags.fotaProtocol).toBe("ab1562");
+  });
+
+  it("keeps the raw Bluefy code of an iOS connect failure", () => {
+    const { diagnostics } = collectDiagnostics(
+      input({
+        session: null,
+        connectError:
+          "The Bluetooth device list closed without a usable device (Bluefy code 2).",
+      }),
+    );
+    expect(diagnostics.connection.lastError).toContain("Bluefy code 2");
+  });
+
   it("flags demo sessions", () => {
     const { diagnostics } = collectDiagnostics(
       input({ session: yfySession({ kind: "demo", demoProfile: "865.8" }) }),

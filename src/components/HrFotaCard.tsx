@@ -57,6 +57,8 @@ import {
   type HrPackageSource,
 } from "../lib/hrFota";
 import { RaceClient } from "../lib/race";
+import { hrIcForChipCode } from "../lib/hr";
+import { rememberHrRaceProbe } from "../hrRaceProbeStore";
 import {
   WebBluetoothRaceTransport,
   WebSerialTransport,
@@ -541,10 +543,11 @@ export function HrFotaCard({
       raceClientRef.current = client;
       setRaceClient(client);
       setRaceProbe(probe);
+      rememberHrRaceProbe(hr.id, probe);
       toast({
-        tone: "success",
+        tone: probe.protocol ? "success" : "info",
         title: "Airoha RACE OTA channel ready",
-        body: `${probe.chipName ?? hr.info.chipModel} · ${probe.protocol.toUpperCase()} · Agent is ${probe.agentSide ?? "detected"}`,
+        body: `${probe.chipName ?? hr.info.chipModel} · ${probe.protocol?.toUpperCase() ?? t("hrFota.protocolUnconfirmedShort")} · Agent is ${probe.agentSide ?? "detected"}`,
       });
     } catch (e) {
       setRaceError(errorMessage(e));
@@ -559,6 +562,7 @@ export function HrFotaCard({
     try {
       const probe = await probeHrRaceChannel(raceClient, hr.info.chipModel);
       setRaceProbe(probe);
+      rememberHrRaceProbe(hr.id, probe);
     } catch (e) {
       setRaceError(errorMessage(e));
     }
@@ -664,8 +668,13 @@ export function HrFotaCard({
   );
 
   const packageLoading = catalogLoading || Boolean(otaDownloading) || parsing;
+  // AB1563 (or a chip Studio cannot map) takes updates in a way Studio has not confirmed:
+  // flashing stays off. Before the RACE probe, the AT+CB chip code already tells for AB1563.
+  const fotaUnconfirmed = raceProbe
+    ? raceProbe.protocol === null
+    : /AB1563/i.test(hrIcForChipCode(hr.info.chipCode) ?? hr.info.chipModel ?? "");
   const allOk =
-    !busy && !packageLoading &&
+    !busy && !packageLoading && !fotaUnconfirmed &&
     packagesLoaded && packagesOk && raceReady && peerLinked && sideOk &&
     batteryOk && boardOk;
 
@@ -919,6 +928,12 @@ export function HrFotaCard({
         ) : undefined
       }
     >
+      {fotaUnconfirmed && (
+        <div className="notice notice-warn mb-5" data-hr-fota-unconfirmed>
+          <TriangleAlert size={15} className="mt-0.5 flex-none" />
+          <span className="text-[12.5px]">{t("hrFota.protocolUnconfirmed")}</span>
+        </div>
+      )}
       {/* Post-OTA BullSuper RecoverBean banner */}
       {recovery && !busy && (
         <div className="notice notice-info mb-5 items-center justify-between gap-3">
@@ -1249,7 +1264,7 @@ export function HrFotaCard({
                   <span className="font-mono">
                     {raceProbe?.chipName ?? hr.info.chipModel}
                   </span>{" "}
-                  ({raceProbe?.protocol.toUpperCase()})
+                  ({raceProbe?.protocol?.toUpperCase() ?? t("hrFota.protocolUnconfirmedShort")})
                 </div>
                 <div className="text-[11.5px] text-ink-3">
                   {t("common.primary")}:{" "}
@@ -1293,7 +1308,7 @@ export function HrFotaCard({
                 !raceReady
                   ? t("hrFota.openRaceAbove")
                   : peerLinked
-                    ? `${raceProbe?.protocol.toUpperCase()} · ${t("firmware.partnerRelayUp")}`
+                    ? `${raceProbe?.protocol?.toUpperCase() ?? t("hrFota.protocolUnconfirmedShort")} · ${t("firmware.partnerRelayUp")}`
                     : t("hrFota.partnerNotAnswering")
               }
             />
@@ -1365,7 +1380,9 @@ export function HrFotaCard({
                       ? t(
                           boardVerdict.kind === "not-hr"
                             ? "hrFota.boardNotHr"
-                            : "hrFota.boardTwoBoards",
+                            : boardVerdict.kind === "other-family"
+                              ? "hrFota.boardOtherFamily"
+                              : "hrFota.boardTwoBoards",
                         )
                       : boardOk
                         ? t("hrFota.boardConfirmedByYou", {

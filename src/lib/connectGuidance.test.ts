@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MESSAGES, translate, type MessageKey } from "../i18n";
 import {
+  bareNumericRejectionCode,
+  IOS_CONNECT_PREP,
   BRAVE_WEB_BLUETOOTH_FLAG,
   ConnectError,
   classifyConnectError,
@@ -469,6 +471,7 @@ describe("connectGuidance coverage", () => {
     "ble-unavailable",
     "ble-connect",
     "ble-no-service",
+    "ble-nothing-found",
     "bridge-no-devices",
     "unsupported",
     "unknown",
@@ -517,6 +520,58 @@ describe("connectGuidance coverage", () => {
           }
         }
       }
+    }
+  });
+});
+
+describe("Bluefy on iOS", () => {
+  it("treats a bare numeric requestDevice rejection on iOS as nothing usable found", () => {
+    for (const e of ["2", 2, new Error("2"), { message: " 2 " }]) {
+      expect(bareNumericRejectionCode(e)).toBe("2");
+      expect(classifyConnectError(e, false, "ios")).toBe("ble-nothing-found");
+      // Elsewhere, or once the link was up, it stays what it was.
+      expect(classifyConnectError(e, false, "android")).toBe("unknown");
+      expect(classifyConnectError(e, true, "ios")).toBe("handshake");
+    }
+    expect(bareNumericRejectionCode(new Error("GATT error 2"))).toBeNull();
+    expect(classifyConnectError(new Error("boom"), false, "ios")).toBe("unknown");
+  });
+
+  it("gives the iOS prep steps for nothing found, a dismissed list and no Bluetooth", () => {
+    const base = {
+      os: "ios" as const,
+      brave: false,
+      transport: "webbluetooth" as const,
+      serialSupported: false,
+      bleSupported: true,
+      bridgeRunning: false,
+    };
+    const nothing = connectGuidance({ ...base, reason: "ble-nothing-found" });
+    expect(nothing.tone).toBe("hint");
+    expect(nothing.summary).toBe("guide.iosNothingFoundSummary");
+    const dismissed = connectGuidance({ ...base, reason: "picker-dismissed" });
+    const unsupported = connectGuidance({ ...base, bleSupported: false, reason: "unsupported" });
+    for (const g of [nothing, dismissed, unsupported]) {
+      for (const key of IOS_CONNECT_PREP) expect(g.steps).toContain(key);
+    }
+    // Android keeps its own steps.
+    const android = connectGuidance({ ...base, os: "android", reason: "picker-dismissed" });
+    expect(android.steps).not.toContain("guide.iosPickName");
+  });
+});
+
+describe("Huilian over BLE copy", () => {
+  it("never claims Huilian works over BLE: it has not been tested on hardware", () => {
+    const keys: MessageKey[] = [
+      "connect.readyInBleBrowser",
+      "connect.iosBluefyBody",
+      "guide.macBleAlt",
+      "guide.bleAlt",
+      "guide.bleStepChipsets",
+    ];
+    for (const key of keys) {
+      expect(MESSAGES.en[key], key).toMatch(/Huilian over BLE (is untested|hasn’t been tested)/);
+      expect(MESSAGES.zh[key], key).toMatch(/慧联.*BLE 连接尚未/);
     }
   });
 });
