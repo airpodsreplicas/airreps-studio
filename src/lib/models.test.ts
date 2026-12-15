@@ -330,6 +330,7 @@ describe("ULTRA v1.7.0 for Pro 3 V7 TB, with v1.5.0 kept as the rollback", () =>
     const earlierHeaders = [
       "079c1e440fc72eb5fbc4e264904b57e75c10059681daad6f994066317ec1a3b7", // revision 2
       "f5a56145f825ee1a6f2f0e0b798591687368ab7e099fa865fc8b5bf1374de504", // revision 3
+      "efa958a8c6e921db7610f096f253b9e99be72894ba2e80b5c1e8d7b2845ab8e8", // revision 4
     ];
     const earlierCm4s = [
       "72baacffac630a26e1fcc2490df5cbd753e0d0da84487a0b2759b21f44af38d8", // revision 2

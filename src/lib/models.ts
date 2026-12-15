@@ -488,13 +488,13 @@ export const S865_ULTRA_V170_BUILD = {
   /** File in `public/firmware/`. */
   file: "V310.1.865.10_ultra_v1.7.0_fota.bin",
   /** SHA-256 of the whole file. */
-  fileSha256: "fdd702e217fef973179971975abc15983ce552ac6323f45b5fd72c32cedfcef3",
+  fileSha256: "a850748433a7964193827d4a6d7c744f2268cc19f2bb91d478219970c91ad252",
   /** FOTA header SHA-256, what Studio shows and checks before flashing. */
-  headerSha256: "efa958a8c6e921db7610f096f253b9e99be72894ba2e80b5c1e8d7b2845ab8e8",
+  headerSha256: "9b81948cbf49e714e39f4ad6e132ba8c2daea3c74d51551ef0ec817f31b7f75c",
   /** Active CM4 partition SHA-256 (FOTA mover[1]). */
   cm4Sha256: "6268a8a6feef894b65d07bf1fe287d20956281b11dcb17fe55d647a66e9a632c",
   /** Active ROFS (sounds) partition SHA-256 (FOTA mover[3]). */
-  rofsSha256: "963e33352eff761ed227884a6c3329917cb357024da769d9307b68e1444ebfbe",
+  rofsSha256: "b35fefee1f0e331f6d7f15c7e66da4100707d0816d1f22da52c1f0067d41dd7a",
 } as const;
 
 const v170Chime = (file: string) =>
@@ -665,6 +665,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
         items: [
           "Volume swipe ticks that sound like real AirPods: swiping up and down now plays the same soft tick, with a slightly higher tick when the volume is already at max and a slightly lower one at min.",
           "Quieter chimes that sound like the real AirPods ones: connect, disconnect, noise control, low battery, volume clicks, Find My and the other prompts. On average the eight main chimes measure about 9 dB quieter than in v1.5.0. Tested on real earbuds.",
+          "Connect, Disconnect and Transparency chimes now ring out naturally instead of being cut short.",
           "The audio path (DSP) is identical to v1.5.0 and stock 865.10.",
         ],
       },
