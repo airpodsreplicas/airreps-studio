@@ -347,6 +347,8 @@ export interface ActivePartitionMap {
  *   - `chimesAndNameOnly`, `chimesOnly`, `nameFixOnly`: packs that carry the ULTRA tag but
  *     hold only what the name says. None of them includes iCloud Connect; readers took
  *     "ULTRA" to mean the full build.
+ *   - `previousRelease`: an earlier release of the recommended build, kept so a user can
+ *     go back to it.
  */
 export type FirmwareAdvisory =
   | "icloudBetaUnconfirmed"
@@ -355,7 +357,8 @@ export type FirmwareAdvisory =
   | "patchedFallback"
   | "chimesAndNameOnly"
   | "chimesOnly"
-  | "nameFixOnly";
+  | "nameFixOnly"
+  | "previousRelease";
 
 /** Advisories that describe a role rather than a risk are shown in a neutral tone. */
 export const INFO_FIRMWARE_ADVISORIES: ReadonlySet<FirmwareAdvisory> = new Set([
@@ -363,6 +366,7 @@ export const INFO_FIRMWARE_ADVISORIES: ReadonlySet<FirmwareAdvisory> = new Set([
   "chimesAndNameOnly",
   "chimesOnly",
   "nameFixOnly",
+  "previousRelease",
 ]);
 
 export interface CommunityFirmwareEntry {
@@ -471,6 +475,28 @@ const WITHHELD_FIRMWARE_SHAS: ReadonlySet<string> = new Set(
 export function isWithheldFirmwareSha(sha256: string | null | undefined): boolean {
   return Boolean(sha256 && WITHHELD_FIRMWARE_SHAS.has(sha256.toLowerCase()));
 }
+
+/**
+ * The ULTRA v1.7.0 package for Pro 3 V7 TB (S865). Swapping in a rebuilt package is this
+ * block plus the file in `public/firmware/`: the catalog entry and its tests read from here.
+ * An earlier internal build reported the same version string, so the build is identified by
+ * these hashes, never by the version alone.
+ */
+export const S865_ULTRA_V170_BUILD = {
+  /** File in `public/firmware/`. */
+  file: "V310.1.865.10_ultra_v1.7.0_fota.bin",
+  /** SHA-256 of the whole file. */
+  fileSha256: "5a90efa3c2127ba735798c00188980deda338913ca11415ee6d14db2256fb105",
+  /** FOTA header SHA-256, what Studio shows and checks before flashing. */
+  headerSha256: "f5a56145f825ee1a6f2f0e0b798591687368ab7e099fa865fc8b5bf1374de504",
+  /** Active CM4 partition SHA-256 (FOTA mover[1]). */
+  cm4Sha256: "6268a8a6feef894b65d07bf1fe287d20956281b11dcb17fe55d647a66e9a632c",
+  /** Active ROFS (sounds) partition SHA-256 (FOTA mover[3]). */
+  rofsSha256: "243c25b19256e03333b46e5cf479afb74a44c5c53332cfed581f6f4e7f6de0b0",
+} as const;
+
+const v170Chime = (file: string) =>
+  `./chimes/ultra-v170/${file}?v=${S865_ULTRA_V170_BUILD.rofsSha256.slice(0, 8)}`;
 
 export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
   {
@@ -587,12 +613,102 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
   {
     id: "s865-865.10-ultra",
     modelId: "pro3-v7-tb",
-    version: "V310.1.865.10.ULTRA.v1.5.0 (iCloud Connect + Popup + Chimes)",
+    version: "V310.1.865.10.ULTRA.v1.7.0 (iCloud Connect + Popup + Quieter Chimes)",
     chip: "AB1571AM_Earbuds",
     channel: "community-mod",
     recommended: true,
     notes:
-      "The firmware these buds deserve: official 865.10 upgraded with real Apple iCloud Connect (MagicPairing CID 0x0030 with AES-SIV key ratcheting, L/R bud AWS sync, and BLE RPA rotation), Live Translation verified working, popup restored (default ON), 14 padded zero-cutoff 48 kHz AirPods Pro chimes, directional up/down volume clicks, and the \"cc ultimate\" default name fixed to \"AirPods Pro\".",
+      `ULTRA v1.7.0 for Pro 3 V7 TB: quieter chimes that sound like the real ones, stem swipes that no longer jump to about 75 % on an iPhone connected through iCloud, a working Forget This Device, pairing that can start on a Mac, and several smaller fixes. iCloud Connect, the popup and audio are the same as v1.5.0. Flashing resets the earbuds' name and settings to defaults; pairing stays. v1.5.0 stays in the catalog if you want to go back. An earlier internal test build reported the same version, so Studio identifies this one by its header SHA-256 (${S865_ULTRA_V170_BUILD.headerSha256.slice(0, 8)}…).`,
+    sha256: S865_ULTRA_V170_BUILD.headerSha256,
+    activePartitions: {
+      cm4: {
+        addr: 0x001ca000,
+        length: 0x0019d000,
+        sha256: S865_ULTRA_V170_BUILD.cm4Sha256,
+      },
+      rofs: {
+        addr: 0x0046f000,
+        length: 0x00032000,
+        sha256: S865_ULTRA_V170_BUILD.rofsSha256,
+      },
+    },
+    bundledUrl: `./firmware/${S865_ULTRA_V170_BUILD.file}?v=${S865_ULTRA_V170_BUILD.headerSha256.slice(0, 8)}`,
+    chimePreviews: [
+      { label: "Connect", url: v170Chime("YFY_NT_Connect_or_InEar.mp3") },
+      { label: "Disconnect", url: v170Chime("YFY_NT_Disconnected.mp3") },
+      { label: "ANC On", url: v170Chime("YFY_NT_Noise_Anc_On.mp3") },
+      { label: "ANC Off", url: v170Chime("YFY_NT_Noise_Anc_Off.mp3") },
+      { label: "Transparency", url: v170Chime("YFY_NT_Noise_Trans.mp3") },
+      { label: "Adaptive", url: v170Chime("YFY_NT_Noise_Adaptive.mp3") },
+      { label: "Low Battery", url: v170Chime("YFY_NT_Low_Bat.mp3") },
+      { label: "Find My", url: v170Chime("Doorbell.mp3") },
+      { label: "Volume click", url: v170Chime("YFY_NT_Slide_normal.mp3") },
+      { label: "Volume max", url: v170Chime("YFY_NT_Slide_max.mp3") },
+      { label: "Volume min", url: v170Chime("YFY_NT_Slide_min.mp3") },
+    ],
+    features: [
+      "Apple iCloud Connect (MagicPairing)",
+      "Quieter chimes",
+      "Stem swipe volume fix for iCloud-connected iPhones",
+      "Forget This Device works",
+      "Pairing can start on a Mac",
+      "Popup restored & defaults ON",
+      "Default name fixed (AirPods Pro)",
+    ],
+    releaseNotes: [
+      {
+        title: "Sound",
+        items: [
+          "Volume swipe ticks that sound like real AirPods.",
+          "Quieter chimes that sound like the real AirPods ones: connect, disconnect, noise control, low battery, volume clicks, Find My and the other prompts. On average the eight main chimes measure about 9 dB quieter than in v1.5.0. Tested on real earbuds.",
+          "The audio path (DSP) is identical to v1.5.0 and stock 865.10.",
+        ],
+      },
+      {
+        title: "Volume",
+        items: [
+          "Stem swipes no longer jump to about 75 % on an iPhone that is connected through iCloud (paired on another of your Apple devices). A swipe now steps from the phone's current volume. The earbuds remember one such Apple device at a time, and the first swipe right after the earbuds restart can still jump until you change the volume on the phone.",
+          "Intel Macs: when you connect the earbuds from the Mac's Bluetooth menu, the volume slider should now change the volume instead of acting like an on/off switch. If the earbuds reconnect on their own, connect them again from the Mac. Not confirmed: nobody has tested this on a real Intel Mac yet, and part of the problem may be on the Mac's side. If you have an Intel Mac, please report how it behaves. Apple TV is not covered.",
+          "Volume on Apple Silicon Macs, Android, Windows and normally paired iPhones works as before. With an iPhone and a Mac connected at the same time, the Mac behaves as it already does next to a normally paired iPhone.",
+        ],
+      },
+      {
+        title: "Pairing & Identity",
+        items: [
+          "Forget This Device now gives the earbuds a fresh identity, so you can set them up again cleanly. Do it with both earbuds out of the case.",
+          "iCloud pairing that starts on a Mac now completes when the Mac sends the pairing data in separate steps.",
+          "After you re-pair with the case button, the earbuds use the new pairing key instead of an old cached one.",
+          "Earbuds whose iPhone About page showed \"unknown\" for model and serial can now report them, on units that still have both stored. Not confirmed: this has not been tested on an affected pair yet.",
+          "iCloud Connect, the popup and the \"AirPods Pro\" default name are the same as v1.5.0. About still shows the model and serial on units that showed them before.",
+        ],
+      },
+      {
+        title: "Other fixes",
+        items: [
+          "Fixed a memory leak that built up while one earbud was in the case or out of range.",
+          "Two leftover factory test commands that pointed at replaced code are now safely disabled.",
+        ],
+      },
+      {
+        title: "Install",
+        items: [
+          "Installs on both buds in one go with SHA-256 checks on each bud, then commits and reboots into V310.1.865.10.ULTRA.v1.7.0.",
+          "Flashing resets the earbuds' name and settings to defaults. Pairing and iCloud keys stay. Rename the earbuds afterwards if you want.",
+          "You can go back to v1.5.0 from this catalog at any time; the same name and settings reset applies.",
+          "Targets S865 (AirPods Pro 3 V7 TB) only. Flashing onto another model is blocked.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "s865-865.10-ultra-v150",
+    modelId: "pro3-v7-tb",
+    version: "V310.1.865.10.ULTRA.v1.5.0 (Previous release · Rollback)",
+    chip: "AB1571AM_Earbuds",
+    channel: "community-mod",
+    advisories: ["previousRelease"],
+    notes:
+      "The previous ULTRA release, kept so you can go back from v1.7.0. Official 865.10 with Apple iCloud Connect (MagicPairing CID 0x0030 with AES-SIV key ratcheting, L/R bud AWS sync, and BLE RPA rotation), Live Translation verified working, popup restored (default ON), 14 padded zero-cutoff 48 kHz AirPods Pro chimes, directional up/down volume clicks, and the \"cc ultimate\" default name fixed to \"AirPods Pro\". Flashing resets the earbuds' name and settings to defaults; pairing stays.",
     sha256: "b3338c11501c75234e7951f665732349230c578405b9600715e8bd7d61bf7264",
     activePartitions: {
       cm4: {
@@ -623,6 +739,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       { label: "Volume min", url: "./chimes/ultra/YFY_NT_Slide_min.mp3?v=82edc4e2" },
     ],
     features: [
+      "Previous ULTRA release",
       "Apple iCloud Connect (MagicPairing)",
       "Live Translation verified",
       "Padded zero-cutoff 48 kHz chimes",
@@ -659,6 +776,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
         title: "Install",
         items: [
           "Installs on both buds in one go (~8.5 min) with dual-bud SHA-256 verification and automatic commit & reboot.",
+          "Flashing resets the earbuds' name and settings to defaults. Pairing and iCloud keys stay.",
           "Targets S865 (AirPods Pro 3 V7 TB) only — cross-model flashing onto S705 is blocked.",
         ],
       },

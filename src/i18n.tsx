@@ -1300,6 +1300,8 @@ const EN = {
     "Contains new chimes, nothing else. It does not include iCloud Connect: “ULTRA” in the version only marks a community build.",
   "firmware.advisoryNameFixOnly":
     "Contains the default-name fix, nothing else. It does not include iCloud Connect or new chimes: “ULTRA” in the version only marks a community build.",
+  "firmware.advisoryPreviousRelease":
+    "Previous release, kept so you can go back. The recommended build above is newer. Flashing either one resets the earbuds’ name and settings to defaults; pairing stays.",
   "firmware.advisoryBeforeFlash": "Before you flash this build",
   "firmware.whatsNew": "What’s new in this build",
   "firmware.auditionChimes": "Audition chimes",
@@ -2838,6 +2840,8 @@ const ZH: Record<MessageKey, string> = {
     "只包含新的提示音，没有其他改动。不包含 iCloud Connect：版本号里的“ULTRA”只表示这是社区版本。",
   "firmware.advisoryNameFixOnly":
     "只包含默认名称修复，没有其他改动。不包含 iCloud Connect，也不含新的提示音：版本号里的“ULTRA”只表示这是社区版本。",
+  "firmware.advisoryPreviousRelease":
+    "上一个版本，保留以便回退。上方的推荐版本更新。刷入任一版本都会把耳机名称和设置恢复为默认值，配对信息会保留。",
   "firmware.advisoryBeforeFlash": "刷入此版本前请注意",
   "firmware.whatsNew": "本版更新内容",
   "firmware.auditionChimes": "试听提示音",

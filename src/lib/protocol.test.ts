@@ -913,7 +913,8 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
     const path = await import("node:path");
     const { COMMUNITY_FIRMWARES } = await import("./models");
     const expectedSuffix: Record<string, RegExp> = {
-      "s865-865.10-ultra": /\.ULTRA(\.v\d+\.\d+\.\d+)?$/,
+      "s865-865.10-ultra": /\.ULTRA\.v1\.7\.0$/,
+      "s865-865.10-ultra-v150": /\.ULTRA\.v1\.5\.0$/,
       "s705-705.59-ultra": /\.ULTRA(\.v\d+\.\d+\.\d+)?$/,
       "s605-605.27-ultra": /\.ULTRA(\.v\d+\.\d+\.\d+)?$/,
       "s865-865.10-arcade": /\.ARCADE$/,
@@ -1072,6 +1073,43 @@ describe("Active firmware SHA-256 verification (RACE 0x0431)", () => {
     expect(arcadeRes.matchedEntry?.id).toBe("s865-865.10-arcade");
     expect(arcadeRes.latestRecommended?.id).toBe("s865-865.10-ultra");
     await arcadeRace.close();
+  });
+
+  it("tells ULTRA v1.7.0 apart from the v1.5.0 rollback and from an earlier v1.7.0 test build", async () => {
+    // v1.5.0 stays listed as the rollback, so it is recognized, and v1.7.0 is offered.
+    const v150 = new DemoTransport("865.10-ultra");
+    v150.setActiveFirmwareEntry(0, "s865-865.10-ultra-v150");
+    v150.setActiveFirmwareEntry(1, "s865-865.10-ultra-v150");
+    const v150Race = new RaceClient(v150);
+    const v150Res = await verifyInstalledFirmware(v150Race, {
+      firmwareVersion: "V310.1.865.10.ULTRA.v1.5.0",
+    });
+    expect(v150Res.status).toBe("outdated-community");
+    expect(v150Res.matchedEntry?.id).toBe("s865-865.10-ultra-v150");
+    expect(v150Res.latestRecommended?.id).toBe("s865-865.10-ultra");
+    expect(v150Res.latestRecommended?.version).toMatch(/^V310\.1\.865\.10\.ULTRA\.v1\.7\.0 /);
+    expect(v150Res.partnerMatchesAgent).toBe(true);
+    await v150Race.close();
+
+    // An internal v1.7.0 test build reported the same version string with a different CM4
+    // (and the same ROFS). The version alone must not make it count as the release.
+    const earlier = new DemoTransport("865.10-ultra");
+    for (const role of [0, 1] as const) {
+      earlier.setActivePartitionSha256(
+        role,
+        0x001ca000,
+        0x0019d000,
+        "72baacffac630a26e1fcc2490df5cbd753e0d0da84487a0b2759b21f44af38d8",
+      );
+    }
+    const earlierRace = new RaceClient(earlier);
+    const earlierRes = await verifyInstalledFirmware(earlierRace, {
+      firmwareVersion: "V310.1.865.10.ULTRA.v1.7.0",
+    });
+    expect(earlierRes.status).toBe("unrecognized");
+    expect(earlierRes.matchedEntry).toBeNull();
+    expect(earlierRes.latestRecommended?.id).toBe("s865-865.10-ultra");
+    await earlierRace.close();
   });
 
   it("identifies stock official firmware on S865 and S705", async () => {

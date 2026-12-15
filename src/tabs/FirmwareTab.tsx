@@ -204,6 +204,7 @@ const ADVISORY_KEYS: Record<FirmwareAdvisory, MessageKey> = {
   chimesAndNameOnly: "firmware.advisoryChimesAndNameOnly",
   chimesOnly: "firmware.advisoryChimesOnly",
   nameFixOnly: "firmware.advisoryNameFixOnly",
+  previousRelease: "firmware.advisoryPreviousRelease",
 };
 
 /** Known limits of a catalog build, always visible and never truncated. */
