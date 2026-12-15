@@ -339,8 +339,10 @@ export interface ActivePartitionMap {
  * Things a reader should know before choosing a catalog build, kept out of the free-text
  * `notes` so the UI can show them prominently and in both languages:
  *   - `icloudBetaUnconfirmed`: AB156x-family iCloud Connect beta. Not confirmed on
- *     hardware; a sibling build for H25 and S505 was withdrawn after it left one user's
- *     headset with faults that a stock reflash did not repair.
+ *     hardware; a sibling build for H25 and S505 is pulled pending verification. The
+ *     headset problem reported after it was later traced to the case-state reset that
+ *     follows every Max flash (fixed by the Smart Case step); it stays unavailable until
+ *     re-tested on an H25 with that step.
  *   - `emulationOnly`: verified in an emulator, not on real earbuds.
  *   - `arcadeLoudChimes`: built before the chime padding fix; no lead-in, about 7 dB louder.
  *   - `patchedFallback`: the popup-only build without the pairing module.

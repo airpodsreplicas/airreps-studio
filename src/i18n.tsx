@@ -1287,7 +1287,7 @@ const EN = {
   "firmware.badgeBeta": "Experimental Beta",
   // Catalog advisories (what to know before choosing a build)
   "firmware.advisoryIcloudBeta":
-    "Not confirmed on real hardware. A sibling build of this iCloud Connect module for two other models (AirPods Max V3 H25 and Pro 2 V5.2 S505) was withdrawn after it caused lasting problems on one user’s headset: the ANC button and head detection stopped working, and flashing the stock firmware back did not restore them.",
+    "Not confirmed on real hardware. A sibling build of this iCloud Connect module for two other models (AirPods Max V3 H25 and Pro 2 V5.2 S505) is pulled pending verification. One headset lost its button, ANC and head detection after that build. A community report later traced that to the case-state reset that follows every Max flash, which the case step fixes. That build stays unavailable until it has been re-tested on an H25 with the case step.",
   "firmware.advisoryEmulationOnly":
     "Verified in an emulator only. Not yet confirmed on real earbuds.",
   "firmware.advisoryArcadeChimes":
@@ -2831,7 +2831,7 @@ const ZH: Record<MessageKey, string> = {
   "firmware.badgeBeta": "实验性测试版",
   // Catalog advisories (what to know before choosing a build)
   "firmware.advisoryIcloudBeta":
-    "尚未在真机上确认。同一 iCloud Connect 模块面向另外两款机型（AirPods Max V3 H25 与 Pro 2 V5.2 S505）的版本已撤回：它让一位用户的头戴式耳机出现了无法恢复的问题，降噪按键和佩戴检测失效，刷回原厂固件后也没有恢复。",
+    "尚未在真机上确认。同一 iCloud Connect 模块面向另外两款机型（AirPods Max V3 H25 与 Pro 2 V5.2 S505）的版本已暂停提供，等待验证。刷入该版本后，有一副头戴式耳机的按键、降噪和佩戴检测没有反应。后来一份社区报告查明，原因是每次刷写 Max 后都会出现的入盒状态重置，把耳机放入 Smart Case 这一步即可解决。在用 H25 按这一步重新测试之前，该版本仍不提供。",
   "firmware.advisoryEmulationOnly": "仅在模拟器中验证过，尚未在真机上确认。",
   "firmware.advisoryArcadeChimes":
     "此版本早于提示音修复，之后没有重新构建：提示音开头没有前置静音，音量比原厂约高 7 dB。",

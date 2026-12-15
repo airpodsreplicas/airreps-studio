@@ -57,14 +57,17 @@ describe("firmware catalog honesty", () => {
       expect(text).toMatch(/H25/);
       expect(text).toMatch(/S505/);
     }
-    // Not merely "withdrawn": the sibling build left one unit with faults a stock
-    // reflash did not repair, and the line says so.
-    expect(MESSAGES.en["firmware.advisoryIcloudBeta"]).toMatch(
-      /Not confirmed on real hardware.*withdrawn after it caused lasting problems on one user’s headset.*ANC button and head detection stopped working.*stock firmware back did not restore them/,
+    // The sibling build is pulled pending verification. The symptom seen after it was later
+    // traced to the case-state reset after every Max flash, so the line neither calls it
+    // damage nor promises the build back.
+    const en = MESSAGES.en["firmware.advisoryIcloudBeta"];
+    expect(en).toMatch(
+      /^Not confirmed on real hardware\..*pulled pending verification\. One headset lost its button, ANC and head detection after that build\. A community report later traced that to the case-state reset that follows every Max flash, which the case step fixes\. That build stays unavailable until it has been re-tested on an H25 with the case step\.$/,
     );
-    expect(MESSAGES.zh["firmware.advisoryIcloudBeta"]).toMatch(
-      /已撤回.*无法恢复的问题.*刷回原厂固件后也没有恢复/,
-    );
+    expect(en).not.toMatch(/lasting|damage|did not restore|will return|coming back/i);
+    const zh = MESSAGES.zh["firmware.advisoryIcloudBeta"];
+    expect(zh).toMatch(/暂停提供.*等待验证.*按键.*降噪.*佩戴检测.*社区报告.*入盒状态重置.*Smart Case.*仍不提供/);
+    expect(zh).not.toMatch(/无法恢复|损坏|刷回原厂固件后也没有恢复/);
   });
 
   it("says plainly what the chime and name packs contain and that they have no iCloud Connect", () => {
