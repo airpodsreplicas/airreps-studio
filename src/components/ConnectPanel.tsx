@@ -12,18 +12,19 @@ import {
   Terminal,
 } from "lucide-react";
 import {
-  IOS_CONNECT_PREP,
   connectGuidance,
   shouldShowBraveBluetoothNotice,
 } from "../lib/connectGuidance";
-import { isIosHost, useSession } from "../session";
+import { defaultBleScan, isIosHost, useSession } from "../session";
 import { useI18n, type MessageKey } from "../i18n";
 import { Button } from "./ui";
 import {
   BraveBluetoothNotice,
   BridgeSetupNotice,
   ConnectFailureNotice,
+  CopyableValue,
 } from "./ConnectHelp";
+import { IosConnectChecklist } from "./IosConnectChecklist";
 import "./ConnectPanel.css";
 
 const PILLARS: ReadonlyArray<{
@@ -58,17 +59,9 @@ const PILLARS: ReadonlyArray<{
   },
 ];
 
-/** What to know before connecting on an iPhone or iPad (Bluefy or a browser without Bluetooth). */
-function IosConnectPrep() {
-  const { t } = useI18n();
-  return (
-    <ul className="mt-2 list-disc space-y-1 pl-4 text-[12.5px] text-ink-2">
-      {IOS_CONNECT_PREP.map((key) => (
-        <li key={key}>{t(key)}</li>
-      ))}
-    </ul>
-  );
-}
+const BLUEFY_APP_STORE =
+  "https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055";
+const STUDIO_URL = "https://studio.airpodsreplicas.com";
 
 // Subtle contour wave echoing the dual teal/coral rim lighting on the hardware.
 function StudioBackdrop() {
@@ -125,6 +118,10 @@ export function ConnectPanel() {
   const preferBle = !preferBridge && !support.supported && bleSupport.supported;
   const serialDisabled = !support.supported || busy;
   const bleDisabled = !bleSupport.supported || busy;
+  // Phones open a device list filtered to earbuds first; "Show all devices" is the way out.
+  const filteredFirst = preferBle && defaultBleScan(host.os) === "filtered";
+  // iPhone or iPad in Safari / Chrome: no Bluetooth at all, so the main action is Bluefy.
+  const iosNoBluetooth = isIos && !support.supported && !bleSupport.supported;
   // Brave with Web Bluetooth switched off: the notice below explains it, so do not also
   // claim that this browser is ready.
   const braveBlocked = shouldShowBraveBluetoothNotice({
@@ -188,36 +185,50 @@ export function ConnectPanel() {
           <p>{t("connect.subtitle")}</p>
 
           <div className="studio-actions">
-            <Button
-              icon={preferBridge ? Terminal : Bluetooth}
-              size="lg"
-              className="studio-connect"
-              loading={busy}
-              disabled={
-                preferBridge ? busy : preferBle ? bleDisabled : serialDisabled
-              }
-              onClick={() =>
-                void connect(
-                  preferBridge
-                    ? "bridge"
+            {iosNoBluetooth ? (
+              <a
+                href={BLUEFY_APP_STORE}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-lg studio-connect"
+              >
+                <Bluetooth size={17} aria-hidden="true" />
+                {t("connect.iosGetBluefy")}
+              </a>
+            ) : (
+              <Button
+                icon={preferBridge ? Terminal : Bluetooth}
+                size="lg"
+                className="studio-connect"
+                loading={busy}
+                disabled={
+                  preferBridge ? busy : preferBle ? bleDisabled : serialDisabled
+                }
+                onClick={() =>
+                  void connect(
+                    preferBridge
+                      ? "bridge"
+                      : preferBle
+                        ? "webbluetooth"
+                        : "webserial",
+                  )
+                }
+              >
+                {busy
+                  ? connecting === "bridge"
+                    ? t("connect.connectingBridge")
+                    : connecting === "ble"
+                      ? t("connect.connectingBle")
+                      : t("common.connecting")
+                  : preferBridge
+                    ? t("connect.connectBridge")
                     : preferBle
-                      ? "webbluetooth"
-                      : "webserial",
-                )
-              }
-            >
-              {busy
-                ? connecting === "bridge"
-                  ? t("connect.connectingBridge")
-                  : connecting === "ble"
-                    ? t("connect.connectingBle")
-                    : t("common.connecting")
-                : preferBridge
-                  ? t("connect.connectBridge")
-                  : preferBle
-                    ? t("connect.connectBle")
-                    : t("connect.connectEarbuds")}
-            </Button>
+                      ? filteredFirst
+                        ? t("connect.findBuds")
+                        : t("connect.connectBle")
+                      : t("connect.connectEarbuds")}
+              </Button>
+            )}
             <Button
               icon={HardDriveDownload}
               size="lg"
@@ -228,6 +239,19 @@ export function ConnectPanel() {
               {t("connect.browseFirmware")}
             </Button>
           </div>
+
+          {filteredFirst && (
+            <p className="studio-showall">
+              {t("connect.filteredHint")}{" "}
+              <button
+                type="button"
+                disabled={bleDisabled}
+                onClick={() => void connect("webbluetooth", { bleScan: "all" })}
+              >
+                {t("connect.showAllDevices")}
+              </button>
+            </p>
+          )}
 
           <div className="studio-support">
             {preferBridge ? (
@@ -242,7 +266,7 @@ export function ConnectPanel() {
                 <span className="studio-ready" />
                 {t("connect.readyInBrowser")}
               </span>
-            ) : braveBlocked ? null : preferBle ? (
+            ) : braveBlocked || iosNoBluetooth ? null : preferBle ? (
               <span>
                 <span className="studio-ready" />
                 {t("connect.readyInBleBrowser")}
@@ -256,38 +280,28 @@ export function ConnectPanel() {
             )}
           </div>
 
-          {isIos && !support.supported && !bleSupport.supported && !connectError && (
-            <div className="notice mt-4" role="status">
+          {iosNoBluetooth && !connectError && (
+            <div className="notice mt-5 text-left" role="status">
               <Smartphone size={17} className="mt-0.5 flex-none" />
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{t("connect.iosBluefyTitle")}</div>
                 <p className="mt-0.5 text-[12.5px] text-ink-2">
                   {t("connect.iosBluefyBody")}
                 </p>
-                <IosConnectPrep />
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <a
-                    href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
-                  >
-                    <Bluetooth size={13} />
-                    {t("connect.iosBluefyCta")}
-                  </a>
-                </div>
+                <CopyableValue
+                  value={STUDIO_URL}
+                  copyLabel={t("connect.iosCopyLink")}
+                  copiedLabel={t("connect.copiedCmd")}
+                />
               </div>
             </div>
           )}
 
-          {isIos && bleSupport.supported && !connectFailure && (
-            <div className="notice mt-4" role="note" data-ios-connect-prep>
-              <Smartphone size={17} className="mt-0.5 flex-none" />
-              <div className="min-w-0 flex-1">
-                <div className="font-medium">{t("connect.iosPrepTitle")}</div>
-                <IosConnectPrep />
-              </div>
-            </div>
+          {isIos && (bleSupport.supported || iosNoBluetooth) && !connectFailure && (
+            <IosConnectChecklist
+              className="mt-5"
+              title={t("connect.iosPrepTitle")}
+            />
           )}
 
           <BraveBluetoothNotice />
@@ -398,6 +412,15 @@ export function ConnectPanel() {
                       : t("connect.connectBle")}
                   </button>
                 )}
+                {filteredFirst && (
+                  <button
+                    type="button"
+                    disabled={bleDisabled}
+                    onClick={() => void connect("webbluetooth", { bleScan: "all" })}
+                  >
+                    {t("connect.showAllDevices")}
+                  </button>
+                )}
                 {isMacOs && (
                   <button
                     type="button"
@@ -418,29 +441,38 @@ export function ConnectPanel() {
             </div>
           </details>
         </div>
-        <ol>
-          <li>
-            <Laptop />
-            <div>
-              <h3>{t("connect.step1Title")}</h3>
-              <p>{t("connect.step1Body")}</p>
-            </div>
-          </li>
-          <li>
-            <Headphones />
-            <div>
-              <h3>{t("connect.step2Title")}</h3>
-              <p>{t("connect.step2Body")}</p>
-            </div>
-          </li>
-          <li>
-            <Smartphone />
-            <div>
-              <h3>{t("connect.step3Title")}</h3>
-              <p>{t("connect.step3Body")}</p>
-            </div>
-          </li>
-        </ol>
+        {/* iPhone and iPad have the checklist next to the Connect button instead. */}
+        {!isIos && (
+          <ol>
+            <li>
+              {host.os === "android" ? <Smartphone /> : <Laptop />}
+              <div>
+                <h3>
+                  {t(host.os === "android" ? "connect.step1AndroidTitle" : "connect.step1Title")}
+                </h3>
+                <p>
+                  {t(host.os === "android" ? "connect.step1AndroidBody" : "connect.step1Body")}
+                </p>
+              </div>
+            </li>
+            <li>
+              <Headphones />
+              <div>
+                <h3>{t("connect.step2Title")}</h3>
+                <p>{t("connect.step2Body")}</p>
+              </div>
+            </li>
+            <li>
+              <Smartphone />
+              <div>
+                <h3>{t("connect.step3Title")}</h3>
+                <p>
+                  {t(host.os === "android" ? "connect.step3AndroidBody" : "connect.step3Body")}
+                </p>
+              </div>
+            </li>
+          </ol>
+        )}
       </section>
     </section>
   );

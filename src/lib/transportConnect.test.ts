@@ -93,6 +93,37 @@ describe("connect failures carry their reason", () => {
     expect(classifyConnectError(e)).toBe("picker-dismissed");
   });
 
+  it("filters the device list to earbuds when asked, and only then", async () => {
+    let options: Record<string, unknown> | null = null;
+    vi.stubGlobal("navigator", {
+      ...IPHONE_BLUEFY,
+      bluetooth: {
+        requestDevice: async (opts: Record<string, unknown>) => {
+          options = opts;
+          throw "2";
+        },
+      },
+    });
+    const e = await failure(() => WebBluetoothRaceTransport.connect({ scan: "filtered" }));
+    expect(options).toEqual({
+      filters: [
+        { services: [AIROHA_GATT_SERVICE_UUID] },
+        { services: [HUILIAN_GATT_SERVICE_UUID] },
+        { namePrefix: "AirPods" },
+      ],
+      optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
+    });
+    expect(options).not.toHaveProperty("acceptAllDevices");
+    expect(classifyConnectError(e)).toBe("ble-nothing-found");
+    expect((e as Error).message).toContain("filtered to earbuds");
+
+    await failure(() => WebBluetoothRaceTransport.connect({ scan: "all" }));
+    expect(options).toEqual({
+      acceptAllDevices: true,
+      optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
+    });
+  });
+
   it("does not mistake Brave's disabled Web Bluetooth for a cancelled chooser", async () => {
     vi.stubGlobal("navigator", {
       ...WINDOWS,

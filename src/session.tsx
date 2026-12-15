@@ -22,6 +22,7 @@ import {
 import {
   DemoTransport,
   WebBluetoothRaceTransport,
+  type BleScanMode,
   WebSerialTransport,
   checkWebBluetoothSupport,
   checkWebSerialSupport,
@@ -183,6 +184,18 @@ export interface ConnectFailure {
   reason: ConnectFailureReason;
   /** Raw technical error text; empty for a dismissed picker. */
   detail: string;
+  /** Web Bluetooth only: whether the device list was filtered to earbuds. */
+  bleScan?: BleScanMode;
+}
+
+/**
+ * The device list a plain "Connect via BLE" opens. Phones start with the list filtered
+ * to earbuds, because an unfiltered Bluefy or Android list shows every speaker, phone
+ * and genuine AirPods in range; computers keep the full list (Bluetooth there is the
+ * fallback path, and its users already know the earbuds' name).
+ */
+export function defaultBleScan(os: HostEnv["os"]): BleScanMode {
+  return os === "ios" || os === "android" ? "filtered" : "all";
 }
 
 interface SessionContextValue {
@@ -207,6 +220,8 @@ interface SessionContextValue {
       target?: ConnectTarget;
       profile?: DemoProfile;
       bridgeDeviceId?: string;
+      /** Web Bluetooth: filtered or full device list. Defaults to `defaultBleScan()`. */
+      bleScan?: BleScanMode;
     },
   ): Promise<void>;
   disconnect(): Promise<void>;
@@ -498,8 +513,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         target?: ConnectTarget;
         profile?: DemoProfile;
         bridgeDeviceId?: string;
+        bleScan?: BleScanMode;
       } = {},
     ) => {
+      const bleScan = opts.bleScan ?? defaultBleScan(host.os);
       if (sessionRef.current || connecting) return;
       const profile: DemoProfile = opts.profile ?? "865.8";
       const target: ConnectTarget =
@@ -514,7 +531,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setBridgeDevices([]);
       }
       setConnecting(kind === "demo" ? "demo" : target);
-      reportLog.event("connect.start", kind === "demo" ? `demo ${profile}` : `${kind} ${target}`);
+      reportLog.event(
+        "connect.start",
+        kind === "demo"
+          ? `demo ${profile}`
+          : kind === "webbluetooth"
+            ? `${kind} ${target} (${bleScan} list)`
+            : `${kind} ${target}`,
+      );
       let closer: (() => Promise<void>) | null = null;
       // True once a transport is open, so a later failure is a handshake failure.
       let linkOpened = false;
@@ -694,7 +718,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             next = found;
           }
         } else if (kind === "webbluetooth") {
-          const bleTransport = await WebBluetoothRaceTransport.connect();
+          const bleTransport = await WebBluetoothRaceTransport.connect({
+            scan: bleScan,
+          });
           transport = bleTransport;
           closer = () => bleTransport.close();
           linkOpened = true;
@@ -802,6 +828,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               ? "picker-dismissed"
               : classifyConnectError(e, linkOpened, host.os),
             detail: isUserCancel(e) ? "" : errorMessage(e),
+            ...(kind === "webbluetooth" ? { bleScan } : {}),
           });
           // On a Mac the guidance leads to the Bridge, so find out whether it is running.
           if (isMacOs && (kind === "webserial" || kind === "webbluetooth")) {
@@ -822,7 +849,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setConnecting(null);
       }
     },
-    [commitSession, connecting, isMacOs, pushLog, toast],
+    [commitSession, connecting, host.os, isMacOs, pushLog, toast],
   );
 
   const disconnect = useCallback(async () => {

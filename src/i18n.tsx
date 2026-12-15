@@ -105,9 +105,6 @@ const EN = {
   "connect.unsupportedBrowser":
     "Open Studio in Chrome or Edge on a computer or Android phone (or Bluefy on iOS) to connect earbuds. Equalizer and Firmware work in any browser.",
   "connect.iosBluefyTitle": "No computer? Try Bluefy on iPhone / iPad",
-  "connect.iosBluefyBody":
-    "Apple Safari blocks Web Bluetooth, so iPhone/iPad browsers can’t talk to earbuds directly. Download the free Bluefy Web BLE Browser from the App Store and open studio.airpodsreplicas.com inside it to connect TigerBuilder earbuds over BLE (experimental — desktop Chrome/Edge is still fastest for firmware updates). Huilian over BLE hasn’t been tested on hardware yet.",
-  "connect.iosBluefyCta": "Get Bluefy on the App Store",
   "connect.couldntConnect": "Couldn’t connect",
   "connect.connectingBle": "Connecting via BLE…",
   "connect.tryBle": "Try Connect via BLE (Beta)",
@@ -252,7 +249,7 @@ const EN = {
   "guide.iosDisconnectFirst":
     "Take the earbuds out of the case, then disconnect them in iOS Settings → Bluetooth (tap ⓘ, then Disconnect) before you tap Connect.",
   "guide.iosPickName":
-    "In Bluefy’s list, pick the row with the earbuds’ name, not an “Unknown” row.",
+    "In Bluefy’s list, pick the row with the earbuds’ name, not an “Unknown” row, a Sonos speaker, a phone or genuine AirPods.",
   "guide.iosHrComputer":
     "HR (BullSuper) earbuds need a computer with Chrome or Edge.",
   "guide.iosNoBtBrowsers":
@@ -260,6 +257,28 @@ const EN = {
   "guide.iosNothingFoundSummary":
     "Bluefy closed its list without finding earbuds it could use. On iPhone and iPad this usually means the earbuds are still connected to the phone or in the case, so they can’t be reached over Bluetooth LE.",
   "connect.iosPrepTitle": "Before you connect on iPhone or iPad",
+  "connect.findBuds": "Find my earbuds",
+  "connect.filteredHint": "Lists only devices that look like earbuds.",
+  "connect.showAllDevices": "Show all devices",
+  "connect.filteredMissed":
+    "That list only showed devices that look like earbuds. If yours weren’t in it, open the full list and pick the row that isn’t a speaker, a phone or genuine AirPods.",
+  "connect.iosGetBluefy": "Get Bluefy (free)",
+  "connect.iosBluefyBody":
+    "Safari and Chrome on iPhone can’t use Bluetooth. Install Bluefy, then open this link in it. TigerBuilder works over BLE; Huilian over BLE hasn’t been tested on hardware yet.",
+  "connect.iosCopyLink": "Copy link",
+  "connect.iosTileBudsTitle": "Earbuds out",
+  "connect.iosTileBudsBody": "Both out of the case",
+  "connect.iosTileGenuineTitle": "Real AirPods away",
+  "connect.iosTileGenuineBody": "Genuine AirPods in their case",
+  "connect.iosTileDisconnectTitle": "Disconnect in iOS",
+  "connect.iosTileDisconnectBody": "Settings → Bluetooth → ⓘ → Disconnect",
+  "connect.iosTilePickTitle": "Pick the right row",
+  "connect.iosTilePickBody": "Not your Sonos, phone or real AirPods",
+  "connect.iosWhy": "Why these steps?",
+  "connect.step1AndroidTitle": "Turn on Bluetooth",
+  "connect.step1AndroidBody": "Allow nearby devices and Location when Android asks.",
+  "connect.step3AndroidBody": "Quit FlyCC, StarFun or BullSuper on this phone.",
+  "tabs.mobileNavAria": "Studio sections",
   "guide.bleUnavailableSummary":
     "The browser could not use Bluetooth, so no device list was shown.",
   "guide.btOn": "Make sure Bluetooth is switched on.",
@@ -1754,9 +1773,6 @@ const ZH: Record<MessageKey, string> = {
   "connect.unsupportedBrowser":
     "请在电脑或安卓端使用 Chrome / Edge（或 iOS 端使用 Bluefy 浏览器）打开以连接耳机。均衡器 (EQ) 与固件库支持任意浏览器访问。",
   "connect.iosBluefyTitle": "没有电脑？可在 iPhone / iPad 上尝试 Bluefy",
-  "connect.iosBluefyBody":
-    "苹果 Safari 禁止了 Web Bluetooth，因此 iOS 自带浏览器无法直接连接耳机。你可以在 App Store 下载免费的 Bluefy Web BLE Browser，在其中打开 studio.airpodsreplicas.com 通过 BLE 连接悦虎耳机（实验性功能，刷写固件仍推荐使用电脑端 Chrome/Edge）。慧联耳机的 BLE 连接尚未在实机上测试。",
-  "connect.iosBluefyCta": "前往 App Store 获取 Bluefy",
   "connect.couldntConnect": "连接失败",
   "connect.connectingBle": "正在通过 BLE 连接…",
   "connect.tryBle": "尝试 BLE 连接 (Beta)",
@@ -1894,13 +1910,35 @@ const ZH: Record<MessageKey, string> = {
   "guide.iosDisconnectFirst":
     "先把耳机从充电盒中取出，然后在 iOS 设置 → 蓝牙中断开耳机（点 ⓘ，再点“断开连接”），再点“连接”。",
   "guide.iosPickName":
-    "在 Bluefy 的列表中选择显示耳机名称的那一行，不要选“Unknown”（未知）行。",
+    "在 Bluefy 的列表中选择显示耳机名称的那一行，不要选“Unknown”（未知）行、Sonos 音箱、手机或正品 AirPods。",
   "guide.iosHrComputer": "洛达 HR (BullSuper) 耳机需要使用装有 Chrome 或 Edge 的电脑。",
   "guide.iosNoBtBrowsers":
     "iPhone 和 iPad 上的 Safari、Chrome 和 Firefox 都完全无法使用蓝牙，只有 Bluefy 可以。",
   "guide.iosNothingFoundSummary":
     "Bluefy 关闭了列表，没有找到可用的耳机。在 iPhone 和 iPad 上，这通常表示耳机仍连接着手机或还在充电盒里，因此无法通过低功耗蓝牙 (BLE) 连接。",
   "connect.iosPrepTitle": "在 iPhone 或 iPad 上连接之前",
+  "connect.findBuds": "查找我的耳机",
+  "connect.filteredHint": "列表只显示看起来像耳机的设备。",
+  "connect.showAllDevices": "显示全部设备",
+  "connect.filteredMissed":
+    "刚才的列表只显示看起来像耳机的设备。如果没有你的耳机，请打开完整列表，选择不是音箱、手机或正品 AirPods 的那一行。",
+  "connect.iosGetBluefy": "获取 Bluefy（免费）",
+  "connect.iosBluefyBody":
+    "iPhone 上的 Safari 和 Chrome 无法使用蓝牙。请安装 Bluefy，然后在其中打开此链接。悦虎耳机可通过 BLE 连接；慧联耳机的 BLE 连接尚未在实机上测试。",
+  "connect.iosCopyLink": "复制链接",
+  "connect.iosTileBudsTitle": "取出耳机",
+  "connect.iosTileBudsBody": "左右耳都从充电盒取出",
+  "connect.iosTileGenuineTitle": "收起正品 AirPods",
+  "connect.iosTileGenuineBody": "把正品 AirPods 放回充电盒",
+  "connect.iosTileDisconnectTitle": "在 iOS 中断开",
+  "connect.iosTileDisconnectBody": "设置 → 蓝牙 → ⓘ → 断开连接",
+  "connect.iosTilePickTitle": "选对那一行",
+  "connect.iosTilePickBody": "不是 Sonos、手机或正品 AirPods",
+  "connect.iosWhy": "为什么要这样做？",
+  "connect.step1AndroidTitle": "打开蓝牙",
+  "connect.step1AndroidBody": "Android 询问时，允许“附近的设备”和位置权限。",
+  "connect.step3AndroidBody": "彻底退出这部手机上的 FlyCC、StarFun 或 BullSuper。",
+  "tabs.mobileNavAria": "Studio 功能分区",
   "guide.bleUnavailableSummary": "浏览器无法使用蓝牙，因此没有显示设备列表。",
   "guide.btOn": "确认蓝牙已打开。",
   "guide.btPermission":

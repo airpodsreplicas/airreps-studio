@@ -173,6 +173,7 @@ interface BluetoothDeviceLike {
 interface NavigatorBluetoothLike {
   requestDevice(options: {
     acceptAllDevices?: boolean;
+    filters?: Array<{ services?: string[]; namePrefix?: string }>;
     optionalServices?: string[];
   }): Promise<BluetoothDeviceLike>;
 }
@@ -454,7 +455,33 @@ export interface WebBluetoothConnectOptions {
   discoveryTimeoutMs?: number;
   /** When true (e.g. HR RACE OTA opened alongside HR AT SPP), do not close the primary session transport. */
   secondary?: boolean;
+  /**
+   * `filtered` asks the browser to list only devices that advertise one of Studio's
+   * control services or an AirPods-style name (see `BLE_SCAN_FILTERS`). `all` (the
+   * default) lists every nearby device.
+   */
+  scan?: BleScanMode;
 }
+
+/** Which devices the Bluetooth device list shows. */
+export type BleScanMode = "filtered" | "all";
+
+/**
+ * The filtered device list: earbuds that advertise the Airoha RACE or the Huilian
+ * (StarFun) GATT service, or whose name starts with "AirPods". Untested on real hardware:
+ * nothing guarantees these earbuds put either service UUID in their advertisement, and
+ * the 128-bit Airoha UUID alone takes 18 of the 31 advertising bytes. That is why the
+ * UI always keeps "Show all devices" one tap away. Genuine AirPods can match the name
+ * prefix; picking one ends in the "no control service" guidance, not a hang.
+ */
+export const BLE_SCAN_FILTERS: ReadonlyArray<{
+  services?: string[];
+  namePrefix?: string;
+}> = [
+  { services: [AIROHA_GATT_SERVICE_UUID] },
+  { services: [HUILIAN_GATT_SERVICE_UUID] },
+  { namePrefix: "AirPods" },
+];
 
 class BleStageTimeoutError extends ConnectError {
   constructor(reason: "ble-connect" | "ble-no-service", message: string) {
@@ -599,19 +626,26 @@ export class WebBluetoothRaceTransport implements ByteTransport {
     const os = detectHostOs();
     // Call requestDevice synchronously as the first await to preserve Chrome's user gesture.
     //
-    // Deliberately `acceptAllDevices`, not `filters`. A filter only matches what a device
+    // `all` (the default) uses `acceptAllDevices`: a filter only matches what a device
     // puts in its advertisement, and nothing guarantees these earbuds advertise either
     // field Studio could filter on: the 128-bit Airoha service UUID alone takes 18 of the
     // 31 advertising bytes, the Bluetooth name is user-editable (Studio renames it), and a
-    // connected pair may advertise no name at all. A filtered chooser would then be empty
-    // for supported earbuds with no way out, which is worse than a noisy list. The noise
-    // ("Unknown or unsupported device" rows) is explained by `connectGuidance()` instead.
+    // connected pair may advertise no name at all. `filtered` is offered first on phones,
+    // where the unfiltered list is full of speakers, phones and genuine AirPods; the UI
+    // keeps "Show all devices" one tap away for earbuds the filter misses.
     let device: Awaited<ReturnType<NavigatorBluetoothLike["requestDevice"]>>;
     try {
-      device = await bt.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
-      });
+      device = await bt.requestDevice(
+        opts.scan === "filtered"
+          ? {
+              filters: BLE_SCAN_FILTERS.map((f) => ({ ...f })),
+              optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
+            }
+          : {
+              acceptAllDevices: true,
+              optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
+            },
+      );
     } catch (e) {
       // Bluefy (iOS) rejects with a bare number, not a NotFoundError, when its list closes
       // without a usable device. Keep the raw code for the report.
@@ -619,7 +653,7 @@ export class WebBluetoothRaceTransport implements ByteTransport {
       if (code !== null) {
         throw new ConnectError(
           "ble-nothing-found",
-          `The Bluetooth device list closed without a usable device (Bluefy code ${code}).`,
+          `The Bluetooth device list${opts.scan === "filtered" ? " (filtered to earbuds)" : ""} closed without a usable device (Bluefy code ${code}).`,
         );
       }
       throw e;

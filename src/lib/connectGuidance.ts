@@ -613,8 +613,10 @@ export function connectFailureReportText(failure: {
   transport: ConnectTransport | "demo";
   reason: ConnectFailureReason;
   detail: string;
+  bleScan?: "filtered" | "all";
 }): string {
-  const tag = `[${failure.transport}: ${failure.reason}]`;
+  const scan = failure.bleScan ? `, ${failure.bleScan} list` : "";
+  const tag = `[${failure.transport}: ${failure.reason}${scan}]`;
   const detail = failure.detail.trim();
   return detail ? `${tag} ${detail}` : tag;
 }
