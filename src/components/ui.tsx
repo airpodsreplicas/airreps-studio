@@ -93,7 +93,7 @@ export function Card({
             <div className="min-w-0">
               {eyebrow && <div className="eyebrow mb-1.5">{eyebrow}</div>}
               {title && (
-                <h2 className="text-[15px] leading-snug font-semibold tracking-[-0.01em] text-balance text-ink sm:truncate">
+                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink max-sm:leading-snug max-sm:text-balance sm:truncate">
                   {title}
                 </h2>
               )}
