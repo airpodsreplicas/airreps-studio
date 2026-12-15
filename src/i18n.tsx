@@ -101,12 +101,12 @@ const EN = {
   "connect.readyInBrowser":
     "Ready in this browser · Zero installs, connects directly over Bluetooth",
   "connect.readyInBleBrowser":
-    "Ready over Web Bluetooth (BLE) · Works directly on Android Chrome/Edge and iOS Bluefy (TigerBuilder & Huilian)",
+    "Ready over Web Bluetooth (BLE) · Works directly on Android Chrome/Edge and iOS Bluefy (TigerBuilder; Huilian over BLE is untested)",
   "connect.unsupportedBrowser":
     "Open Studio in Chrome or Edge on a computer or Android phone (or Bluefy on iOS) to connect earbuds. Equalizer and Firmware work in any browser.",
   "connect.iosBluefyTitle": "No computer? Try Bluefy on iPhone / iPad",
   "connect.iosBluefyBody":
-    "Apple Safari blocks Web Bluetooth, so iPhone/iPad browsers can’t talk to earbuds directly. Download the free Bluefy Web BLE Browser from the App Store and open studio.airpodsreplicas.com inside it to connect TigerBuilder or Huilian earbuds over BLE (experimental — desktop Chrome/Edge is still fastest for firmware updates).",
+    "Apple Safari blocks Web Bluetooth, so iPhone/iPad browsers can’t talk to earbuds directly. Download the free Bluefy Web BLE Browser from the App Store and open studio.airpodsreplicas.com inside it to connect TigerBuilder earbuds over BLE (experimental — desktop Chrome/Edge is still fastest for firmware updates). Huilian over BLE hasn’t been tested on hardware yet.",
   "connect.iosBluefyCta": "Get Bluefy on the App Store",
   "connect.couldntConnect": "Couldn’t connect",
   "connect.connectingBle": "Connecting via BLE…",
@@ -188,7 +188,7 @@ const EN = {
   "guide.macBtPermission":
     "If the list says Bluetooth is off or not allowed, open System Settings → Privacy & Security → Bluetooth, switch your browser on, then quit and reopen the browser.",
   "guide.macBleAlt":
-    "No Terminal? Try Connect via BLE (Beta): first disconnect the earbuds in macOS Bluetooth settings (or open the lid in pairing mode) so they show up in the Bluetooth LE list. It works with TigerBuilder and Huilian, not HR.",
+    "No Terminal? Try Connect via BLE (Beta): first disconnect the earbuds in macOS Bluetooth settings (or open the lid in pairing mode) so they show up in the Bluetooth LE list. It works with TigerBuilder; Huilian over BLE is untested, and HR is not supported.",
   "guide.bridgeWhy":
     "macOS stops browsers from opening the right Bluetooth channel on Huilian and older TigerBuilder (AB1562AE) earbuds. The Bridge is a small helper that runs only on this Mac (127.0.0.1) and passes the Bluetooth data to this page.",
   "guide.bridgeReady":
@@ -225,7 +225,7 @@ const EN = {
   "guide.pickEntry":
     "Back here, press Connect earbuds and pick the entry with your earbuds’ Bluetooth name. If the same name is listed twice, the entries are two different channels: TigerBuilder earbuds use the one ending in 0099-aabbccddeeff, Huilian and HR earbuds use the other one.",
   "guide.bleAlt":
-    "Or use Connect via BLE (Beta). It works with TigerBuilder and Huilian earbuds (not HR) and does not need the serial port.",
+    "Or use Connect via BLE (Beta). It works with TigerBuilder earbuds (Huilian over BLE is untested; not HR) and does not need the serial port.",
   "guide.portOpenSummary":
     "The browser found the earbuds but could not open their Bluetooth serial port. Nothing was changed on them.",
   "guide.portBusy":
@@ -238,7 +238,7 @@ const EN = {
   "guide.bleStepPairingMode":
     "Not there? Put the earbuds in pairing mode (both buds in the case, lid open) and open the list again. If they still do not appear, disconnect them in this device’s Bluetooth settings and try once more.",
   "guide.bleStepChipsets":
-    "BLE (Beta) works with TigerBuilder and Huilian earbuds. HR (BullSuper) earbuds need Connect earbuds on a computer.",
+    "BLE (Beta) works with TigerBuilder earbuds. Huilian over BLE hasn’t been tested on hardware yet. HR (BullSuper) earbuds need Connect earbuds on a computer.",
   "guide.serialAlt":
     "Connect earbuds (serial) is faster and more reliable once the earbuds are paired with this computer.",
   "guide.androidPerms":
@@ -1736,12 +1736,12 @@ const ZH: Record<MessageKey, string> = {
   "connect.browseFirmware": "浏览固件库",
   "connect.readyInBrowser": "当前浏览器已就绪 · 零安装，蓝牙直连耳机",
   "connect.readyInBleBrowser":
-    "已就绪 (Web Bluetooth BLE) · 支持安卓 Chrome/Edge 及 iOS Bluefy 直连（悦虎与慧联）",
+    "已就绪 (Web Bluetooth BLE) · 支持安卓 Chrome/Edge 及 iOS Bluefy 直连（悦虎；慧联的 BLE 连接尚未经过测试）",
   "connect.unsupportedBrowser":
     "请在电脑或安卓端使用 Chrome / Edge（或 iOS 端使用 Bluefy 浏览器）打开以连接耳机。均衡器 (EQ) 与固件库支持任意浏览器访问。",
   "connect.iosBluefyTitle": "没有电脑？可在 iPhone / iPad 上尝试 Bluefy",
   "connect.iosBluefyBody":
-    "苹果 Safari 禁止了 Web Bluetooth，因此 iOS 自带浏览器无法直接连接耳机。你可以在 App Store 下载免费的 Bluefy Web BLE Browser，在其中打开 studio.airpodsreplicas.com 通过 BLE 连接悦虎或慧联耳机（实验性功能，刷写固件仍推荐使用电脑端 Chrome/Edge）。",
+    "苹果 Safari 禁止了 Web Bluetooth，因此 iOS 自带浏览器无法直接连接耳机。你可以在 App Store 下载免费的 Bluefy Web BLE Browser，在其中打开 studio.airpodsreplicas.com 通过 BLE 连接悦虎耳机（实验性功能，刷写固件仍推荐使用电脑端 Chrome/Edge）。慧联耳机的 BLE 连接尚未在实机上测试。",
   "connect.iosBluefyCta": "前往 App Store 获取 Bluefy",
   "connect.couldntConnect": "连接失败",
   "connect.connectingBle": "正在通过 BLE 连接…",
@@ -1818,7 +1818,7 @@ const ZH: Record<MessageKey, string> = {
   "guide.macBtPermission":
     "如果列表提示蓝牙已关闭或未获授权，请打开“系统设置 → 隐私与安全性 → 蓝牙”，为浏览器打开开关，然后退出并重新打开浏览器。",
   "guide.macBleAlt":
-    "不方便用终端？可以试试“通过 BLE 连接 (Beta)”：先在 macOS 蓝牙设置中断开耳机（或开盖进入配对模式），耳机才会出现在 BLE 列表中。支持悦虎和慧联，不支持洛达 HR。",
+    "不方便用终端？可以试试“通过 BLE 连接 (Beta)”：先在 macOS 蓝牙设置中断开耳机（或开盖进入配对模式），耳机才会出现在 BLE 列表中。支持悦虎；慧联的 BLE 连接尚未经过测试，不支持洛达 HR。",
   "guide.bridgeWhy":
     "macOS 会阻止浏览器在慧联及老款悦虎 (AB1562AE) 耳机上打开正确的蓝牙通道。蓝牙桥接是只在本机 (127.0.0.1) 运行的小工具，负责把蓝牙数据转交给本页面。",
   "guide.bridgeReady":
@@ -1854,7 +1854,7 @@ const ZH: Record<MessageKey, string> = {
   "guide.pickEntry":
     "回到这里点击“连接耳机”，选择以你耳机蓝牙名称显示的条目。如果同一名称出现两次，它们是两个不同的通道：悦虎 (TigerBuilder) 耳机请选择以 0099-aabbccddeeff 结尾的那一个，慧联 (Huilian) 和洛达 HR 耳机请选择另一个。",
   "guide.bleAlt":
-    "或者使用“通过 BLE 连接 (Beta)”。它支持悦虎和慧联耳机（不支持洛达 HR），且不需要串口。",
+    "或者使用“通过 BLE 连接 (Beta)”。它支持悦虎耳机（慧联的 BLE 连接尚未经过测试；不支持洛达 HR），且不需要串口。",
   "guide.portOpenSummary":
     "浏览器找到了耳机，但无法打开它的蓝牙串口。耳机未被做任何改动。",
   "guide.portBusy":
@@ -1867,7 +1867,7 @@ const ZH: Record<MessageKey, string> = {
   "guide.bleStepPairingMode":
     "没有出现？让耳机进入配对模式（左右耳机放入充电盒并打开盒盖），然后重新打开列表。如果仍未出现，请在本机蓝牙设置中断开耳机后再试一次。",
   "guide.bleStepChipsets":
-    "BLE (Beta) 支持悦虎和慧联耳机。洛达 HR (BullSuper) 耳机需要在电脑上使用“连接耳机”。",
+    "BLE (Beta) 支持悦虎耳机。慧联耳机的 BLE 连接尚未在实机上测试。洛达 HR (BullSuper) 耳机需要在电脑上使用“连接耳机”。",
   "guide.serialAlt": "耳机与这台电脑配对后，“连接耳机（串口）”更快也更稳定。",
   "guide.androidPerms":
     "打开蓝牙和定位，并在 Android 询问时允许浏览器查找附近设备。",

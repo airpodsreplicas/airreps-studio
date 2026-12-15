@@ -559,3 +559,19 @@ describe("Bluefy on iOS", () => {
     expect(android.steps).not.toContain("guide.iosPickName");
   });
 });
+
+describe("Huilian over BLE copy", () => {
+  it("never claims Huilian works over BLE: it has not been tested on hardware", () => {
+    const keys: MessageKey[] = [
+      "connect.readyInBleBrowser",
+      "connect.iosBluefyBody",
+      "guide.macBleAlt",
+      "guide.bleAlt",
+      "guide.bleStepChipsets",
+    ];
+    for (const key of keys) {
+      expect(MESSAGES.en[key], key).toMatch(/Huilian over BLE (is untested|hasn’t been tested)/);
+      expect(MESSAGES.zh[key], key).toMatch(/慧联.*BLE 连接尚未/);
+    }
+  });
+});
