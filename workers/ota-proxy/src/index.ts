@@ -12,7 +12,11 @@
  *   - Strict upstream host + path-prefix allowlist (no open proxy / SSRF)
  *   - Exact FlyCC manifest entry matching for multi-branch safety (S505, H20)
  *   - StarFun credentials stored exclusively as Wrangler secrets
+ *   - BullSuper is reached over a raw socket to one constant IP:port (see bullsuperHttp.ts)
  */
+
+import { connect } from "cloudflare:sockets";
+import { BULLSUPER_IP, bullSuperRequest, type ConnectFn } from "./bullsuperHttp";
 
 interface WorkerEnv extends Env {
   STARFUN_AUTH_BODY?: string;
@@ -28,7 +32,17 @@ const ALLOWED_ORIGINS = new Set<string>([
 ]);
 
 const UPSTREAM_TIMEOUT_MS = 12_000;
+const DOWNLOAD_TIMEOUT_MS = 30_000;
 const MAX_METADATA_BYTES = 256 * 1024;
+/**
+ * Firmware packages are about 1 MiB (HR L/R FotaPackage files). The fetch-based
+ * vendors are streamed as-is; the socket-based BullSuper path enforces this cap
+ * itself because it parses the HTTP framing.
+ */
+const MAX_FIRMWARE_BYTES = 16 * 1024 * 1024;
+
+/** `connect` from cloudflare:sockets, narrowed to what the BullSuper client needs. */
+const bullSuperConnect: ConnectFn = (address) => connect(address);
 
 type Vendor = "flycc" | "starfun" | "bullsuper";
 type FlyccMode = "unified" | "dual-lr" | "single-rofs";
@@ -988,14 +1002,19 @@ function parseIntOrNull(val: unknown): number | null {
   return null;
 }
 
-const BULLSUPER_UPSTREAM_ORIGIN = "http://bs-ota.airpodsreplicas.com";
+/**
+ * The BullSuper server is addressed by IP (Host header included). Tencent Cloud
+ * answers requests carrying a non-ICP-registered domain in Host with a 302 to a
+ * block page, so the old DNS-only alias can no longer be used upstream.
+ */
+const BULLSUPER_UPSTREAM_ORIGIN = `http://${BULLSUPER_IP}`;
 
 function parseBullSuperFileUrl(rawUrl: unknown): { filename: string; proxyPath: string } | null {
   if (typeof rawUrl !== "string" || rawUrl.trim().length === 0) return null;
   try {
     const parsed = new URL(rawUrl.trim());
     if (
-      parsed.hostname !== "43.138.251.38" &&
+      parsed.hostname !== BULLSUPER_IP &&
       parsed.hostname !== "bs-ota.airpodsreplicas.com"
     ) {
       return null;
@@ -1053,15 +1072,17 @@ async function handleBullSuperCheck(
       ? Number.parseInt(segments[5], 10)
       : null;
 
-  const upstreamUrl = `${BULLSUPER_UPSTREAM_ORIGIN}/upgrade?deviceType=${encodeURIComponent(deviceType)}&gray=`;
+  const pathAndQuery = `/upgrade?deviceType=${encodeURIComponent(deviceType)}&gray=`;
 
   try {
-    const res = await fetch(upstreamUrl, {
+    const res = await bullSuperRequest(bullSuperConnect, {
       method: "GET",
-      redirect: "manual",
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      pathAndQuery,
+      timeoutMs: UPSTREAM_TIMEOUT_MS,
+      maxBodyBytes: MAX_METADATA_BYTES,
     });
     if (!res.ok) {
+      await res.body?.cancel();
       return jsonResponse(
         {
           ok: false,
@@ -1241,14 +1262,24 @@ async function handleDownload(
     upstreamHeaders.set("Range", rangeHeader);
   }
 
+  const upstreamMethod = request.method === "HEAD" ? "HEAD" : "GET";
   let upstreamRes: Response;
   try {
-    upstreamRes = await fetch(upstreamUrl.toString(), {
-      method: request.method === "HEAD" ? "HEAD" : "GET",
-      headers: upstreamHeaders,
-      redirect: "manual",
-      signal: AbortSignal.timeout(30_000),
-    });
+    upstreamRes =
+      vendorParam === "bullsuper"
+        ? await bullSuperRequest(bullSuperConnect, {
+            method: upstreamMethod,
+            pathAndQuery: upstreamUrl.pathname,
+            range: upstreamHeaders.get("Range"),
+            timeoutMs: DOWNLOAD_TIMEOUT_MS,
+            maxBodyBytes: MAX_FIRMWARE_BYTES,
+          })
+        : await fetch(upstreamUrl.toString(), {
+            method: upstreamMethod,
+            headers: upstreamHeaders,
+            redirect: "manual",
+            signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+          });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Upstream fetch failed";
     return jsonResponse(
@@ -1259,6 +1290,7 @@ async function handleDownload(
   }
 
   if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+    await upstreamRes.body?.cancel();
     return jsonResponse(
       { ok: false, error: "Upstream redirects are not permitted" },
       502,
@@ -1267,6 +1299,7 @@ async function handleDownload(
   }
 
   if (upstreamRes.status !== 200 && upstreamRes.status !== 206) {
+    await upstreamRes.body?.cancel();
     return jsonResponse(
       { ok: false, error: `Upstream returned HTTP ${upstreamRes.status}` },
       upstreamRes.status === 404 ? 404 : 502,
@@ -1291,7 +1324,16 @@ async function handleDownload(
   const filename = rawPath.slice(rawPath.lastIndexOf("/") + 1).replace(/["\\]/g, "");
   headers.set("Content-Disposition", `attachment; filename="${filename}"`);
 
-  return new Response(request.method === "HEAD" ? null : upstreamRes.body, {
+  let body: ReadableStream | null = request.method === "HEAD" ? null : upstreamRes.body;
+  if (body && vendorParam === "bullsuper" && contentLength && /^\d+$/.test(contentLength)) {
+    // The socket body is a plain ReadableStream; a FixedLengthStream makes the
+    // runtime send the real Content-Length instead of chunked encoding.
+    const fixed = new FixedLengthStream(Number.parseInt(contentLength, 10));
+    body.pipeTo(fixed.writable).catch(() => {});
+    body = fixed.readable;
+  }
+
+  return new Response(body, {
     status: upstreamRes.status,
     headers,
   });
