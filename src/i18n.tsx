@@ -1062,6 +1062,28 @@ const EN = {
   "lab.consoleEmpty": "Frames appear here as the app talks to the earbuds.",
   "lab.consolePaused": "Paused. New frames are still captured.",
 
+  // Huilian firmware dump: resume after a disconnect
+  "huilianDump.partialBadge": "Partial dump kept",
+  "huilianDump.partialTitle": "Dump stopped at {percent}%",
+  "huilianDump.partialBody":
+    "The {region} dump was cut off. The {bytes} read so far are kept on this page until you close it. Put the earbuds in the case for a moment to wake them, reconnect, then resume.",
+  "huilianDump.regionFull": "full flash",
+  "huilianDump.regionToneEq": "TONE + EQ2P",
+  "huilianDump.resume": "Resume dump",
+  "huilianDump.startOver": "Start over",
+  "huilianDump.resumedAt":
+    "Resumed at {percent}%. The last chunk before the break was read again and matched.",
+  "huilianDump.discardedIdentity":
+    "A partial dump from another unit was discarded. This dump starts from the beginning.",
+  "huilianDump.discardedLayout":
+    "The partition table or flash size changed since the partial dump, so it was discarded. This dump starts from the beginning.",
+  "huilianDump.discardedVerify":
+    "The last chunk before the break read back differently, so the partial dump was discarded. This dump starts from the beginning.",
+  "huilianDump.discardedNoIdentity":
+    "These earbuds report no Bluetooth address or serial, so a partial dump can't be matched to them. This dump starts from the beginning.",
+  "huilianDump.noResumeHint":
+    "These earbuds report no Bluetooth address or serial, so a cut-off dump can't be resumed.",
+
   // Huilian FOTA Card
   "huilianFota.eyebrow": "Huilian StarFun OTA · 55 AA protocol",
   "huilianFota.title": "Huilian firmware flasher",
@@ -2617,6 +2639,28 @@ const ZH: Record<MessageKey, string> = {
   "lab.copiedFrames": "已复制 {n} 条数据包",
   "lab.consoleEmpty": "应用与耳机通信时，原始数据包将实时显示在此。",
   "lab.consolePaused": "已暂停刷新，后台仍在持续抓包。",
+
+  // Huilian firmware dump: resume after a disconnect
+  "huilianDump.partialBadge": "已保留部分转储",
+  "huilianDump.partialTitle": "转储在 {percent}% 处中断",
+  "huilianDump.partialBody":
+    "{region}转储被中断。已读取的 {bytes} 会保留在此页面中，直到关闭页面。请把耳机放回充电盒片刻以唤醒，重新连接后继续。",
+  "huilianDump.regionFull": "完整闪存",
+  "huilianDump.regionToneEq": "TONE + EQ2P ",
+  "huilianDump.resume": "继续转储",
+  "huilianDump.startOver": "重新开始",
+  "huilianDump.resumedAt":
+    "已从 {percent}% 处继续。中断前的最后一块已重新读取并核对一致。",
+  "huilianDump.discardedIdentity":
+    "已丢弃来自另一台设备的部分转储，本次从头开始。",
+  "huilianDump.discardedLayout":
+    "分区表或闪存大小与部分转储时不同，已丢弃部分转储，本次从头开始。",
+  "huilianDump.discardedVerify":
+    "中断前的最后一块重新读取后不一致，已丢弃部分转储，本次从头开始。",
+  "huilianDump.discardedNoIdentity":
+    "这副耳机未报告蓝牙地址或序列号，无法匹配部分转储，本次从头开始。",
+  "huilianDump.noResumeHint":
+    "这副耳机未报告蓝牙地址或序列号，中断的转储无法继续。",
 
   // Huilian FOTA Card
   "huilianFota.eyebrow": "慧联 (Huilian) StarFun OTA · 55 AA 协议",

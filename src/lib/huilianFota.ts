@@ -24,7 +24,19 @@
  * and run the same `.up` image to update the second bud.
  */
 
-import { crc16Ccitt, crc8Maxim, type HuilianClient } from "./huilian";
+import {
+  crc16Ccitt,
+  crc8Maxim,
+  type HuilianClient,
+  type HuilianDeviceInfo,
+} from "./huilian";
+import {
+  partialDumps,
+  resumableRead,
+  type PartialDumpDiscardReason,
+  type PartialDumpStore,
+  type ResumeEvent,
+} from "./partialDump";
 
 export const HUILIAN_OTA_HEADER_0 = 0x55;
 export const HUILIAN_OTA_HEADER_1 = 0xaa;
@@ -700,26 +712,50 @@ export function buildHuilianReadFlashFrame(
  * Read a contiguous SPI flash range from connected Huilian earbuds via StarFun's
  * read-only `C0 83` command (`[C0, 83, addr LE32, len LE32, 10 zero bytes]`).
  */
+export interface HuilianFlashReadOptions {
+  chunkSize?: number;
+  timeoutMs?: number;
+  /** Extra attempts per chunk before the read fails (default 4). */
+  maxRetries?: number;
+  signal?: AbortSignal;
+  onProgress?: (p: HuilianFlashReadProgress) => void;
+}
+
 export async function readHuilianFlashRange(
   client: HuilianClient,
   addr: number,
   length: number,
-  opts: {
-    chunkSize?: number;
-    timeoutMs?: number;
-    maxRetries?: number;
-    signal?: AbortSignal;
-    onProgress?: (p: HuilianFlashReadProgress) => void;
-  } = {},
+  opts: HuilianFlashReadOptions = {},
 ): Promise<Uint8Array> {
   if (length <= 0) return new Uint8Array(0);
+  const out = new Uint8Array(length);
+  await readHuilianFlashInto(client, addr, length, out, 0, opts);
+  return out;
+}
+
+/**
+ * Same as `readHuilianFlashRange`, but writes into `into` at `offset` and reports each
+ * completed chunk through `onChunk(bytesDone)`, so a caller keeps what was read before a
+ * disconnect.
+ */
+export async function readHuilianFlashInto(
+  client: HuilianClient,
+  addr: number,
+  length: number,
+  into: Uint8Array,
+  offset: number,
+  opts: HuilianFlashReadOptions & { onChunk?: (bytesDone: number) => void } = {},
+): Promise<void> {
+  if (length <= 0) return;
+  if (offset < 0 || offset + length > into.length) {
+    throw new Error("Huilian flash read target is too small.");
+  }
   const chunkSize = Math.max(
     1,
     Math.min(200, opts.chunkSize ?? HUILIAN_FLASH_READ_CHUNK_SIZE),
   );
   const timeoutMs = opts.timeoutMs ?? 2500;
   const maxRetries = opts.maxRetries ?? 4;
-  const out = new Uint8Array(length);
   const startedAt = Date.now();
 
   let done = 0;
@@ -768,8 +804,9 @@ export async function readHuilianFlashRange(
       );
     }
 
-    out.set(payload, done);
+    into.set(payload, offset + done);
     done += reqLen;
+    opts.onChunk?.(done);
 
     if (opts.onProgress) {
       const elapsedSec = Math.max(0.05, (Date.now() - startedAt) / 1000);
@@ -783,8 +820,6 @@ export async function readHuilianFlashRange(
       });
     }
   }
-
-  return out;
 }
 
 /** Parse a raw 200-byte Huilian partition index table read from flash `0x3000`. */
@@ -1144,6 +1179,49 @@ export interface HuilianFirmwareDumpResult {
   startAddr: number;
   sha256: string;
   suggestedFileName: string;
+  /** Percent of the region this dump continued from, or `null` when read from the start. */
+  resumedAtPercent: number | null;
+  /** Why a partial dump from earlier was thrown away, if one was. */
+  discardedPartial: PartialDumpDiscardReason | null;
+}
+
+/** Slot name for Huilian partial dumps in the shared store. */
+export const HUILIAN_PARTIAL_DUMP_FAMILY = "huilian";
+
+const blankId = (s: string) => {
+  const t = s.trim().toLowerCase();
+  return (
+    t === "" ||
+    t === "unknown" ||
+    t === "n/a" ||
+    /^[0:\-]+$/.test(t) ||
+    /^[f:\-]+$/.test(t)
+  );
+};
+
+/**
+ * Per-unit id used to resume a dump, from the Bluetooth address and/or serial reported by
+ * the earbuds. `null` when neither is usable: then a dump is never resumed, because two
+ * units could not be told apart.
+ */
+export function huilianDumpDeviceId(
+  info: Pick<
+    HuilianDeviceInfo,
+    "btAddress" | "serial" | "chipModel" | "productModel" | "firmwareVersion"
+  >,
+): string | null {
+  const mac = blankId(info.btAddress ?? "")
+    ? ""
+    : info.btAddress.replace(/[^0-9a-f]/gi, "").toUpperCase();
+  const serial = blankId(info.serial ?? "") ? "" : info.serial.trim();
+  if (!mac && !serial) return null;
+  return [
+    mac,
+    serial,
+    info.chipModel?.trim() ?? "",
+    info.productModel?.trim() ?? "",
+    info.firmwareVersion?.trim() ?? "",
+  ].join("|");
 }
 
 /**
@@ -1157,11 +1235,27 @@ export async function dumpHuilianFirmware(
     chipModel?: string;
     productModel?: string;
     firmwareVersion?: string;
+    /**
+     * Per-unit id from `huilianDumpDeviceId`. With an id, the bytes read before a
+     * disconnect are kept for this page session and a later dump can continue from them.
+     */
+    deviceId?: string | null;
+    /** Continue a kept partial dump of this unit (default). `false` starts over. */
+    resume?: boolean;
+    /** Store for partial dumps (tests pass their own). */
+    store?: PartialDumpStore;
+    /** Chunk read attempts before failing (default 4 retries). */
+    maxRetries?: number;
+    /** Called when a kept partial dump is continued or discarded. */
+    onResume?: (event: ResumeEvent) => void;
     signal?: AbortSignal;
     onProgress?: (p: HuilianFlashReadProgress & { label: string }) => void;
   },
 ): Promise<HuilianFirmwareDumpResult> {
   const { mode, signal, onProgress } = opts;
+  const store = opts.store ?? partialDumps;
+  let resumedAtPercent: number | null = null;
+  let discardedPartial: PartialDumpDiscardReason | null = null;
   onProgress?.({
     bytesRead: 0,
     bytesTotal: HUILIAN_INDEX_READ_LENGTH,
@@ -1184,6 +1278,48 @@ export async function dumpHuilianFirmware(
   let startAddr = HUILIAN_INDEX_START_ADDRESS;
   let bytes: Uint8Array;
   let suffix: string;
+
+  // The live partition table and flash size identify the layout: a partial dump is only
+  // continued when they are unchanged.
+  const fingerprint = `${liveTable.flashSizeMb ?? "?"}:${await sha256Hex(liveTable.rawIndexBytes)}`;
+  const readRegion = async (regionStart: number, regionLen: number, label: string) => {
+    const result = await resumableRead({
+      store,
+      family: HUILIAN_PARTIAL_DUMP_FAMILY,
+      deviceId: opts.deviceId ?? null,
+      mode,
+      startAddr: regionStart,
+      total: regionLen,
+      fingerprint,
+      resume: opts.resume ?? true,
+      verifyLength: HUILIAN_FLASH_READ_CHUNK_SIZE,
+      onResume: opts.onResume,
+      readInto: (addr, length, into, offset, advanced) => {
+        const regionOffset = addr - regionStart;
+        return readHuilianFlashInto(client, addr, length, into, offset, {
+          chunkSize: HUILIAN_FLASH_READ_CHUNK_SIZE,
+          maxRetries: opts.maxRetries,
+          signal,
+          onChunk: advanced,
+          onProgress: (p) => {
+            const read = Math.min(regionLen, regionOffset + p.bytesRead);
+            onProgress?.({
+              ...p,
+              bytesRead: read,
+              bytesTotal: regionLen,
+              percent: Math.min(100, Math.round((read / regionLen) * 100)),
+              label,
+            });
+          },
+        });
+      },
+    });
+    if (result.resumedAtBytes !== null) {
+      resumedAtPercent = Math.floor((result.resumedAtBytes / regionLen) * 100);
+    }
+    discardedPartial = result.discarded;
+    return result.bytes;
+  };
 
   if (mode === "partition-table") {
     startAddr = HUILIAN_INDEX_START_ADDRESS;
@@ -1211,15 +1347,11 @@ export async function dumpHuilianFirmware(
     );
     const regionLen = regionEnd - regionStart;
     startAddr = regionStart;
-    bytes = await readHuilianFlashRange(client, regionStart, regionLen, {
-      chunkSize: HUILIAN_FLASH_READ_CHUNK_SIZE,
-      signal,
-      onProgress: (p) =>
-        onProgress?.({
-          ...p,
-          label: `Reading TONE + EQ2P (0x${regionStart.toString(16).toUpperCase()} · ${regionLen} B)…`,
-        }),
-    });
+    bytes = await readRegion(
+      regionStart,
+      regionLen,
+      `Reading TONE + EQ2P (0x${regionStart.toString(16).toUpperCase()} · ${regionLen} B)…`,
+    );
     suffix = "tone_eq2p.bin";
   } else {
     // Full flash body from 0x0000 through OTAP end (or 1 MB / 2 MB fallback)
@@ -1227,15 +1359,11 @@ export async function dumpHuilianFirmware(
     const totalLength = liveTable.otap
       ? liveTable.otap.offset + liveTable.otap.length
       : (liveTable.flashSizeMb ?? 2) * 1024 * 1024;
-    bytes = await readHuilianFlashRange(client, 0, totalLength, {
-      chunkSize: HUILIAN_FLASH_READ_CHUNK_SIZE,
-      signal,
-      onProgress: (p) =>
-        onProgress?.({
-          ...p,
-          label: `Dumping full flash 0x0000 → 0x${totalLength.toString(16).toUpperCase()}…`,
-        }),
-    });
+    bytes = await readRegion(
+      0,
+      totalLength,
+      `Dumping full flash 0x0000 → 0x${totalLength.toString(16).toUpperCase()}…`,
+    );
     suffix = `${liveTable.flashSizeMb ?? 2}mb_flash_dump.bin`;
   }
 
@@ -1247,6 +1375,8 @@ export async function dumpHuilianFirmware(
     startAddr,
     sha256,
     suggestedFileName: `huilian_${chipSlug}_${modelSlug}_${verSlug}_${suffix}`,
+    resumedAtPercent,
+    discardedPartial,
   };
 }
 
