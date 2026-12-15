@@ -1751,7 +1751,7 @@ export function FirmwareTab() {
           }
         >
           {catalogModels.length > 1 && (
-            <div className="mb-3.5 flex flex-wrap items-center gap-1.5 border-b border-line pb-3.5">
+            <div className="scroll-row mb-3.5 flex items-center gap-1.5 border-b border-line pb-3.5 sm:flex-wrap">
               <button
                 type="button"
                 onClick={() => setModelFilter("all")}
