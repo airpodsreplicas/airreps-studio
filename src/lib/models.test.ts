@@ -326,6 +326,7 @@ describe("ULTRA v1.7.0 for Pro 3 V7 TB, with v1.5.0 kept as the rollback", () =>
     // Internal test builds reported the same version string. None of them is listed.
     const earlierHeaders = [
       "079c1e440fc72eb5fbc4e264904b57e75c10059681daad6f994066317ec1a3b7", // revision 2
+      "f5a56145f825ee1a6f2f0e0b798591687368ab7e099fa865fc8b5bf1374de504", // revision 3
     ];
     const earlierCm4s = [
       "72baacffac630a26e1fcc2490df5cbd753e0d0da84487a0b2759b21f44af38d8", // revision 2
@@ -361,9 +362,19 @@ describe("ULTRA v1.7.0 for Pro 3 V7 TB, with v1.5.0 kept as the rollback", () =>
   it("previews the chimes v1.7.0 actually plays", () => {
     const v170 = entry("s865-865.10-ultra");
     const v150 = entry("s865-865.10-ultra-v150");
+    // The same set as v1.5.0, except that swipe up and swipe down each get a preview:
+    // v1.7.0 plays the same tick for both, and v1.5.0's "Volume click" was the down tick only.
     expect(v170.chimePreviews?.map((c) => c.label)).toEqual(
-      v150.chimePreviews?.map((c) => c.label),
+      v150.chimePreviews?.flatMap((c) =>
+        c.label === "Volume click" ? ["Volume up", "Volume down"] : [c.label],
+      ),
     );
+    const tick = (label: string) =>
+      v170.chimePreviews?.find((c) => c.label === label)?.url.split("?")[0];
+    expect(tick("Volume up")).toBe("./chimes/ultra-v170/YFY_NT_Slide_up.mp3");
+    expect(tick("Volume down")).toBe("./chimes/ultra-v170/YFY_NT_Slide_normal.mp3");
+    expect(tick("Volume max")).toBe("./chimes/ultra-v170/YFY_NT_Slide_max.mp3");
+    expect(tick("Volume min")).toBe("./chimes/ultra-v170/YFY_NT_Slide_min.mp3");
     for (const c of v170.chimePreviews ?? []) {
       expect(c.url).toMatch(/^\.\/chimes\/ultra-v170\/.+\.mp3\?v=[0-9a-f]{8}$/);
       expect(c.url.endsWith(`?v=${S865_ULTRA_V170_BUILD.rofsSha256.slice(0, 8)}`)).toBe(true);

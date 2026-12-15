@@ -486,13 +486,13 @@ export const S865_ULTRA_V170_BUILD = {
   /** File in `public/firmware/`. */
   file: "V310.1.865.10_ultra_v1.7.0_fota.bin",
   /** SHA-256 of the whole file. */
-  fileSha256: "5a90efa3c2127ba735798c00188980deda338913ca11415ee6d14db2256fb105",
+  fileSha256: "fdd702e217fef973179971975abc15983ce552ac6323f45b5fd72c32cedfcef3",
   /** FOTA header SHA-256, what Studio shows and checks before flashing. */
-  headerSha256: "f5a56145f825ee1a6f2f0e0b798591687368ab7e099fa865fc8b5bf1374de504",
+  headerSha256: "efa958a8c6e921db7610f096f253b9e99be72894ba2e80b5c1e8d7b2845ab8e8",
   /** Active CM4 partition SHA-256 (FOTA mover[1]). */
   cm4Sha256: "6268a8a6feef894b65d07bf1fe287d20956281b11dcb17fe55d647a66e9a632c",
   /** Active ROFS (sounds) partition SHA-256 (FOTA mover[3]). */
-  rofsSha256: "243c25b19256e03333b46e5cf479afb74a44c5c53332cfed581f6f4e7f6de0b0",
+  rofsSha256: "963e33352eff761ed227884a6c3329917cb357024da769d9307b68e1444ebfbe",
 } as const;
 
 const v170Chime = (file: string) =>
@@ -618,7 +618,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     channel: "community-mod",
     recommended: true,
     notes:
-      `ULTRA v1.7.0 for Pro 3 V7 TB: quieter chimes that sound like the real ones, stem swipes that no longer jump to about 75 % on an iPhone connected through iCloud, a working Forget This Device, pairing that can start on a Mac, and several smaller fixes. iCloud Connect, the popup and audio are the same as v1.5.0. Flashing resets the earbuds' name and settings to defaults; pairing stays. v1.5.0 stays in the catalog if you want to go back. An earlier internal test build reported the same version, so Studio identifies this one by its header SHA-256 (${S865_ULTRA_V170_BUILD.headerSha256.slice(0, 8)}…).`,
+      `ULTRA v1.7.0 for Pro 3 V7 TB: quieter chimes and volume swipe ticks that sound like the real ones, stem swipes that no longer jump to about 75 % on an iPhone connected through iCloud, a working Forget This Device, pairing that can start on a Mac, and several smaller fixes. iCloud Connect, the popup and audio are the same as v1.5.0. Flashing resets the earbuds' name and settings to defaults; pairing stays. v1.5.0 stays in the catalog if you want to go back. An earlier internal test build reported the same version, so Studio identifies this one by its header SHA-256 (${S865_ULTRA_V170_BUILD.headerSha256.slice(0, 8)}…).`,
     sha256: S865_ULTRA_V170_BUILD.headerSha256,
     activePartitions: {
       cm4: {
@@ -642,13 +642,15 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       { label: "Adaptive", url: v170Chime("YFY_NT_Noise_Adaptive.mp3") },
       { label: "Low Battery", url: v170Chime("YFY_NT_Low_Bat.mp3") },
       { label: "Find My", url: v170Chime("Doorbell.mp3") },
-      { label: "Volume click", url: v170Chime("YFY_NT_Slide_normal.mp3") },
+      { label: "Volume up", url: v170Chime("YFY_NT_Slide_up.mp3") },
+      { label: "Volume down", url: v170Chime("YFY_NT_Slide_normal.mp3") },
       { label: "Volume max", url: v170Chime("YFY_NT_Slide_max.mp3") },
       { label: "Volume min", url: v170Chime("YFY_NT_Slide_min.mp3") },
     ],
     features: [
       "Apple iCloud Connect (MagicPairing)",
       "Quieter chimes",
+      "AirPods-style volume swipe ticks",
       "Stem swipe volume fix for iCloud-connected iPhones",
       "Forget This Device works",
       "Pairing can start on a Mac",
@@ -659,7 +661,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       {
         title: "Sound",
         items: [
-          "Volume swipe ticks that sound like real AirPods.",
+          "Volume swipe ticks that sound like real AirPods: swiping up and down now plays the same soft tick, with a slightly higher tick when the volume is already at max and a slightly lower one at min.",
           "Quieter chimes that sound like the real AirPods ones: connect, disconnect, noise control, low battery, volume clicks, Find My and the other prompts. On average the eight main chimes measure about 9 dB quieter than in v1.5.0. Tested on real earbuds.",
           "The audio path (DSP) is identical to v1.5.0 and stock 865.10.",
         ],
