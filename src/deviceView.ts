@@ -1,4 +1,10 @@
-import { SUPPORTED_MODELS, type AirRepsModelSpec, type ChipsetFamily } from "./lib/models";
+import {
+  COMMUNITY_FIRMWARES,
+  SUPPORTED_MODELS,
+  type AirRepsModelSpec,
+  type ChipsetFamily,
+} from "./lib/models";
+import { normalizeHuilianProductMode } from "./lib/huilianFota";
 import type { HuilianDeviceInfo } from "./lib/huilian";
 import type { Chipset, Session } from "./session";
 import { resolveModel } from "./util";
@@ -38,14 +44,48 @@ export interface DeviceView {
   singleUnit: boolean;
   verifiedLabel: string;
   isDemo: boolean;
+  /**
+   * Huilian only: the product mode the earbuds reported when Studio does not know which
+   * model it is (`""` when they reported none). `null` whenever the model is known.
+   */
+  unrecognizedModelCode: string | null;
 }
 
+/**
+ * Huilian `product_mode` values (normalized) with a known model. Built from the catalog's
+ * `huilianProductMode` locks, the only product modes the repo ties to a model. A mode that
+ * two models claimed would be left out rather than guessed.
+ */
+export const HUILIAN_PRODUCT_MODE_MODELS: ReadonlyMap<string, string> = (() => {
+  const byMode = new Map<string, Set<string>>();
+  for (const f of COMMUNITY_FIRMWARES) {
+    if (!f.huilianProductMode) continue;
+    const mode = normalizeHuilianProductMode(f.huilianProductMode);
+    if (!byMode.has(mode)) byMode.set(mode, new Set());
+    byMode.get(mode)!.add(f.modelId);
+  }
+  const table = new Map<string, string>();
+  for (const [mode, ids] of byMode) {
+    if (ids.size === 1) table.set(mode, [...ids][0]);
+  }
+  return table;
+})();
+
+/**
+ * Which Huilian model the connected earbuds are, or `null` when Studio cannot tell.
+ *
+ * In order: the Pro 3 chip and names; a product mode from the catalog table; the Apple
+ * names and model numbers some firmware reports instead of a product mode. Anything else,
+ * such as an unlisted product mode that merely contains "Pro", is unrecognised: Studio
+ * does not guess a model from a substring.
+ */
 export function resolveHuilianModel(
   info: Pick<HuilianDeviceInfo, "productModel" | "productType"> & {
     chipModel?: string;
   },
 ): AirRepsModelSpec | null {
-  const p = (info.productModel ?? "").toLowerCase();
+  const raw = (info.productModel ?? "").trim();
+  const p = raw.toLowerCase();
   const c = (info.chipModel ?? "").toLowerCase();
   const byId = (id: string) => SUPPORTED_MODELS.find((m) => m.id === id) ?? null;
   // AirPods Pro 3 V7/V6 Huilian uses the H3Pro / 377H3 chip, even when firmware still reports
@@ -56,13 +96,16 @@ export function resolveHuilianModel(
   ) {
     return byId("pro3-v7-huilian");
   }
-  if (/airpods\s*4|gen\s*5|\b4\b|a305\d/i.test(p)) {
+  const known = HUILIAN_PRODUCT_MODE_MODELS.get(normalizeHuilianProductMode(raw));
+  if (known) return byId(known);
+  // Apple names and model numbers, matched whole. Pro 3 is already handled above.
+  if (/^airpods\s*4$/.test(p) || /^a305\d$/.test(p)) {
     return byId("airpods4-v2-huilian");
   }
-  if (/pro/.test(p) || info.productType === "03") {
+  if (/^airpods\s*pro(\s*2)?$/.test(p)) {
     return byId("pro2-v54-huilian");
   }
-  return byId("pro3-v7-huilian");
+  return null;
 }
 
 export function describeSession(s: Session): DeviceView {
@@ -97,18 +140,21 @@ export function describeSession(s: Session): DeviceView {
       singleUnit: false,
       verifiedLabel: "BullSuper HR AT+CB handshake verified",
       isDemo: s.kind === "demo",
+      unrecognizedModelCode: null,
     };
   }
   if (s.chipset === "huilian") {
     const i = s.info;
     const model = resolveHuilianModel(i);
+    const code = (i.productModel ?? "").trim();
     return {
       chipset: "huilian",
       family: "huilian",
       model,
-      modelName: model?.name ?? i.productModel ?? "Huilian earbuds",
-      image: model?.image ?? "./buds/airpods-pro-3.png",
-      iconSvg: model?.iconSvg ?? "./buds/airpods-pro.svg",
+      // Unrecognised: a neutral name and a generic picture, never another model's.
+      modelName: model?.name ?? (code ? `Huilian earbuds (${code})` : "Huilian earbuds"),
+      image: model?.image ?? "./buds/airpods.svg",
+      iconSvg: model?.iconSvg ?? "./buds/airpods.svg",
       chipIcon: model?.chipIcon ?? "./chips/starfun.png",
       chipLabel: `Huilian ${i.chipModel} · StarFun`,
       firmware: i.firmwareVersion || null,
@@ -130,6 +176,7 @@ export function describeSession(s: Session): DeviceView {
       singleUnit: false,
       verifiedLabel: "Huilian LFSR handshake verified",
       isDemo: s.kind === "demo",
+      unrecognizedModelCode: model ? null : code,
     };
   }
   const i = s.info;
@@ -174,5 +221,6 @@ export function describeSession(s: Session): DeviceView {
     singleUnit,
     verifiedLabel: "YFY 0x2100 handshake verified",
     isDemo: s.kind === "demo",
+    unrecognizedModelCode: null,
   };
 }

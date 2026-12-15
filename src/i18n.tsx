@@ -301,6 +301,10 @@ const EN = {
   "hero.chip": "Chip",
   "hero.sdk": "SDK",
   "hero.model": "Model",
+  "hero.huilianUnknownModel": "Huilian earbuds ({code})",
+  "hero.huilianUnknownModelNoCode": "Huilian earbuds",
+  "hero.huilianUnknownNote":
+    "Studio doesn’t recognise this model code yet, so it shows no specific model and offers no catalog firmware for it. Please send a problem report so it can be added.",
   "hero.built": "Built",
   "hero.mac": "MAC",
   "hero.showCompat": "Show compatibility",
@@ -1880,6 +1884,10 @@ const ZH: Record<MessageKey, string> = {
   "hero.chip": "芯片",
   "hero.sdk": "SDK",
   "hero.model": "型号",
+  "hero.huilianUnknownModel": "慧联耳机（{code}）",
+  "hero.huilianUnknownModelNoCode": "慧联耳机",
+  "hero.huilianUnknownNote":
+    "Studio 还无法识别这个型号代码，因此不会显示具体型号，也不会为它提供固件库中的固件。请提交一份问题报告，以便我们添加。",
   "hero.built": "编译",
   "hero.mac": "MAC",
   "hero.showCompat": "查看支持机型",
