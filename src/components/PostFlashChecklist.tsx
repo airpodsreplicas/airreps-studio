@@ -5,7 +5,7 @@
  * device restarts, which values an update is known to reset, and where the one-click
  * restore for them lives. Nothing here is a guess about a particular build.
  */
-import { ListChecks } from "lucide-react";
+import { ListChecks, TriangleAlert } from "lucide-react";
 import { useI18n, type MessageKey } from "../i18n";
 import { cx } from "../util";
 
@@ -13,7 +13,11 @@ export type PostFlashFamily = "yfy" | "hr" | "huilian";
 
 export interface PostFlashContext {
   family: PostFlashFamily;
-  /** Single-unit or dual-cup headset: there is no charging case to reset it with. */
+  /**
+   * Single-unit or dual-cup headset: there is no charging case to reset it with. The only
+   * headsets Studio flashes are AirPods Max (model category "max", or a device that reports
+   * itself as AirPods Max), so this also selects the Smart Case step below.
+   */
   headset?: boolean;
   /** ROFS-only chime pack: the reported version stays the same after a successful flash. */
   chimePackOnly?: boolean;
@@ -43,6 +47,16 @@ export function postFlashSteps(ctx: PostFlashContext): MessageKey[] {
   }
 }
 
+/**
+ * A step that must happen before the device works normally again, shown above the checklist
+ * so it is not missed. AirPods Max: a flash, stock or custom, leaves the headset's in-case
+ * state at "in case", so the button, ANC and head detection are ignored until it has been in
+ * the Smart Case once (from a community report on r/AirReps, H25).
+ */
+export function postFlashRequiredStep(ctx: PostFlashContext): MessageKey | null {
+  return ctx.family === "yfy" && ctx.headset ? "postFlash.maxSmartCase" : null;
+}
+
 export function PostFlashChecklist({
   className,
   ...ctx
@@ -63,8 +77,9 @@ export function PostFlashChecklist({
       banner: t("hrFota.backupSavedTitle"),
     },
   };
-  return (
-    <div className={cx("notice notice-info", className)} data-post-flash={ctx.family}>
+  const required = postFlashRequiredStep(ctx);
+  const checklist = (
+    <div className={cx("notice notice-info", !required && className)} data-post-flash={ctx.family}>
       <ListChecks size={16} className="mt-0.5 flex-none" />
       <div className="min-w-0">
         <div className="font-medium text-ink">{t("postFlash.title")}</div>
@@ -74,6 +89,19 @@ export function PostFlashChecklist({
           ))}
         </ol>
       </div>
+    </div>
+  );
+  if (!required) return checklist;
+  return (
+    <div className={cx("grid gap-2.5", className)}>
+      <div className="notice notice-warn" data-post-flash-required={required}>
+        <TriangleAlert size={16} className="mt-0.5 flex-none" />
+        <div className="min-w-0">
+          <div className="font-medium text-[#f6d48f]">{t("postFlash.maxSmartCaseTitle")}</div>
+          <p className="mt-1 text-[12.5px] leading-snug">{t(required)}</p>
+        </div>
+      </div>
+      {checklist}
     </div>
   );
 }

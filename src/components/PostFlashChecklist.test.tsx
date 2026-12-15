@@ -2,8 +2,10 @@ import fs from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { I18nProvider, MESSAGES, type MessageKey } from "../i18n";
+import { COMMUNITY_FIRMWARES, SUPPORTED_MODELS } from "../lib/models";
 import {
   PostFlashChecklist,
+  postFlashRequiredStep,
   postFlashSteps,
   type PostFlashContext,
 } from "./PostFlashChecklist";
@@ -110,7 +112,7 @@ describe("post-flash checklist", () => {
     expect(zh["postFlash.repair"]).toMatch(/忽略设备并重新配对/);
     // Chinese is a translation, never the English text copied over.
     const keys = (Object.keys(en) as MessageKey[]).filter((k) => k.startsWith("postFlash."));
-    expect(keys.length).toBe(13);
+    expect(keys.length).toBe(15);
     for (const key of keys) {
       expect(zh[key], key).not.toBe(en[key]);
       expect(zh[key], key).toMatch(/[一-鿿]/);
@@ -132,5 +134,79 @@ describe("post-flash checklist", () => {
       // The checklist sits inside the "done" block, before the error block starts.
       expect(source.slice(done, error), file).toMatch(tag);
     }
+  });
+
+  describe("AirPods Max: Smart Case step after a flash", () => {
+    it.each(["en", "zh"] as const)("shows the step on a Max success in %s, above the checklist", (locale) => {
+      const m = MESSAGES[locale];
+      for (const chimePackOnly of [false, true]) {
+        const ctx: PostFlashContext = { family: "yfy", headset: true, chimePackOnly };
+        expect(postFlashRequiredStep(ctx)).toBe("postFlash.maxSmartCase");
+        const html = render(locale, ctx);
+        expect(html).toContain('data-post-flash-required="postFlash.maxSmartCase"');
+        expect(html).toContain("notice notice-warn");
+        expect(html).toContain(m["postFlash.maxSmartCaseTitle"]);
+        expect(html).toContain(m["postFlash.maxSmartCase"]);
+        // It comes before the checklist, and the checklist is still there.
+        expect(html.indexOf(m["postFlash.maxSmartCase"])).toBeLessThan(
+          html.indexOf(m["postFlash.title"]),
+        );
+        expect(html.split("<li").length - 1).toBe(postFlashSteps(ctx).length);
+      }
+    });
+
+    it.each(["en", "zh"] as const)("does not show it for earbuds in %s", (locale) => {
+      const m = MESSAGES[locale];
+      for (const ctx of [
+        { family: "yfy" },
+        { family: "yfy", chimePackOnly: true },
+        { family: "hr" },
+        { family: "huilian" },
+      ] as PostFlashContext[]) {
+        expect(postFlashRequiredStep(ctx), JSON.stringify(ctx)).toBeNull();
+        const html = render(locale, ctx);
+        expect(html).not.toContain("data-post-flash-required");
+        expect(html).not.toContain(m["postFlash.maxSmartCase"]);
+        expect(html).not.toContain(m["postFlash.maxSmartCaseTitle"]);
+      }
+    });
+
+    it("says what to do and why, in both languages", () => {
+      expect(MESSAGES.en["postFlash.maxSmartCase"]).toBe(
+        "Put the AirPods Max in its Smart Case for a few seconds, then take it out. Until you do, the button, ANC and head detection may not respond.",
+      );
+      expect(MESSAGES.zh["postFlash.maxSmartCase"]).toMatch(/AirPods Max.*Smart Case.*按键.*降噪.*佩戴检测/);
+      expect(MESSAGES.zh["postFlash.maxSmartCaseTitle"]).toMatch(/AirPods Max/);
+    });
+
+    it("covers every Max target Studio can flash, official and custom, single and L+R", () => {
+      // Every catalog build for a Max model goes through the TigerBuilder (YFY) flash card,
+      // whose success state passes headset = isMaxHeadset, and isMaxHeadset includes the
+      // explicit model category.
+      const maxModels = SUPPORTED_MODELS.filter((m) => m.category === "max");
+      expect(maxModels.map((m) => m.id)).toEqual(["max-v3-tb"]);
+      for (const model of maxModels) expect(model.chipset, model.id).toBe("airoha-yfy");
+      const maxBuilds = COMMUNITY_FIRMWARES.filter((f) =>
+        maxModels.some((m) => m.id === f.modelId),
+      );
+      expect(maxBuilds.length).toBeGreaterThan(0);
+      // Official Max firmware comes from the FlyCC download or a local file; both are flashed
+      // by the same card and end in the same two success states checked below.
+      expect(maxBuilds.some((f) => f.bundledLeftUrl && f.bundledRightUrl)).toBe(true);
+      expect(maxBuilds.some((f) => f.bundledUrl)).toBe(true);
+      // No Max model is served by the HR or Huilian flash cards.
+      for (const model of SUPPORTED_MODELS.filter((m) => m.chipset !== "airoha-yfy")) {
+        expect(model.category, model.id).not.toBe("max");
+      }
+
+      const source = fs.readFileSync("src/tabs/FirmwareTab.tsx", "utf8");
+      expect(source).toMatch(
+        /const isMaxHeadset = Boolean\(\s*yfy\?\.settings\.isAirPodsMax \|\| view\?\.model\?\.category === "max",?\s*\)/,
+      );
+      // Both ways a flash finishes (commit straight away, or a staged commit) record it.
+      const finishes = source.match(/phase: "done",\s*after: \{ headset: isMaxHeadset,/g) ?? [];
+      expect(finishes.length).toBe(2);
+      expect(source).toMatch(/<PostFlashChecklist\s+family="yfy"\s+headset=\{flash\.after\.headset\}/);
+    });
   });
 });

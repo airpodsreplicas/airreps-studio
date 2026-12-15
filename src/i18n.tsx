@@ -1424,6 +1424,9 @@ const EN = {
 
   // After a flash (post-flash checklist on the three flash cards)
   "postFlash.title": "After the update: what to expect",
+  "postFlash.maxSmartCaseTitle": "AirPods Max: one more step",
+  "postFlash.maxSmartCase":
+    "Put the AirPods Max in its Smart Case for a few seconds, then take it out. Until you do, the button, ANC and head detection may not respond.",
   "postFlash.yfyReconnect":
     "The earbuds restart on their own. Give them about 15 seconds, then connect to Studio again.",
   "postFlash.yfyReconnectHeadset":
@@ -2957,6 +2960,9 @@ const ZH: Record<MessageKey, string> = {
 
   // After a flash (post-flash checklist on the three flash cards)
   "postFlash.title": "更新完成后：接下来会发生什么",
+  "postFlash.maxSmartCaseTitle": "AirPods Max：还需要一步",
+  "postFlash.maxSmartCase":
+    "请把 AirPods Max 放入 Smart Case 几秒钟，然后再取出。在此之前，按键、降噪和佩戴检测可能没有反应。",
   "postFlash.yfyReconnect":
     "耳机会自动重启。等待约 15 秒后重新连接 Studio。",
   "postFlash.yfyReconnectHeadset":
