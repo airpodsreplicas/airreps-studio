@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { RaceClient, RACE_CMD, buildRaceFrame, fromHex, parseNvkeyPayload } from "./race";
 import { DemoTransport } from "./transport";
-import { parseYfySettings, YfyDevice, YFY_NVKEY } from "./yfy";
+import {
+  parseYfySettings,
+  YfyDevice,
+  YFY_NVKEY,
+  YFY_PROJECT_MAX_1MIC,
+  YFY_PROJECT_MAX_2MIC,
+  type YfyCapabilities,
+} from "./yfy";
 
 function setup() {
   const transport = new DemoTransport("865.10");
@@ -119,6 +126,43 @@ describe("Lab NVKEY write relay", () => {
 
     vi.spyOn(race, "getPeerDestination").mockResolvedValue(null);
     expect((await dev.writeCustomNvkey(YFY_NVKEY.SERIAL_MAIN, serial, true)).partner).toBe("no-partner");
+    await race.close();
+  });
+});
+
+/** The demo unit made to look like an AirPods Max of the given project, with no partner. */
+function asMax(dev: YfyDevice, race: RaceClient, projectId: number) {
+  const caps = { ...(dev.capabilities ?? {}), projectId, isAirPodsMax: true } as YfyCapabilities;
+  vi.spyOn(dev, "capabilities", "get").mockReturnValue(caps);
+  vi.spyOn(race, "getPeerDestination").mockResolvedValue(null);
+}
+
+describe("Rename on a single-unit AirPods Max (AB1561M)", () => {
+  it("reads, writes and verifies the headset's own copy when there is no partner", async () => {
+    // A community report: H230 rename failed with "Both earbuds must be connected".
+    const { transport, dev, race } = setup();
+    await dev.handshakeAndRead();
+    asMax(dev, race, YFY_PROJECT_MAX_1MIC);
+    expect(dev.isSingleUnitHeadset).toBe(true);
+    const relay = vi.spyOn(race, "relayFrame");
+    expect(await dev.setBluetoothName("Studio Max")).toBe(true);
+    expect(relay).not.toHaveBeenCalled();
+    const { peer, records } = await dev.readNameRecords();
+    expect(peer).toBeNull();
+    expect(records.length).toBeGreaterThan(0);
+    for (const r of records) expect([r.agent, r.partner]).toEqual(["Studio Max", null]);
+    expect(new TextDecoder().decode(transport.nvkeys.get(YFY_NVKEY.BT_DEVICE_NAME))).toBe("Studio Max");
+    await race.close();
+  });
+
+  it("keeps the dual-cup H25 on the two-cup path: no partner still refuses", async () => {
+    const { dev, race } = setup();
+    await dev.handshakeAndRead();
+    asMax(dev, race, YFY_PROJECT_MAX_2MIC);
+    expect(dev.isSingleUnitHeadset).toBe(false);
+    const write = vi.spyOn(race, "writeNvkey");
+    await expect(dev.setBluetoothName("Studio Max")).rejects.toThrow("Both earbuds");
+    expect(write).not.toHaveBeenCalled();
     await race.close();
   });
 });

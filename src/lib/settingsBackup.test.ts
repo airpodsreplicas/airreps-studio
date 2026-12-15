@@ -27,7 +27,7 @@ import {
   serializeSettingsBackup,
 } from "./settingsBackup";
 import { DemoTransport } from "./transport";
-import { YfyDevice } from "./yfy";
+import { YfyDevice, YFY_PROJECT_MAX_1MIC, type YfyCapabilities } from "./yfy";
 
 describe("Pre-flash settings backup & post-flash restore", () => {
   it("captures, validates, and restores YFY settings, DSP NVKEYs, custom PEQ, and BT name after NVDM reset", async () => {
@@ -472,5 +472,38 @@ describe("Pre-flash settings backup & post-flash restore", () => {
         }),
       ),
     ).toThrow(/Airoha binary header validation/);
+  });
+});
+
+describe("Backup name restore on a single-unit AirPods Max", () => {
+  it("restores the name without a partner, then reports it unchanged", async () => {
+    const srcRace = new RaceClient(new DemoTransport("865.8"));
+    const srcYfy = new YfyDevice(srcRace);
+    const srcPeq = new PeqController(srcRace, "ab157x");
+    const { info } = await srcYfy.handshakeAndRead();
+    const backup = await captureYfySettingsBackup(srcYfy, srcRace, srcPeq, {
+      ...info,
+      bluetoothName: "Studio Max",
+    });
+    await srcRace.close();
+
+    const dstRace = new RaceClient(new DemoTransport("865.8"));
+    const dstYfy = new YfyDevice(dstRace);
+    const dstPeq = new PeqController(dstRace, "ab157x");
+    await dstYfy.handshakeAndRead();
+    const caps = {
+      ...(dstYfy.capabilities ?? {}),
+      projectId: YFY_PROJECT_MAX_1MIC,
+      isAirPodsMax: true,
+    } as YfyCapabilities;
+    vi.spyOn(dstYfy, "capabilities", "get").mockReturnValue(caps);
+    vi.spyOn(dstRace, "getPeerDestination").mockResolvedValue(null);
+
+    const first = await restoreYfySettingsBackup(backup, dstYfy, dstRace, dstPeq);
+    expect(first.failed.map((f) => f.item)).not.toContain("Bluetooth Name");
+    expect(first.bluetoothNameRestored).toBe("Studio Max");
+    const second = await restoreYfySettingsBackup(backup, dstYfy, dstRace, dstPeq);
+    expect(second.unchanged).toContain("Bluetooth Name");
+    await dstRace.close();
   });
 });

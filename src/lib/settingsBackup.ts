@@ -1197,11 +1197,14 @@ async function restoreSettings(
   ) {
     assertConnected();
     try {
-      const { records } = await yfy.readNameRecords();
+      const { peer, records } = await yfy.readNameRecords();
       const targetName = snapshot.device.bluetoothName;
+      // A single-unit AirPods Max has no partner copy to compare.
       const alreadySynced =
         records.length > 0 &&
-        records.every((r) => r.agent === targetName && r.partner === targetName);
+        records.every(
+          (r) => r.agent === targetName && (peer === null || r.partner === targetName),
+        );
       if (alreadySynced) {
         unchanged.push("Bluetooth Name");
       } else {
