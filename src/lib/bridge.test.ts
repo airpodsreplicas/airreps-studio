@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   BridgeUnavailableError,
+  LOCAL_BRIDGE_INSTALL_CMD,
   LocalBridgeTransport,
   probeLocalBridge,
   type WebSocketLike,
@@ -55,6 +57,11 @@ class FakeWebSocket implements WebSocketLike {
     this.onclose?.({} as CloseEvent);
   }
 }
+
+it("keeps the documented macOS Bridge command in sync with Studio", () => {
+  const guide = readFileSync("bridge/macos/README.md", "utf8");
+  expect(guide).toContain(LOCAL_BRIDGE_INSTALL_CMD);
+});
 
 describe("LocalBridgeTransport", () => {
   it("throws BridgeUnavailableError when the local bridge is not running", async () => {

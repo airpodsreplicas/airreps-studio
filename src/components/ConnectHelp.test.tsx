@@ -5,6 +5,7 @@ import { SessionProvider, type ConnectFailure } from "../session";
 import { ConnectFailureView } from "./ConnectHelp";
 import { ConnectPanel } from "./ConnectPanel";
 
+const BRIDGE_DOWNLOAD = "releases/download/v1.10.5/airreps-macos-bridge";
 const CHROME = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 const NAV = {
   mac: {
@@ -77,7 +78,7 @@ describe("connect failure guidance", () => {
     expect(html).toContain("macOS would not let the browser open");
     // The exact steps, including the Terminal command, without a second click.
     expect(html).toContain("press ⌘ Space, type Terminal, press Return");
-    expect(html).toContain("releases/latest/download/airreps-macos-bridge");
+    expect(html).toContain(BRIDGE_DOWNLOAD);
     expect(html).toContain("Copy command");
     expect(html).toContain("Leave that Terminal window open");
     expect(html).toContain("Connect via macOS Bridge");
@@ -94,7 +95,7 @@ describe("connect failure guidance", () => {
     });
     expect(html).toContain('role="status"');
     expect(html).toContain("Earbuds not in the list? Use the macOS Bridge");
-    expect(html).toContain("releases/latest/download/airreps-macos-bridge");
+    expect(html).toContain(BRIDGE_DOWNLOAD);
     expect(html).not.toContain("Technical details");
 
     const zh = renderFailure(
@@ -103,7 +104,7 @@ describe("connect failure guidance", () => {
       "zh",
     );
     expect(zh).toContain("列表里没有耳机？请使用 macOS 蓝牙桥接");
-    expect(zh).toContain("releases/latest/download/airreps-macos-bridge");
+    expect(zh).toContain(BRIDGE_DOWNLOAD);
   });
 
   it("gives Windows its own picker guidance for the serial list", () => {

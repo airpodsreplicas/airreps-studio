@@ -13,10 +13,10 @@ Optional, zero-dependency local Bluetooth bridge for **macOS** users whose earbu
 
 ## Quick Start
 
-Download and run the universal (`arm64` + `x86_64`) binary from the latest GitHub Release:
+This command downloads the universal (`arm64` + `x86_64`) Bridge from v1.10.5 and checks its SHA-256 before running it. Some Studio releases omit the Bridge.
 
 ```bash
-curl -fsSL https://github.com/airpodsreplicas/airreps-studio/releases/latest/download/airreps-macos-bridge -o /tmp/airreps-macos-bridge && chmod +x /tmp/airreps-macos-bridge && /tmp/airreps-macos-bridge
+(bridge=$(mktemp -t airreps-macos-bridge.XXXXXXXX) && trap 'rm -f "$bridge"' EXIT && curl -fsSL https://github.com/airpodsreplicas/airreps-studio/releases/download/v1.10.5/airreps-macos-bridge -o "$bridge" && echo "2ae66c078995355cc8724b861e354c4fb1ce33e218b29b86f50ff4146919eddb  $bridge" | shasum -a 256 -c - && chmod u+x "$bridge" && "$bridge")
 ```
 
 Then click **Connect via macOS Bridge** in [AirReps Studio](https://studio.airpodsreplicas.com).
