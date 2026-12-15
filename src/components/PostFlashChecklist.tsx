@@ -21,6 +21,8 @@ export interface PostFlashContext {
   headset?: boolean;
   /** ROFS-only chime pack: the reported version stays the same after a successful flash. */
   chimePackOnly?: boolean;
+  /** Studio saved the settings right before the update and offers to restore them. */
+  settingsSaved?: boolean;
 }
 
 /** The checklist lines for a flash that just succeeded, in the order they are shown. */
@@ -33,7 +35,10 @@ export function postFlashSteps(ctx: PostFlashContext): MessageKey[] {
         ctx.chimePackOnly ? "postFlash.yfyChimePack" : "postFlash.yfyCheckVersion",
         ...(ctx.headset ? [] : (["postFlash.yfyCase"] as const)),
         "postFlash.yfyIdentity",
-        "postFlash.yfySettings",
+        // A chime pack writes only the sound partition: settings stay as they were.
+        ...(ctx.chimePackOnly
+          ? []
+          : ([ctx.settingsSaved ? "postFlash.yfySettingsSaved" : "postFlash.yfySettings"] as const)),
         "postFlash.repair",
       ];
     case "hr":
@@ -71,6 +76,11 @@ export function PostFlashChecklist({
     "postFlash.yfySettings": {
       backup: t("backup.title"),
       tab: t("tabs.controls"),
+    },
+    "postFlash.yfySettingsSaved": {
+      restore: t("postFlashRestore.restoreBtn"),
+      controls: t("tabs.controls"),
+      firmware: t("tabs.firmware"),
     },
     "postFlash.hrRestore": {
       restore: t("common.restore"),

@@ -30,12 +30,21 @@ describe("post-flash checklist", () => {
       "postFlash.yfySettings",
       "postFlash.repair",
     ]);
-    // A headset has no charging case, and a chime pack leaves the version number alone.
+    // A headset has no charging case, and a chime pack leaves the version number and the
+    // settings alone (it writes only the sound partition).
     expect(postFlashSteps({ family: "yfy", headset: true, chimePackOnly: true })).toEqual([
       "postFlash.yfyReconnectHeadset",
       "postFlash.yfyChimePack",
       "postFlash.yfyIdentity",
-      "postFlash.yfySettings",
+      "postFlash.repair",
+    ]);
+    // Settings saved right before the update: the line points at the restore offer.
+    expect(postFlashSteps({ family: "yfy", settingsSaved: true })).toEqual([
+      "postFlash.yfyReconnect",
+      "postFlash.yfyCheckVersion",
+      "postFlash.yfyCase",
+      "postFlash.yfyIdentity",
+      "postFlash.yfySettingsSaved",
       "postFlash.repair",
     ]);
     expect(postFlashSteps({ family: "hr" })).toEqual([
@@ -56,6 +65,7 @@ describe("post-flash checklist", () => {
     const cases: PostFlashContext[] = [
       { family: "yfy" },
       { family: "yfy", headset: true, chimePackOnly: true },
+      { family: "yfy", settingsSaved: true },
       { family: "hr" },
       { family: "huilian" },
     ];
@@ -76,6 +86,12 @@ describe("post-flash checklist", () => {
     expect(yfy).toContain(m["common.restore"]);
     expect(yfy).toContain(m["backup.title"]);
     expect(yfy).toContain(m["tabs.controls"]);
+
+    // Both settings lines name Hey Siri, which FlyCC calls Voice Control.
+    expect(yfy).toContain(m["postFlash.yfySettings"].slice(0, 20));
+    const saved = render(locale, { family: "yfy", settingsSaved: true });
+    expect(saved).toContain(m["postFlashRestore.restoreBtn"]);
+    expect(saved).toContain(m["tabs.firmware"]);
 
     const hr = render(locale, { family: "hr" });
     expect(hr).toContain(m["hrFota.backupSavedTitle"]);
@@ -107,12 +123,16 @@ describe("post-flash checklist", () => {
       expect(MESSAGES.zh[key]).not.toMatch(/版本/);
     }
     expect(en["postFlash.repair"]).toMatch(/^When to forget and re-pair:/);
+    for (const key of ["postFlash.yfySettings", "postFlash.yfySettingsSaved"] as const) {
+      expect(en[key]).toMatch(/Hey Siri \(Voice Control in FlyCC\)/);
+      expect(MESSAGES.zh[key]).toMatch(/嘿 Siri（FlyCC 中的「语音唤醒」）/);
+    }
     const zh = MESSAGES.zh;
     expect(zh["postFlash.yfyIdentity"]).toMatch(/蓝牙名称和序列号.*一键/);
     expect(zh["postFlash.repair"]).toMatch(/忽略设备并重新配对/);
     // Chinese is a translation, never the English text copied over.
     const keys = (Object.keys(en) as MessageKey[]).filter((k) => k.startsWith("postFlash."));
-    expect(keys.length).toBe(15);
+    expect(keys.length).toBe(16);
     for (const key of keys) {
       expect(zh[key], key).not.toBe(en[key]);
       expect(zh[key], key).toMatch(/[一-鿿]/);
@@ -204,7 +224,10 @@ describe("post-flash checklist", () => {
         /const isMaxHeadset = Boolean\(\s*yfy\?\.settings\.isAirPodsMax \|\| view\?\.model\?\.category === "max",?\s*\)/,
       );
       // Both ways a flash finishes (commit straight away, or a staged commit) record it.
-      const finishes = source.match(/phase: "done",\s*after: \{ headset: isMaxHeadset,/g) ?? [];
+      const finishes =
+        source.match(
+          /phase: "done",\s*after: \{\s*headset: isMaxHeadset,\s*chimePackOnly: rofsOnly,\s*settingsSaved: settingsSavedRef\.current,/g,
+        ) ?? [];
       expect(finishes.length).toBe(2);
       expect(source).toMatch(/<PostFlashChecklist\s+family="yfy"\s+headset=\{flash\.after\.headset\}/);
     });

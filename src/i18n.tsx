@@ -1501,7 +1501,9 @@ const EN = {
   "postFlash.yfyIdentity":
     "The update can reset the Bluetooth name and serial to their defaults. If that happened, open the {tab} tab after reconnecting: if Studio could save yours before the update, it offers a one-click {restore} there. If no offer appears, enter them again on that tab.",
   "postFlash.yfySettings":
-    "Settings such as gestures, chime volume and custom EQ can reset too. Bring them back with “{backup}” below if you exported a backup, or set them again on the {tab} tab.",
+    "The update also resets settings such as Hey Siri (Voice Control in FlyCC), gestures, noise control, chime volume and custom EQ. Bring them back with “{backup}” below if you exported a backup, or set them again on the {tab} tab.",
+  "postFlash.yfySettingsSaved":
+    "The update also resets settings such as Hey Siri (Voice Control in FlyCC), gestures, noise control and EQ. Studio saved yours right before the update: after reconnecting, the {controls} and {firmware} tabs list what was reset and offer “{restore}”.",
   "postFlash.hrReconnect":
     "Both earbuds restart on their own. Connect to Studio again and check the version.",
   "postFlash.hrRestore":
@@ -1577,6 +1579,7 @@ const EN = {
     "Firmware installed and rebooting. Wait ~15 seconds for the headset to reconnect.",
   "firmware.statusDoneFirmwareBuds":
     "Firmware installed and rebooting. Wait ~15 seconds for the earbuds to reconnect.",
+  "firmware.statusSavingSettings": "Saving your settings so they can be restored after the update…",
   "firmware.statusDoneChimeHeadset":
     "ROFS chime pack installed and rebooting. Wait ~15 seconds for the headset to reconnect.",
   "firmware.statusDoneChimeBuds":
@@ -1639,6 +1642,38 @@ const EN = {
     "Pick Custom to make the 10-band curve above the active EQ.",
 
   // Pre-flash settings backup & restore
+  // Restore settings after a firmware update (PostFlashRestore)
+  "postFlashRestore.title": "Restore your settings",
+  "postFlashRestore.resetList": "The firmware update reset: {items}.",
+  "postFlashRestore.heySiriNote":
+    "Hey Siri (Voice Control in FlyCC) is off again. Apps that record through the earbuds' microphone may need it on.",
+  "postFlashRestore.unsupported": "Not available on this firmware, so not restored: {items}.",
+  "postFlashRestore.restoreBtn": "Restore your settings",
+  "postFlashRestore.dismissBtn": "Keep the new defaults",
+  "postFlashRestore.restoreDone": "Settings restored",
+  "postFlashRestore.restorePartial": "Some settings could not be restored",
+  "postFlashRestore.restoreFailed": "Settings restore failed",
+  "postFlashRestore.listSep": ", ",
+  "postFlashRestore.nameItem": "name (“{name}”)",
+  "postFlashRestore.group.heySiri": "Hey Siri (Voice Control)",
+  "postFlashRestore.group.inEarDetection": "in-ear detection",
+  "postFlashRestore.group.popup": "iOS popup",
+  "postFlashRestore.group.gestures": "stem gestures",
+  "postFlashRestore.group.noiseControl": "noise control",
+  "postFlashRestore.group.eq": "EQ preset",
+  "postFlashRestore.group.gameMode": "game mode",
+  "postFlashRestore.group.windNoise": "wind noise reduction",
+  "postFlashRestore.group.pressFeel": "press sensitivity and timing",
+  "postFlashRestore.group.spatial": "spatial audio",
+  "postFlashRestore.group.caseChime": "case chime",
+  "postFlashRestore.group.endCall": "end-call gesture",
+  "postFlashRestore.group.touchWhileWorn": "touch only when worn",
+  "postFlashRestore.group.inEarSensitivity": "in-ear sensor sensitivity",
+  "postFlashRestore.group.leftRightAdapt": "left/right auto-switch",
+  "postFlashRestore.group.conversationAwareness": "conversation awareness",
+  "postFlashRestore.group.headGestures": "head gestures",
+  "postFlashRestore.group.multipoint": "multipoint",
+
   "backup.eyebrow": "Pre-flash safety · JSON snapshot",
   "backup.title": "Settings Backup & Restore",
   "backup.desc":
@@ -3093,7 +3128,9 @@ const ZH: Record<MessageKey, string> = {
   "postFlash.yfyIdentity":
     "更新可能会把蓝牙名称和序列号重置为默认值。如果出现这种情况，请在重新连接后打开「{tab}」页：如果 Studio 在更新前成功保存了原来的值，那里会提供一键{restore}；没有出现该选项时，请在该页重新填写。",
   "postFlash.yfySettings":
-    "手势、提示音音量、自定义 EQ 等设置也可能被重置。如果之前导出过备份，可用下方的「{backup}」恢复，否则请在「{tab}」页重新设置。",
+    "更新还会重置嘿 Siri（FlyCC 中的「语音唤醒」）、手势、降噪模式、提示音音量和自定义 EQ 等设置。如果之前导出过备份，可用下方的「{backup}」恢复，否则请在「{tab}」页重新设置。",
+  "postFlash.yfySettingsSaved":
+    "更新还会重置嘿 Siri（FlyCC 中的「语音唤醒」）、手势、降噪模式和 EQ 等设置。Studio 已在更新前保存了您的设置：重新连接后，「{controls}」和「{firmware}」页会列出被重置的项目，并提供「{restore}」。",
   "postFlash.hrReconnect": "两只耳机会自动重启。请重新连接 Studio 并确认版本号。",
   "postFlash.hrRestore":
     "如果蓝牙名称、序列号、充电仓图标或 EQ 开关被重置，请在本卡片顶部的「{banner}」提示中点击「{restore}」。",
@@ -3160,6 +3197,7 @@ const ZH: Record<MessageKey, string> = {
     "固件已安装，正在重启。请等待约 15 秒，待头戴式耳机重新连接。",
   "firmware.statusDoneFirmwareBuds":
     "固件已安装，正在重启。请等待约 15 秒，待耳机重新连接。",
+  "firmware.statusSavingSettings": "正在保存您的设置，以便更新后恢复…",
   "firmware.statusDoneChimeHeadset":
     "ROFS 提示音包已安装，正在重启。请等待约 15 秒，待头戴式耳机重新连接。",
   "firmware.statusDoneChimeBuds":
@@ -3213,6 +3251,37 @@ const ZH: Record<MessageKey, string> = {
   "hlEq.pickCustom": "选择「自定义」，即可让上方的 10 段曲线成为当前生效的 EQ。",
 
   // Pre-flash settings backup & restore
+  "postFlashRestore.title": "恢复您的设置",
+  "postFlashRestore.resetList": "固件更新重置了：{items}。",
+  "postFlashRestore.heySiriNote":
+    "嘿 Siri（FlyCC 中的「语音唤醒」）已重新关闭。通过耳机麦克风录音的应用可能需要开启它。",
+  "postFlashRestore.unsupported": "此固件不支持以下项目，因此未恢复：{items}。",
+  "postFlashRestore.restoreBtn": "恢复您的设置",
+  "postFlashRestore.dismissBtn": "保留新的默认值",
+  "postFlashRestore.restoreDone": "设置已恢复",
+  "postFlashRestore.restorePartial": "部分设置未能恢复",
+  "postFlashRestore.restoreFailed": "恢复设置失败",
+  "postFlashRestore.listSep": "、",
+  "postFlashRestore.nameItem": "名称（「{name}」）",
+  "postFlashRestore.group.heySiri": "嘿 Siri（语音唤醒）",
+  "postFlashRestore.group.inEarDetection": "入耳检测",
+  "postFlashRestore.group.popup": "iOS 弹窗",
+  "postFlashRestore.group.gestures": "耳柄手势",
+  "postFlashRestore.group.noiseControl": "降噪模式",
+  "postFlashRestore.group.eq": "EQ 预设",
+  "postFlashRestore.group.gameMode": "游戏模式",
+  "postFlashRestore.group.windNoise": "抗风噪",
+  "postFlashRestore.group.pressFeel": "按压灵敏度与时长",
+  "postFlashRestore.group.spatial": "空间音频",
+  "postFlashRestore.group.caseChime": "充电盒提示音",
+  "postFlashRestore.group.endCall": "挂断手势",
+  "postFlashRestore.group.touchWhileWorn": "仅佩戴时响应触控",
+  "postFlashRestore.group.inEarSensitivity": "入耳传感器灵敏度",
+  "postFlashRestore.group.leftRightAdapt": "左右耳自动切换",
+  "postFlashRestore.group.conversationAwareness": "对话感知",
+  "postFlashRestore.group.headGestures": "头部手势",
+  "postFlashRestore.group.multipoint": "多点连接",
+
   "backup.eyebrow": "刷机前备份 · JSON 快照",
   "backup.title": "配置备份与恢复",
   "backup.desc":

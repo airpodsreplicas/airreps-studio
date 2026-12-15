@@ -236,21 +236,11 @@ function assertOptionalInt(
 }
 
 /**
- * Capture a portable JSON snapshot of all user-configurable TigerBuilder / Airoha settings,
- * Pro DSP NVKEYs, Bluetooth name, and saved custom PEQ slots.
+ * The settings part of a backup, from settings read off the earbuds. Only settings the
+ * firmware reports as supported are included, so the same function tells what a newer
+ * firmware no longer offers.
  */
-export async function captureYfySettingsBackup(
-  yfy: YfyDevice,
-  race: RaceClient,
-  peq: PeqController,
-  info: DeviceInfo,
-): Promise<SettingsBackupSnapshot> {
-  const current = await yfy.readSettings();
-  if (!current) {
-    throw new Error("Could not read current settings from earbuds.");
-  }
-
-  const chipFamily = await peq.resolveChipFamily();
+export function backupSettingsFromCurrent(current: YfySettings): SettingsBackupSettings {
   const s: SettingsBackupSettings = {
     popupEnabled: current.popupEnabled,
     doubleTapL: current.doubleTapL,
@@ -311,6 +301,26 @@ export async function captureYfySettingsBackup(
     s.empEnabled = current.empEnabled;
   }
   if (current.empModeSupported) s.empMode = current.empMode;
+  return s;
+}
+
+/**
+ * Capture a portable JSON snapshot of all user-configurable TigerBuilder / Airoha settings,
+ * Pro DSP NVKEYs, Bluetooth name, and saved custom PEQ slots.
+ */
+export async function captureYfySettingsBackup(
+  yfy: YfyDevice,
+  race: RaceClient,
+  peq: PeqController,
+  info: DeviceInfo,
+): Promise<SettingsBackupSnapshot> {
+  const current = await yfy.readSettings();
+  if (!current) {
+    throw new Error("Could not read current settings from earbuds.");
+  }
+
+  const chipFamily = await peq.resolveChipFamily();
+  const s = backupSettingsFromCurrent(current);
 
   const dsp: SettingsBackupDsp = {};
   if (chipFamily === "ab157x") {

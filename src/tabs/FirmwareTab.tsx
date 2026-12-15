@@ -62,6 +62,9 @@ import {
   type FlyccOtaCheckResult,
 } from "../lib/otaClient";
 import { rememberIdentity } from "../lib/identityGuard";
+import { captureYfySettingsBackup } from "../lib/settingsBackup";
+import { savePreFlashSettings } from "../lib/postFlashSettings";
+import { PostFlashRestore } from "../components/PostFlashRestore";
 import { identityCheckRunning } from "../identityCheckStore";
 import {
   COMMUNITY_FIRMWARES,
@@ -99,7 +102,7 @@ type FlashState =
       phase: "done";
       progress: FotaProgress;
       /** Captured at the moment of success: the session is gone once the device reboots. */
-      after: { headset: boolean; chimePackOnly: boolean };
+      after: { headset: boolean; chimePackOnly: boolean; settingsSaved: boolean };
     }
   | { phase: "error"; message: string; progress: FotaProgress | null };
 
@@ -330,6 +333,7 @@ export function FirmwareTab() {
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const settingsSavedRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
   const onChimeError = useCallback(
@@ -1061,6 +1065,28 @@ export function FirmwareTab() {
     // 865.10 installs reset the Bluetooth name (and some builds the serial);
     // remember them so the Identity tab can offer a one-click restore.
     rememberIdentity(yfy.info.bluetoothName ?? null, yfy.info.serial ?? null);
+    // The update also returns every setting to its default (Hey Siri / Voice Control
+    // included). Save them now so the next connection can name and restore what was reset.
+    // A failed read never blocks the update; the checklist then says to set them again.
+    settingsSavedRef.current = false;
+    if (!pkg || !isRofsOnlyFotaPackage(pkg)) {
+      setFlash({
+        phase: "flashing",
+        progress: { stage: "preflight", percent: 0, message: t("firmware.statusSavingSettings") },
+      });
+      try {
+        const snapshot = await captureYfySettingsBackup(yfy.yfy, yfy.race, yfy.peq, yfy.info);
+        savePreFlashSettings(snapshot, yfy.info);
+        settingsSavedRef.current = true;
+      } catch {
+        // Settings unreadable right now: carry on without the restore offer.
+      }
+      if (ctrl.signal.aborted) {
+        setFlash({ phase: "error", message: t("firmware.statusCancelled"), progress: null });
+        abortRef.current = null;
+        return;
+      }
+    }
     try {
       const flashOpts = {
         signal: ctrl.signal,
@@ -1160,7 +1186,11 @@ export function FirmwareTab() {
       const rofsSuffix = rofsOnly ? ` ${t("firmware.statusRofsNote")}` : "";
       setFlash({
         phase: "done",
-        after: { headset: isMaxHeadset, chimePackOnly: rofsOnly },
+        after: {
+          headset: isMaxHeadset,
+          chimePackOnly: rofsOnly,
+          settingsSaved: settingsSavedRef.current,
+        },
         progress: {
           stage: "complete",
           percent: 100,
@@ -1211,7 +1241,11 @@ export function FirmwareTab() {
       const rofsOnly = isRofsOnlyFotaPackage(pkg);
       setFlash({
         phase: "done",
-        after: { headset: isMaxHeadset, chimePackOnly: rofsOnly },
+        after: {
+          headset: isMaxHeadset,
+          chimePackOnly: rofsOnly,
+          settingsSaved: settingsSavedRef.current,
+        },
         progress: {
           stage: "complete",
           percent: 100,
@@ -1311,6 +1345,7 @@ export function FirmwareTab() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
+      <PostFlashRestore />
       {info?.isUnpatched86510 && (
         <div className="notice notice-warn">
           <TriangleAlert size={17} className="mt-0.5 flex-none" />
@@ -2639,6 +2674,7 @@ export function FirmwareTab() {
                     family="yfy"
                     headset={flash.after.headset}
                     chimePackOnly={flash.after.chimePackOnly}
+                    settingsSaved={flash.after.settingsSaved}
                   />
                 </div>
               )}
