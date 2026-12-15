@@ -9,6 +9,7 @@
 import { describeSession } from "../deviceView";
 import type { BudIdentity, IphoneIdentityResult } from "../lib/iphoneIdentity";
 import type { HrRaceProbeSummary } from "../hrRaceProbeStore";
+import type { MaxLayoutRecord } from "../maxLayoutStore";
 import type { Chipset, Session } from "../session";
 import {
   REDACTION_VERSION,
@@ -24,6 +25,7 @@ import {
   type ReportIdentityBud,
   type ReportIdentityCheck,
   type ReportLogEntry,
+  type ReportMaxLayout,
 } from "./schema";
 import type { RawLogEntry, SessionLog } from "./sessionLog";
 
@@ -56,6 +58,8 @@ export interface DiagnosticsInput {
   identityCheck?: IphoneIdentityResult | null;
   /** HR only: what the card's read-only RACE probe read on this connection, when it ran. */
   hrRace?: HrRaceProbeSummary | null;
+  /** The read-only AirPods Max flash-layout check of this connection, when it was run. */
+  maxLayout?: MaxLayoutRecord | null;
   log: SessionLog;
   now?: number;
 }
@@ -281,6 +285,38 @@ function describeIdentityBud(bud: BudIdentity, redactor: Redactor): ReportIdenti
 }
 
 /**
+ * The Max flash-layout check as it goes into a report. It holds flash offsets, partition
+ * sizes and the image version block (project, chip, version, build date), which name the
+ * firmware and not the unit. Text still goes through the redactor, like every other field.
+ */
+export function describeMaxLayout(
+  record: MaxLayoutRecord,
+  now: number,
+  redactor: Redactor,
+): ReportMaxLayout {
+  const s = record.summary;
+  const text = (v: string, max: number) => redactor.text(v).slice(0, max);
+  return {
+    ranSecAgo: Math.max(0, Math.round((now - record.checkedAt) / 1000)),
+    target: text(s.target, 40),
+    ok: s.ok,
+    checks: s.checks.slice(0, 8).map((c) => ({ id: c.id, ok: c.ok, detail: text(c.detail, 300) })),
+    partitionTable: s.partitionTable ? s.partitionTable.slice(0, 32) : null,
+    headerRecords: s.headerRecords ? s.headerRecords.slice(0, 16) : null,
+    headerVersion: s.headerVersion
+      ? {
+          ...s.headerVersion,
+          company: text(s.headerVersion.company, 40),
+          module: text(s.headerVersion.module, 40),
+        }
+      : null,
+    headerExtTable: s.headerExtTable ? s.headerExtTable.slice(0, 8) : null,
+    fotaPartition: s.fotaPartition,
+    readErrors: s.readErrors.slice(0, 6).map((e) => text(e, 200)),
+  };
+}
+
+/**
  * The identity check as it goes into a report: per record whether it is stored and
  * how long it is, plus the mode byte and the model number. The check itself never
  * keeps serial or build-number bytes, and this copies named fields only.
@@ -440,6 +476,9 @@ export function collectDiagnostics(input: DiagnosticsInput): CollectedDiagnostic
     // Only with the connection it was run on: the form passes the current session's result.
     ...(session && input.identityCheck
       ? { identityCheck: describeIdentityCheck(input.identityCheck, now, redactor) }
+      : {}),
+    ...(session && input.maxLayout
+      ? { maxLayout: describeMaxLayout(input.maxLayout, now, redactor) }
       : {}),
     settings,
     log,

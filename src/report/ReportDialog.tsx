@@ -31,6 +31,7 @@ import { dumpFlashRegion, getDumpPresetsForDevice } from "../lib/dumper";
 import { YFY_NVKEY } from "../lib/yfy";
 import { identityCheckFor } from "../identityCheckStore";
 import { hrRaceProbeFor } from "../hrRaceProbeStore";
+import { maxLayoutFor } from "../maxLayoutStore";
 import { useSession, type Session } from "../session";
 import { copyText, cx, formatBytes } from "../util";
 import { APP_COMMIT, APP_VERSION, REPORT_ENDPOINT, TURNSTILE_SITE_KEY } from "./config";
@@ -284,7 +285,8 @@ function decodeFirmwareString(raw: Uint8Array | null): string | null {
 
 function Summary({ diagnostics }: { diagnostics: ReportDiagnostics }) {
   const { t } = useI18n();
-  const { app, platform, connection, device, identityCheck, settings, log, errors } = diagnostics;
+  const { app, platform, connection, device, identityCheck, maxLayout, settings, log, errors } =
+    diagnostics;
   const rows: Array<[string, string]> = [
     [t("report.row.app"), app.commit ? `${app.version} (${app.commit})` : app.version],
     [t("report.row.browser"), `${platform.browser}, ${platform.os}`],
@@ -335,6 +337,12 @@ function Summary({ diagnostics }: { diagnostics: ReportDiagnostics }) {
   }
   if (identityCheck) {
     rows.push([t("report.row.identityCheck"), t("report.value.identityCheck")]);
+  }
+  if (maxLayout) {
+    rows.push([
+      t("report.row.maxLayout"),
+      t(maxLayout.ok ? "report.value.maxLayoutOk" : "report.value.maxLayoutFailed"),
+    ]);
   }
   rows.push([
     t("report.row.activity"),
@@ -433,6 +441,7 @@ function ReportDialogPanel({
         partnerFirmware: partner,
         identityCheck: identityCheckFor(sessionRef.current?.id),
         hrRace: hrRaceProbeFor(sessionRef.current?.id),
+        maxLayout: maxLayoutFor(sessionRef.current?.id),
         log: reportLog,
       }),
     [],

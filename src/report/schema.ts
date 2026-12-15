@@ -167,6 +167,31 @@ export interface ReportIdentityCheck {
   partner: ReportIdentityBud | null;
 }
 
+/** Result of the read-only AirPods Max flash-layout check, when it was run in this session. */
+export interface ReportMaxLayout {
+  /** Seconds between the check and the report. */
+  ranSecAgo: number;
+  /** Which official build the layout was compared with, e.g. `h23-152.6.23.50`. */
+  target: string;
+  ok: boolean;
+  checks: Array<{ id: string; ok: boolean; detail: string }>;
+  /** Flash offsets and lengths as hex strings. No identifiers. */
+  partitionTable: Array<{ id: number; offset: string; length: string }> | null;
+  headerRecords: Array<{ id: number; address: string; size: string }> | null;
+  headerVersion: {
+    major: number;
+    minor: number;
+    project: number;
+    build: number;
+    date: string | null;
+    company: string;
+    module: string;
+  } | null;
+  headerExtTable: Array<{ id: number; offset: string; length: string }> | null;
+  fotaPartition: { storage: number; offset: string; length: string } | null;
+  readErrors: string[];
+}
+
 export interface ReportDiagnostics {
   app: {
     version: string;
@@ -201,6 +226,8 @@ export interface ReportDiagnostics {
   device: ReportDevice | null;
   /** Present only when the iPhone identity check was run on this connection. */
   identityCheck?: ReportIdentityCheck;
+  /** Present only when the Max flash-layout check was run on this connection. */
+  maxLayout?: ReportMaxLayout;
   settings: Record<string, JsonValue> | null;
   log: ReportLogEntry[];
   errors: ReportErrorEntry[];
