@@ -1065,6 +1065,20 @@ const EN = {
   "lab.wroteBytes": "Wrote {n} bytes to {key}",
   "lab.relayedPartner": "Relayed to partner bud.",
   "lab.primaryOnly": "Primary bud only.",
+  "lab.relayNoPartner":
+    "Relay was on, but no partner bud was connected. Only the connected bud has the new value.",
+  "lab.relayMismatch":
+    "The partner bud reads back a different value, so it did not take the write. Only the connected bud has the new value.",
+  "lab.relayUnreadable":
+    "The partner bud could not be read back, so Studio can’t tell whether it took the write.",
+  "lab.relayFailed":
+    "The partner bud did not accept the relayed write. Only the connected bud has the new value.",
+  "lab.identityKeyNotice":
+    "0xFB00–0xFB24 are the iPhone identity records: serial numbers, model and the Apple mode switch. A wrong value here can stop the earbuds pairing as AirPods and is hard to undo. Read the key first and keep a note of its value. Relay to the partner bud starts off for these keys, and a value of a different length needs the key typed out. Don’t write 0xFB00 by hand.",
+  "lab.identityReadFirst": "Read {key} first: identity keys can only be written after a read.",
+  "lab.identityLengthChange":
+    "The new value is {to} bytes, but {key} held {from} bytes. Type {key} to confirm the length change.",
+  "lab.identityTypeKey": "Type {key} to confirm",
   "lab.nvkeyRejected": "Earbuds rejected the write to {key}",
   "lab.liveTransTitle": "Live Translation flag testing (865.10)",
   "lab.liveTransBody":
@@ -2664,6 +2678,15 @@ const ZH: Record<MessageKey, string> = {
   "lab.wroteBytes": "已向 {key} 写入 {n} 字节",
   "lab.relayedPartner": "已同步中继至副耳。",
   "lab.primaryOnly": "仅写入主耳。",
+  "lab.relayNoPartner": "已开启中继，但没有连接副耳。只有当前连接的耳机写入了新值。",
+  "lab.relayMismatch": "副耳回读的值与写入的不同，说明它没有接受这次写入。只有当前连接的耳机写入了新值。",
+  "lab.relayUnreadable": "无法回读副耳，因此 Studio 无法确认副耳是否接受了这次写入。",
+  "lab.relayFailed": "副耳没有接受中继写入。只有当前连接的耳机写入了新值。",
+  "lab.identityKeyNotice":
+    "0xFB00–0xFB24 是 iPhone 身份记录：序列号、型号以及苹果模式开关。这里写错值可能导致耳机无法再以 AirPods 身份配对，而且很难恢复。请先读取该键并记下当前值。这些键的“同步中继至副耳”默认关闭；如果新值的长度不同，需要手动输入键名确认。请不要手动写入 0xFB00。",
+  "lab.identityReadFirst": "请先读取 {key}：身份键必须先读取才能写入。",
+  "lab.identityLengthChange": "新值为 {to} 字节，但 {key} 原来是 {from} 字节。请输入 {key} 以确认长度变化。",
+  "lab.identityTypeKey": "输入 {key} 以确认",
   "lab.nvkeyRejected": "耳机拒绝写入 {key}",
   "lab.liveTransTitle": "865.10 实时翻译标志位研究",
   "lab.liveTransBody":

@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { asYfy, useSession, errorMessage, type LogEntry } from "../session";
-import { YFY_SETTING_ID } from "../lib/yfy";
+import { YFY_SETTING_ID, isIdentityNvkey, type CustomNvkeyWriteResult } from "../lib/yfy";
 import { fromHex, toHex, RACE_TYPE_INDICATION, RACE_TYPE_REQUEST, RACE_TYPE_RESPONSE } from "../lib/race";
 import {
   DUMP_PRESETS,
@@ -43,7 +43,53 @@ const QUICK_KEYS: Array<{ key: number; labelKey?: MessageKey; literal?: string }
 
 /** Caution shown in the inspector while a key with a known side effect is selected. */
 export function nvkeyCautionKey(key: number | null): MessageKey | null {
-  return key === 0xf204 ? "lab.f204Notice" : null;
+  if (key === 0xf204) return "lab.f204Notice";
+  if (isIdentityNvkey(key)) return "lab.identityKeyNotice";
+  return null;
+}
+
+/**
+ * Extra gate for writing an iPhone identity key (0xFB00–0xFB24) from the inspector.
+ * A community report: one 1-byte write, relayed by default, replaced the serial on both
+ * buds. Such a key must be read first, and a value of a different length than the one
+ * read needs the key id typed out.
+ */
+export function identityWriteGate(i: {
+  key: number | null;
+  lastRead: { key: number; length: number } | null;
+  newLength: number;
+  typed: string;
+}): { needsRead: boolean; needsTyped: boolean; cleared: boolean } {
+  if (!isIdentityNvkey(i.key)) return { needsRead: false, needsTyped: false, cleared: true };
+  if (!i.lastRead || i.lastRead.key !== i.key) {
+    return { needsRead: true, needsTyped: false, cleared: false };
+  }
+  if (i.lastRead.length === i.newLength) {
+    return { needsRead: false, needsTyped: false, cleared: true };
+  }
+  const want = (i.key ?? 0).toString(16).toUpperCase().padStart(4, "0");
+  const got = i.typed.trim().toUpperCase().replace(/^0X/, "");
+  return { needsRead: false, needsTyped: true, cleared: got === want };
+}
+
+/** Toast copy for a Lab NVKEY write, from what the partner really holds afterwards. */
+export function nvkeyWriteOutcome(
+  partner: CustomNvkeyWriteResult["partner"],
+): { tone: "success" | "warning"; body: MessageKey } {
+  switch (partner) {
+    case "verified":
+      return { tone: "success", body: "lab.relayedPartner" };
+    case "not-relayed":
+      return { tone: "success", body: "lab.primaryOnly" };
+    case "no-partner":
+      return { tone: "warning", body: "lab.relayNoPartner" };
+    case "mismatch":
+      return { tone: "warning", body: "lab.relayMismatch" };
+    case "unreadable":
+      return { tone: "warning", body: "lab.relayUnreadable" };
+    case "relay-failed":
+      return { tone: "warning", body: "lab.relayFailed" };
+  }
 }
 
 const DUMP_PRESET_KEYS: Record<string, { label: MessageKey; desc: MessageKey }> = {
@@ -85,10 +131,17 @@ function NvkeyInspector() {
   const [edit, setEdit] = useState("");
   const [relay, setRelay] = useState(true);
   const [armed, setArmed] = useState(false);
+  const [typedKey, setTypedKey] = useState("");
   const armTimer = useRef<number | null>(null);
 
   const key = parseNvkeyId(keyText);
   const cautionKey = nvkeyCautionKey(key);
+  const identityKey = isIdentityNvkey(key);
+  // Identity keys start with relay off: one write must not change both buds by default.
+  useEffect(() => {
+    setRelay(!identityKey);
+    setTypedKey("");
+  }, [key, identityKey]);
   const editBytes = useMemo(() => {
     if (mode === "ascii") return { ok: true as const, bytes: new TextEncoder().encode(edit) };
     try {
@@ -98,6 +151,12 @@ function NvkeyInspector() {
     }
   }, [edit, mode]);
   const hexInvalid = mode === "hex" && (!editBytes.ok || /[^0-9a-f\s]/i.test(edit.replace(/^0x/i, "")));
+  const identityGate = identityWriteGate({
+    key,
+    lastRead: read ? { key: read.key, length: read.bytes.length } : null,
+    newLength: editBytes.ok ? editBytes.bytes.length : 0,
+    typed: typedKey,
+  });
 
   useEffect(() => () => {
     if (armTimer.current !== null) window.clearTimeout(armTimer.current);
@@ -116,24 +175,26 @@ function NvkeyInspector() {
   };
 
   const doWrite = async () => {
-    if (key === null || !editBytes.ok || hexInvalid) return;
+    if (key === null || !editBytes.ok || hexInvalid || !identityGate.cleared) return;
     if (!armed) {
       setArmed(true);
       armTimer.current = window.setTimeout(() => setArmed(false), 3500);
       return;
     }
     setArmed(false);
-    const ok = await act("nvWrite", (s) => asYfy(s).yfy.writeCustomNvkey(key, editBytes.bytes, relay), {
+    const res = await act("nvWrite", (s) => asYfy(s).yfy.writeCustomNvkey(key, editBytes.bytes, relay), {
       errorTitle: `Write ${hex16(key)} failed`,
     });
-    if (ok === true) {
+    if (res?.ok) {
+      const outcome = nvkeyWriteOutcome(res.partner);
       toast({
-        tone: "success",
+        tone: outcome.tone,
         title: t("lab.wroteBytes", { n: editBytes.bytes.length, key: hex16(key) }),
-        body: relay ? t("lab.relayedPartner") : t("lab.primaryOnly"),
+        body: t(outcome.body),
       });
+      setTypedKey("");
       void doRead(key);
-    } else if (ok === false) {
+    } else if (res && !res.ok) {
       toast({ tone: "error", title: t("lab.nvkeyRejected", { key: hex16(key) }) });
     }
   };
@@ -257,6 +318,32 @@ function NvkeyInspector() {
         </span>
       </div>
 
+      {identityGate.needsRead && (
+        <p className="mt-3 text-[12.5px] text-warn" data-identity-needs-read>
+          {t("lab.identityReadFirst", { key: hex16(key ?? 0) })}
+        </p>
+      )}
+      {identityGate.needsTyped && (
+        <label className="mt-3 block text-[12.5px] text-ink-2" data-identity-typed>
+          {t("lab.identityLengthChange", {
+            from: read?.bytes.length ?? 0,
+            to: editBytes.ok ? editBytes.bytes.length : 0,
+            key: hex16(key ?? 0),
+          })}
+          <input
+            className="input mt-1.5 !w-[160px] font-mono uppercase"
+            value={typedKey}
+            spellCheck={false}
+            aria-label={t("lab.identityTypeKey", { key: hex16(key ?? 0) })}
+            placeholder={hex16(key ?? 0)}
+            onChange={(e) => {
+              setTypedKey(e.target.value);
+              setArmed(false);
+            }}
+          />
+        </label>
+      )}
+
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <label className="flex flex-1 items-center gap-3 text-[13px] text-ink-2">
           <Switch label={t("lab.relayPartner")} checked={relay} onChange={setRelay} />
@@ -266,7 +353,7 @@ function NvkeyInspector() {
           variant={armed ? "danger" : "secondary"}
           icon={armed ? TriangleAlert : undefined}
           loading={pending.nvWrite}
-          disabled={!yfyReady || key === null || hexInvalid || !editBytes.ok}
+          disabled={!yfyReady || key === null || hexInvalid || !editBytes.ok || !identityGate.cleared}
           onClick={() => void doWrite()}
         >
           {armed ? t("lab.clickAgainWrite", { key: hex16(key ?? 0) }) : t("common.write")}

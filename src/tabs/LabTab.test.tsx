@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider, MESSAGES } from "../i18n";
 import { YFY_NVKEY } from "../lib/yfy";
-import { LabTab, nvkeyCautionKey } from "./LabTab";
+import { LabTab, identityWriteGate, nvkeyCautionKey, nvkeyWriteOutcome } from "./LabTab";
 
 const state = vi.hoisted(() => ({
   session: null,
@@ -48,5 +48,55 @@ describe("Lab tab NVKEY 0xF204", () => {
       /AAC codec switch.*not the multipoint.*drops the earbuds to the SBC codec.*two-step confirmation/,
     );
     expect(MESSAGES.zh["lab.f204Notice"]).toMatch(/AAC.*SBC/);
+  });
+});
+
+describe("Lab NVKEY inspector: identity keys 0xFB00–0xFB24", () => {
+  it("cautions on every identity key and only those", () => {
+    for (const key of [0xfb00, 0xfb01, 0xfb17, 0xfb24]) {
+      expect(nvkeyCautionKey(key), key.toString(16)).toBe("lab.identityKeyNotice");
+    }
+    expect(nvkeyCautionKey(0xfaff)).toBeNull();
+    expect(nvkeyCautionKey(0xfb25)).toBeNull();
+    expect(MESSAGES.en["lab.identityKeyNotice"]).toMatch(/0xFB00–0xFB24.*Relay.*off.*typed/);
+    expect(MESSAGES.zh["lab.identityKeyNotice"]).toMatch(/0xFB00–0xFB24/);
+  });
+
+  it("needs a read first, and the key typed out when the length changes", () => {
+    const serialRead = { key: 0xfb01, length: 10 };
+    // The community report: a 1-byte value written to the 10-byte serial.
+    expect(identityWriteGate({ key: 0xfb01, lastRead: null, newLength: 1, typed: "" })).toEqual({
+      needsRead: true,
+      needsTyped: false,
+      cleared: false,
+    });
+    expect(
+      identityWriteGate({ key: 0xfb01, lastRead: { key: 0xfc06, length: 10 }, newLength: 10, typed: "" })
+        .needsRead,
+    ).toBe(true);
+    expect(identityWriteGate({ key: 0xfb01, lastRead: serialRead, newLength: 1, typed: "" })).toEqual({
+      needsRead: false,
+      needsTyped: true,
+      cleared: false,
+    });
+    expect(identityWriteGate({ key: 0xfb01, lastRead: serialRead, newLength: 1, typed: "0xfb00" }).cleared).toBe(false);
+    for (const typed of ["0xFB01", "fb01", " FB01 "]) {
+      expect(identityWriteGate({ key: 0xfb01, lastRead: serialRead, newLength: 1, typed }).cleared, typed).toBe(true);
+    }
+    // Same length: the usual two-step confirmation is enough.
+    expect(identityWriteGate({ key: 0xfb01, lastRead: serialRead, newLength: 10, typed: "" }).cleared).toBe(true);
+    // Other keys are not gated.
+    expect(identityWriteGate({ key: 0xf204, lastRead: null, newLength: 1, typed: "" }).cleared).toBe(true);
+  });
+
+  it("only says the partner was written when it reads back the value", () => {
+    expect(nvkeyWriteOutcome("verified")).toEqual({ tone: "success", body: "lab.relayedPartner" });
+    expect(nvkeyWriteOutcome("not-relayed").body).toBe("lab.primaryOnly");
+    for (const p of ["no-partner", "mismatch", "unreadable", "relay-failed"] as const) {
+      const o = nvkeyWriteOutcome(p);
+      expect(o.tone, p).toBe("warning");
+      expect(o.body, p).not.toBe("lab.relayedPartner");
+      expect(MESSAGES.zh[o.body], p).toBeTruthy();
+    }
   });
 });

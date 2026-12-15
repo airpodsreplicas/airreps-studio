@@ -792,6 +792,31 @@ function decodeName(bytes: Uint8Array | null): string | null {
   return new TextDecoder().decode(bytes).replace(/\0+$/, "").trim() || null;
 }
 
+/** iPhone identity records (serials, model, Apple mode switch): 0xFB00–0xFB24. */
+export function isIdentityNvkey(key: number | null | undefined): boolean {
+  return typeof key === "number" && key >= 0xfb00 && key <= 0xfb24;
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * A Lab NVKEY write. `partner`:
+ * - `not-relayed`: relay was off (or the connected bud refused, `ok: false`);
+ * - `no-partner`: relay was on but no partner bud was connected;
+ * - `verified`: the partner reads back the written value;
+ * - `mismatch`: the partner reads back something else;
+ * - `unreadable`: the partner could not be read back;
+ * - `relay-failed`: the partner refused or did not answer the relayed write.
+ */
+export interface CustomNvkeyWriteResult {
+  ok: boolean;
+  partner: "not-relayed" | "no-partner" | "verified" | "mismatch" | "unreadable" | "relay-failed";
+}
+
 export class YfyDevice {
   private requiresAppleName = false;
   private verifiedYfy = false;
@@ -1430,26 +1455,44 @@ export class YfyDevice {
     return this.race.readNvkey(nvkey);
   }
 
+  /**
+   * Write one NVKEY on the connected bud and, when asked, relay the write to the partner.
+   * A relayed write is read back from the partner, so the result says what the partner
+   * really holds instead of assuming the relay worked.
+   */
   async writeCustomNvkey(
     nvkey: number,
     value: Uint8Array,
     relayToPeer = true,
-  ): Promise<boolean> {
+  ): Promise<CustomNvkeyWriteResult> {
     this.assertVerified();
     const ok = await this.race.writeNvkey(nvkey, value);
-    if (!ok) return false;
-    if (relayToPeer) {
-      const peer = await this.race.getPeerDestination();
-      if (peer) {
-        await this.race.relayFrame(
-          buildWriteNvkeyFrame(nvkey, value),
-          peer,
-          RACE_CMD.NVKEY_WRITE,
-          2000,
-        );
-      }
+    if (!ok) return { ok: false, partner: "not-relayed" };
+    if (!relayToPeer) return { ok: true, partner: "not-relayed" };
+    const peer = await this.race.getPeerDestination();
+    if (!peer) return { ok: true, partner: "no-partner" };
+    let relayFailed = false;
+    try {
+      await this.race.relayFrame(
+        buildWriteNvkeyFrame(nvkey, value),
+        peer,
+        RACE_CMD.NVKEY_WRITE,
+        2000,
+      );
+    } catch {
+      relayFailed = true;
     }
-    return true;
+    let readBack: Uint8Array | null;
+    try {
+      readBack = await this.race.readPeerNvkey(nvkey, peer, 2500, {
+        privateReply: isIdentityNvkey(nvkey),
+      });
+    } catch {
+      return { ok: true, partner: relayFailed ? "relay-failed" : "unreadable" };
+    }
+    if (readBack && bytesEqual(readBack, value)) return { ok: true, partner: "verified" };
+    if (!readBack) return { ok: true, partner: relayFailed ? "relay-failed" : "unreadable" };
+    return { ok: true, partner: relayFailed ? "relay-failed" : "mismatch" };
   }
 
   /**

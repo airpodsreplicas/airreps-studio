@@ -87,3 +87,38 @@ describe("TB switching", () => {
     await race.close();
   });
 });
+
+describe("Lab NVKEY write relay", () => {
+  it("reads the partner back after a relayed write and reports what it holds", async () => {
+    const { transport, dev, race } = setup();
+    await dev.handshakeAndRead();
+    const serial = new TextEncoder().encode("D499MQFGQ1");
+    expect(await dev.writeCustomNvkey(YFY_NVKEY.SERIAL_MAIN, serial, true)).toEqual({
+      ok: true,
+      partner: "verified",
+    });
+    expect(transport.peerNvkeys.get(YFY_NVKEY.SERIAL_MAIN)).toEqual(serial);
+
+    // The relay is ACKed but the partner keeps its old value.
+    const relay = race.relayFrame.bind(race);
+    const spy = vi.spyOn(race, "relayFrame").mockImplementation(async (...args) =>
+      args[2] === RACE_CMD.NVKEY_WRITE ? null : relay(...args));
+    expect(await dev.writeCustomNvkey(YFY_NVKEY.SERIAL_MAIN, new Uint8Array([1]), true)).toEqual({
+      ok: true,
+      partner: "mismatch",
+    });
+    spy.mockRestore();
+
+    // Relay off: the partner is not touched.
+    const before = transport.peerNvkeys.get(YFY_NVKEY.SERIAL_MAIN);
+    expect(await dev.writeCustomNvkey(YFY_NVKEY.SERIAL_MAIN, serial, false)).toEqual({
+      ok: true,
+      partner: "not-relayed",
+    });
+    expect(transport.peerNvkeys.get(YFY_NVKEY.SERIAL_MAIN)).toEqual(before);
+
+    vi.spyOn(race, "getPeerDestination").mockResolvedValue(null);
+    expect((await dev.writeCustomNvkey(YFY_NVKEY.SERIAL_MAIN, serial, true)).partner).toBe("no-partner");
+    await race.close();
+  });
+});
