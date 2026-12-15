@@ -1365,7 +1365,9 @@ export function HrFotaCard({
                       ? t(
                           boardVerdict.kind === "not-hr"
                             ? "hrFota.boardNotHr"
-                            : "hrFota.boardTwoBoards",
+                            : boardVerdict.kind === "other-family"
+                              ? "hrFota.boardOtherFamily"
+                              : "hrFota.boardTwoBoards",
                         )
                       : boardOk
                         ? t("hrFota.boardConfirmedByYou", {

@@ -305,6 +305,10 @@ const EN = {
   "hero.huilianUnknownModelNoCode": "Huilian earbuds",
   "hero.huilianUnknownNote":
     "Studio doesn’t recognise this model code yet, so it shows no specific model and offers no catalog firmware for it. Please send a problem report so it can be added.",
+  "hero.hrUnknownModel": "HR earbuds ({code})",
+  "hero.hrUnknownModelNoCode": "HR earbuds",
+  "hero.hrUnknownNote":
+    "Studio doesn’t recognise this HR board profile yet, so it shows no specific model and offers no catalog firmware for it. Please send a problem report so it can be added.",
   "hero.built": "Built",
   "hero.mac": "MAC",
   "hero.showCompat": "Show compatibility",
@@ -1222,6 +1226,8 @@ const EN = {
     "The two files are catalog builds for different boards. Load a matching pair.",
   "hrFota.boardNotHr":
     "This file is a catalog build for a different product, not HR firmware. It cannot be flashed here.",
+  "hrFota.boardOtherFamily":
+    "This file is a catalog build for another HR board line, not for these earbuds. It cannot be flashed here.",
   "hrFota.boardNeedsConfirm":
     "Not confirmed for this board. Read the warning below.",
   "hrFota.boardConfirmedByYou":
@@ -1910,6 +1916,10 @@ const ZH: Record<MessageKey, string> = {
   "hero.huilianUnknownModelNoCode": "慧联耳机",
   "hero.huilianUnknownNote":
     "Studio 还无法识别这个型号代码，因此不会显示具体型号，也不会为它提供固件库中的固件。请提交一份问题报告，以便我们添加。",
+  "hero.hrUnknownModel": "HR 耳机（{code}）",
+  "hero.hrUnknownModelNoCode": "HR 耳机",
+  "hero.hrUnknownNote":
+    "Studio 还无法识别这个 HR 主板配置，因此不会显示具体型号，也不会为它提供固件库中的固件。请提交一份问题报告，以便我们添加。",
   "hero.built": "编译",
   "hero.mac": "MAC",
   "hero.showCompat": "查看支持机型",
@@ -2795,6 +2805,8 @@ const ZH: Record<MessageKey, string> = {
     "两个文件是固件库中不同主板的版本，请载入配套的一对。",
   "hrFota.boardNotHr":
     "此文件是固件库中其他产品的版本，不是 HR 固件，不能在这里刷入。",
+  "hrFota.boardOtherFamily":
+    "此文件是固件库中另一条 HR 主板系列的版本，不适用于这副耳机，不能在这里刷入。",
   "hrFota.boardNeedsConfirm": "尚未确认适用于当前主板，请阅读下方警告。",
   "hrFota.boardConfirmedByYou": "Studio 未能验证。你已输入 {token} 确认。",
   "hrFota.boardConfirmTitle": "Studio 无法确认此文件适用于你的耳机",

@@ -41,7 +41,7 @@ import {
   requireBatteryLevels,
   requireProjectMatch,
 } from "./fota";
-import type { HrClient, HrDeviceInfo, HrSettings } from "./hr";
+import { hrIcForChipCode, type HrClient, type HrDeviceInfo, type HrSettings } from "./hr";
 
 /** Airoha RACE SPP UUID opened by BullSuper `BtOtaManager.AIROHA_SPP_UUID` for OTA. */
 export const HR_RACE_SPP_UUID = "00000000-0000-0000-0099-aabbccddeeff";
@@ -160,7 +160,12 @@ export type HrBoardVerdict =
    * - `not-hr`: a package is a catalog image for another product family, or one that
    *   is withheld.
    */
-  | { status: "blocked"; kind: "two-boards" | "not-hr"; reason: string }
+  | {
+      status: "blocked";
+      /** - `other-family`: a catalog image for another HR board line (e.g. A5G on A6E). */
+      kind: "two-boards" | "not-hr" | "other-family";
+      reason: string;
+    }
   /**
    * Studio cannot show that the package fits the connected board. The owner may still
    * proceed by typing `token`, which names the board they take responsibility for.
@@ -179,6 +184,23 @@ export type HrBoardVerdict =
       connectedDeviceType: string | null;
       reason: string;
     };
+
+/**
+ * HR board line: the first three `VER=` / `deviceType` segments, e.g. `A5G_BY_G23` from
+ * `A5G_BY_G23_M03_EQ2_012_20250715_L` or `A6E_BY_G02` from `A6E_BY_G02_A6F_ST`. Boards of
+ * one line share a chip; different lines can use different silicon (A5G is AB1562AE, A6E is
+ * AB1563E). `null` when there is no profile, or the string starts with a chip code
+ * (`03E_HR_V53_…`) instead.
+ */
+export function hrProfileFamily(profile: string | null | undefined): string | null {
+  const parts = (profile ?? "")
+    .trim()
+    .toUpperCase()
+    .split("_")
+    .filter((p) => p.length > 0);
+  if (parts.length < 3 || hrIcForChipCode(parts[0])) return null;
+  return parts.slice(0, 3).join("_");
+}
 
 function sameBoard(a: string | null | undefined, b: string | null | undefined) {
   return Boolean(a && b && a.trim().toUpperCase() === b.trim().toUpperCase());
@@ -214,8 +236,26 @@ export function assessHrBoard(
       };
     }
   }
-  if (gate.source === "demo") return { status: "verified", via: "demo" };
   const connected = gate.connectedDeviceType?.trim() || null;
+  // A catalog image for another board line is never right, whatever is typed and wherever
+  // the file came from: A5G iOS 27 patches must not reach an A6E (AB1563E) board.
+  const connectedFamily = hrProfileFamily(connected);
+  if (connectedFamily && gate.source !== "demo") {
+    for (const pkg of pkgs) {
+      if (!pkg.sha256Valid) continue;
+      const hash = pkg.computedSha256.toLowerCase();
+      const known = gate.knownImages.find((k) => k.sha256.toLowerCase() === hash);
+      const family = hrProfileFamily(known?.deviceType);
+      if (known && family && family !== connectedFamily) {
+        return {
+          status: "blocked",
+          kind: "other-family",
+          reason: `This file is the catalog build "${known.label}" for ${known.deviceType}, a different board line from the earbuds (${connected}). It cannot be flashed onto them.`,
+        };
+      }
+    }
+  }
+  if (gate.source === "demo") return { status: "verified", via: "demo" };
   if (gate.source === "vendor-lookup" && connected) {
     return { status: "verified", via: "vendor-lookup" };
   }
