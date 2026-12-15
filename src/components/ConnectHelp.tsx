@@ -268,7 +268,16 @@ export function ConnectFailureView({
         <div className="font-medium">{t(guidance.title)}</div>
         <p className="mt-0.5 text-[13px]">{t(guidance.summary)}</p>
         {offerShowAll && (
-          <p className="mt-1.5 text-[12.5px] text-ink-2">{t("connect.filteredMissed")}</p>
+          <>
+            <p className="mt-1.5 text-[12.5px] text-ink-2">{t("connect.filteredMissed")}</p>
+            {/* The likeliest fix comes first, before the checklist and the longer steps. */}
+            <GuidanceActions
+              actions={guidance.actions}
+              attempted={connectFailure.transport}
+              offerShowAll
+              bleScan={connectFailure.bleScan}
+            />
+          </>
         )}
         {iosChecklist && <IosConnectChecklist className="mt-3" showWhy={false} />}
 
@@ -296,12 +305,13 @@ export function ConnectFailureView({
           />
         )}
 
-        <GuidanceActions
-          actions={guidance.actions}
-          attempted={connectFailure.transport}
-          offerShowAll={offerShowAll}
-          bleScan={connectFailure.bleScan}
-        />
+        {!offerShowAll && (
+          <GuidanceActions
+            actions={guidance.actions}
+            attempted={connectFailure.transport}
+            bleScan={connectFailure.bleScan}
+          />
+        )}
 
         {connectFailure.detail && (
           <div className="mt-3.5 border-t border-white/10 pt-2.5">
