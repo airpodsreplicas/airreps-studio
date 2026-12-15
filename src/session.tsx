@@ -800,7 +800,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             transport: kind,
             reason: isUserCancel(e)
               ? "picker-dismissed"
-              : classifyConnectError(e, linkOpened),
+              : classifyConnectError(e, linkOpened, host.os),
             detail: isUserCancel(e) ? "" : errorMessage(e),
           });
           // On a Mac the guidance leads to the Bridge, so find out whether it is running.

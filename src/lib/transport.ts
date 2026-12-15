@@ -27,6 +27,7 @@ import { COMMUNITY_FIRMWARES } from "./models";
 import {
   BRAVE_WEB_BLUETOOTH_FLAG,
   ConnectError,
+  bareNumericRejectionCode,
   detectHostOs,
   type HostOs,
 } from "./connectGuidance";
@@ -605,10 +606,24 @@ export class WebBluetoothRaceTransport implements ByteTransport {
     // connected pair may advertise no name at all. A filtered chooser would then be empty
     // for supported earbuds with no way out, which is worse than a noisy list. The noise
     // ("Unknown or unsupported device" rows) is explained by `connectGuidance()` instead.
-    const device = await bt.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
-    });
+    let device: Awaited<ReturnType<NavigatorBluetoothLike["requestDevice"]>>;
+    try {
+      device = await bt.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
+      });
+    } catch (e) {
+      // Bluefy (iOS) rejects with a bare number, not a NotFoundError, when its list closes
+      // without a usable device. Keep the raw code for the report.
+      const code = os === "ios" ? bareNumericRejectionCode(e) : null;
+      if (code !== null) {
+        throw new ConnectError(
+          "ble-nothing-found",
+          `The Bluetooth device list closed without a usable device (Bluefy code ${code}).`,
+        );
+      }
+      throw e;
+    }
     if (!secondary && activeGlobalTransport) {
       try {
         await activeGlobalTransport.close();

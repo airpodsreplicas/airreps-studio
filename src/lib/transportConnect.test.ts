@@ -18,6 +18,12 @@ const MAC = {
   userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
   maxTouchPoints: 0,
 };
+const IPHONE_BLUEFY = {
+  platform: "iPhone",
+  userAgent:
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Bluefy/3.9.3",
+  maxTouchPoints: 5,
+};
 const WINDOWS = {
   platform: "Win32",
   userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
@@ -131,6 +137,20 @@ describe("connect failures carry their reason", () => {
     expect(classifyConnectError(onWindows)).toBe("ble-connect");
     expect((onWindows as Error).message).toContain("pairing mode");
     expect((onWindows as Error).message).not.toMatch(/macOS|Bridge/);
+  });
+
+  it("turns Bluefy's bare numeric rejection into iOS guidance and keeps the code", async () => {
+    vi.stubGlobal("navigator", {
+      ...IPHONE_BLUEFY,
+      bluetooth: {
+        requestDevice: async () => {
+          throw "2";
+        },
+      },
+    });
+    const e = await failure(() => WebBluetoothRaceTransport.connect());
+    expect(classifyConnectError(e)).toBe("ble-nothing-found");
+    expect((e as Error).message).toContain("Bluefy code 2");
   });
 
   it("tells a device without either control service apart from a stalled discovery", async () => {

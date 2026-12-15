@@ -315,6 +315,17 @@ describe("collectDiagnostics with a connected device", () => {
     expect(ab1562.flags.fotaProtocol).toBe("ab1562");
   });
 
+  it("keeps the raw Bluefy code of an iOS connect failure", () => {
+    const { diagnostics } = collectDiagnostics(
+      input({
+        session: null,
+        connectError:
+          "The Bluetooth device list closed without a usable device (Bluefy code 2).",
+      }),
+    );
+    expect(diagnostics.connection.lastError).toContain("Bluefy code 2");
+  });
+
   it("flags demo sessions", () => {
     const { diagnostics } = collectDiagnostics(
       input({ session: yfySession({ kind: "demo", demoProfile: "865.8" }) }),

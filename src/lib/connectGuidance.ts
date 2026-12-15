@@ -142,6 +142,11 @@ export type ConnectFailureReason =
   | "ble-connect"
   /** The chosen BLE device has neither the Airoha nor the Huilian control service. */
   | "ble-no-service"
+  /**
+   * iOS (Bluefy): the device list closed with a bare numeric code instead of a
+   * `NotFoundError`, i.e. nothing usable was found or picked.
+   */
+  | "ble-nothing-found"
   /** The macOS Bridge is running but sees no connected earbuds. */
   | "bridge-no-devices"
   /** The browser has no usable API for this transport. */
@@ -205,20 +210,54 @@ export function isChooserDismissal(e: unknown): boolean {
 }
 
 /**
+ * The code when a rejection is nothing but a number: Bluefy on iOS rejects
+ * `requestDevice()` with a bare `"2"` (or similar) instead of a `NotFoundError` when its
+ * list closes without a usable device. `null` for anything else.
+ */
+export function bareNumericRejectionCode(e: unknown): string | null {
+  if (typeof e === "number" && Number.isFinite(e)) return String(e);
+  const text =
+    typeof e === "string"
+      ? e
+      : e && typeof e === "object" && "message" in e
+        ? String((e as { message: unknown }).message)
+        : null;
+  const m = text === null ? null : /^\s*(-?\d{1,6})\s*$/.exec(text);
+  return m ? m[1] : null;
+}
+
+/**
  * Work out why a connect attempt failed.
  * `linkOpened` is true once the transport was up and the chipset handshakes had started.
+ * `os` lets an iOS (Bluefy) bare-numeric rejection count as "nothing usable was found".
  */
 export function classifyConnectError(
   e: unknown,
   linkOpened = false,
+  os?: HostOs,
 ): ConnectFailureReason {
   if (e instanceof ConnectError) return e.reason;
   const message = messageOf(e);
   if (isBluetoothGloballyDisabledMessage(message)) return "ble-disabled";
   if (isBluetoothUnavailableMessage(message)) return "ble-unavailable";
   if (isChooserDismissal(e)) return "picker-dismissed";
+  if (os === "ios" && !linkOpened && bareNumericRejectionCode(e) !== null) {
+    return "ble-nothing-found";
+  }
   return linkOpened ? "handshake" : "unknown";
 }
+
+/**
+ * What to know before connecting on an iPhone or iPad: shown on the connect panel (in
+ * Bluefy and in the no-Web-Bluetooth card) and in iOS connect guidance.
+ */
+export const IOS_CONNECT_PREP: readonly MessageKey[] = [
+  "guide.iosNoSystemLink",
+  "guide.iosDisconnectFirst",
+  "guide.iosPickName",
+  "guide.iosHrComputer",
+  "guide.iosNoBtBrowsers",
+];
 
 export type ConnectAction = "serial" | "ble" | "bridge";
 
@@ -432,23 +471,29 @@ function bleGuidance(i: ConnectGuidanceInput): ConnectGuidance {
     desktop && i.serialSupported ? ["ble", "serial"] : ["ble"];
   const base = { bridge: "hidden", braveFlag: false, actions } as const;
   /** Platform preamble: what the phone or tablet needs before the list can fill. */
+  const ios = i.os === "ios";
   const mobilePrep: MessageKey[] =
     i.os === "android"
       ? ["guide.androidPerms", "guide.androidBuds"]
-      : i.os === "ios"
-        ? ["guide.iosBluefy", "guide.stepBudsOut", "guide.stepCloseApps"]
+      : ios
+        ? [...IOS_CONNECT_PREP, "guide.stepCloseApps"]
         : [];
 
   switch (i.reason) {
     case "picker-dismissed":
+    case "ble-nothing-found":
       return {
         ...base,
         tone: "hint",
         title: "guide.pickerTitle",
-        summary: "guide.blePickerSummary",
+        summary:
+          i.reason === "ble-nothing-found"
+            ? "guide.iosNothingFoundSummary"
+            : "guide.blePickerSummary",
         steps: dedupe([
           ...mobilePrep,
-          "guide.bleStepName",
+          // iOS already says to pick the named row.
+          ...(ios ? [] : (["guide.bleStepName"] as MessageKey[])),
           "guide.bleStepPairingMode",
           "guide.bleStepChipsets",
           ...serialAlt,
@@ -489,7 +534,7 @@ function bleGuidance(i: ConnectGuidanceInput): ConnectGuidance {
         tone: "error",
         title: "connect.couldntConnect",
         summary: "guide.unsupportedSummary",
-        steps: [i.os === "ios" ? "guide.iosBluefy" : "guide.useChromeEdge"],
+        steps: ios ? ["guide.iosBluefy", ...IOS_CONNECT_PREP] : ["guide.useChromeEdge"],
         actions: desktop && i.serialSupported ? ["serial"] : [],
       };
     default:

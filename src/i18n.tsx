@@ -247,6 +247,19 @@ const EN = {
     "Take both earbuds out of the case and close FlyCC / StarFun on this phone.",
   "guide.iosBluefy":
     "On iPhone and iPad only the Bluefy browser can use Bluetooth. Safari and Chrome cannot.",
+  "guide.iosNoSystemLink":
+    "This page can’t use the iPhone’s own connection to the earbuds. Bluefy has to reach them separately, over Bluetooth LE.",
+  "guide.iosDisconnectFirst":
+    "Take the earbuds out of the case, then disconnect them in iOS Settings → Bluetooth (tap ⓘ, then Disconnect) before you tap Connect.",
+  "guide.iosPickName":
+    "In Bluefy’s list, pick the row with the earbuds’ name, not an “Unknown” row.",
+  "guide.iosHrComputer":
+    "HR (BullSuper) earbuds need a computer with Chrome or Edge.",
+  "guide.iosNoBtBrowsers":
+    "Safari, Chrome and Firefox on iPhone and iPad have no Bluetooth at all. Only Bluefy does.",
+  "guide.iosNothingFoundSummary":
+    "Bluefy closed its list without finding earbuds it could use. On iPhone and iPad this usually means the earbuds are still connected to the phone or in the case, so they can’t be reached over Bluetooth LE.",
+  "connect.iosPrepTitle": "Before you connect on iPhone or iPad",
   "guide.bleUnavailableSummary":
     "The browser could not use Bluetooth, so no device list was shown.",
   "guide.btOn": "Make sure Bluetooth is switched on.",
@@ -1862,6 +1875,18 @@ const ZH: Record<MessageKey, string> = {
     "将左右耳机从充电盒中取出，并关闭这部手机上的 FlyCC / StarFun。",
   "guide.iosBluefy":
     "在 iPhone 和 iPad 上只有 Bluefy 浏览器可以使用蓝牙，Safari 和 Chrome 都不行。",
+  "guide.iosNoSystemLink":
+    "此页面无法使用 iPhone 自身与耳机的连接。Bluefy 必须另外通过低功耗蓝牙 (BLE) 连接耳机。",
+  "guide.iosDisconnectFirst":
+    "先把耳机从充电盒中取出，然后在 iOS 设置 → 蓝牙中断开耳机（点 ⓘ，再点“断开连接”），再点“连接”。",
+  "guide.iosPickName":
+    "在 Bluefy 的列表中选择显示耳机名称的那一行，不要选“Unknown”（未知）行。",
+  "guide.iosHrComputer": "洛达 HR (BullSuper) 耳机需要使用装有 Chrome 或 Edge 的电脑。",
+  "guide.iosNoBtBrowsers":
+    "iPhone 和 iPad 上的 Safari、Chrome 和 Firefox 都完全无法使用蓝牙，只有 Bluefy 可以。",
+  "guide.iosNothingFoundSummary":
+    "Bluefy 关闭了列表，没有找到可用的耳机。在 iPhone 和 iPad 上，这通常表示耳机仍连接着手机或还在充电盒里，因此无法通过低功耗蓝牙 (BLE) 连接。",
+  "connect.iosPrepTitle": "在 iPhone 或 iPad 上连接之前",
   "guide.bleUnavailableSummary": "浏览器无法使用蓝牙，因此没有显示设备列表。",
   "guide.btOn": "确认蓝牙已打开。",
   "guide.btPermission":
