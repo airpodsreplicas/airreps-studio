@@ -71,7 +71,7 @@ If the connection fails or the device list is empty, Studio shows the next steps
 3. **TigerBuilder (Airoha)** supports controls, ANC, 10-band EQ, popup, Pro Live Tuning, and BLE firmware updates *(~15–20 min over BLE vs ~8 min on desktop RFCOMM)*; **Huilian** has a BLE controls/settings path that has not been tested on hardware yet. *(HR BullSuper primary AT controls require desktop Classic SPP.)*
 
 ### iPhone / iPad (via Bluefy — experimental, no computer needed)
-Apple blocks Web Bluetooth in Safari and all standard iOS browsers. If you don't have a computer, install the free **[Bluefy – Web BLE Browser](https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055)** from the App Store, open `studio.airpodsreplicas.com` inside Bluefy, and tap **Connect via BLE (Beta)** *(experimental — keep the screen awake while flashing; desktop Chrome/Edge is still recommended when available)*.
+Apple blocks Web Bluetooth in Safari and all standard iOS browsers. If you don't have a computer, install the free **[Bluefy – Web BLE Browser](https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055)** from the App Store, open `studio.airpodsreplicas.com` inside Bluefy, and tap **Connect via BLE (Beta)**. Controls, EQ and the other tabs work this way. **Firmware updates are blocked on iPhone and iPad**: an update over BLE from iOS stalled part-way in a field report, after which the earbuds would not connect to Studio again until reset, so use Chrome or Edge on a computer to flash.
 
 > **Offline tools:** The 10-band Equalizer, Acoustic Sound Check Lab, and Firmware catalog work in any modern browser even without earbuds connected.
 

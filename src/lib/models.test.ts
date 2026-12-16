@@ -202,10 +202,22 @@ describe("firmware catalog honesty", () => {
     }
   });
 
+  it("never recommends a build whose own advisory says it is unconfirmed on hardware", () => {
+    const unconfirmed = new Set(["emulationOnly", "icloudBetaUnconfirmed"]);
+    for (const fw of COMMUNITY_FIRMWARES) {
+      if (fw.advisories?.some((a) => unconfirmed.has(a))) {
+        expect(fw.recommended, fw.id).toBeFalsy();
+      }
+    }
+  });
+
   it("flags S605 ULTRA as emulation-only and lists its directional volume clicks", () => {
     const s605 = entry("s605-605.27-ultra");
     expect(s605.experimental).toBe(true);
     expect(s605.advisories).toContain("emulationOnly");
+    // A build nobody has flashed on hardware must not carry the "Recommended" badge or sit
+    // in the Recommended group above the official stock build.
+    expect(s605.recommended).toBeFalsy();
     expect(s605.notes).toMatch(/directional up\/down volume clicks/i);
     expect(s605.features).toContain("Directional up/down volume clicks");
     expect(s605.chimePreviews?.map((c) => c.label)).toEqual(

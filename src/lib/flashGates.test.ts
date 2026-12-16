@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   assignLeftRightImages,
   deviceProjectForChipCheck,
+  isBleFlashOnIos,
   isDualCupProject,
   isPackageChipAccepted,
   planYfyFlash,
@@ -16,6 +17,7 @@ import {
   parseFotaPackage,
   resolveDeviceChipFamily,
 } from "./fota";
+import { MESSAGES } from "../i18n";
 import { resolveModel } from "../util";
 
 const base: YfyFlashPlanInput = {
@@ -70,6 +72,57 @@ describe("TigerBuilder flash routing gates", () => {
         hasLeftRightPair: true,
       }),
     ).toEqual({ ok: true, route: "left-right-pair", dualCup: false });
+  });
+
+  it("refuses a firmware write over Web Bluetooth from an iPhone or iPad", () => {
+    const iphoneBle = {
+      ...base,
+      deviceProject: "S605",
+      packageProject: "S605",
+      pkg: { version: "V310.1.605.27.ULTRA.v1.5.0", targetBoard: null },
+      transport: "webbluetooth" as const,
+      hostOs: "ios" as const,
+    };
+    const plan = planYfyFlash(iphoneBle);
+    expect(plan).toMatchObject({ ok: false, refusal: "ble-ios" });
+    expect(isBleFlashOnIos(iphoneBle)).toBe(true);
+    // The refusal comes first: a loaded official image over BLE on iOS is refused too, and so
+    // is a left/right pair or a withheld build.
+    expect(
+      planYfyFlash({ ...iphoneBle, hasLeftRightPair: true }),
+    ).toMatchObject({ refusal: "ble-ios" });
+    expect(
+      planYfyFlash({ ...iphoneBle, packageWithheld: true }),
+    ).toMatchObject({ refusal: "ble-ios" });
+    for (const locale of ["en", "zh"] as const) {
+      expect(MESSAGES[locale]["firmware.gateBleIos"].length).toBeGreaterThan(20);
+      expect(MESSAGES[locale]["firmware.checkTransport"]).toBeTruthy();
+      expect(MESSAGES[locale]["firmware.transportBleIosDetail"]).toBeTruthy();
+    }
+    expect(MESSAGES.en["firmware.gateBleIos"]).toMatch(/computer/i);
+  });
+
+  it("feeds the firmware tab's plan from the live transport and host", () => {
+    const tab = fs.readFileSync("src/tabs/FirmwareTab.tsx", "utf8");
+    expect(tab).toMatch(/transport: yfy\?\.kind \?\? null,\s+hostOs: detectHostOs\(\),/);
+    // The refusal is part of `allOk`, so the Flash button cannot enable around it.
+    expect(tab).toMatch(/flashPlan\.ok &&\s+layoutGuardOk/);
+    expect(tab).toMatch(/refusal === "ble-ios"/);
+  });
+
+  it("does not refuse other transports and hosts for the same image", () => {
+    const ok = { ok: true, route: "tws", dualCup: false };
+    // Computer over Web Serial or the macOS Bridge.
+    expect(planYfyFlash({ ...base, transport: "webserial", hostOs: "windows" })).toEqual(ok);
+    expect(planYfyFlash({ ...base, transport: "bridge", hostOs: "macos" })).toEqual(ok);
+    // BLE from a computer or an Android phone is still allowed (documented in the README).
+    expect(planYfyFlash({ ...base, transport: "webbluetooth", hostOs: "windows" })).toEqual(ok);
+    expect(planYfyFlash({ ...base, transport: "webbluetooth", hostOs: "android" })).toEqual(ok);
+    // The demo session on an iPhone never reaches a device.
+    expect(planYfyFlash({ ...base, transport: "demo", hostOs: "ios" })).toEqual(ok);
+    // An iPhone with a transport that is not BLE, or an unknown transport, is not this refusal.
+    expect(planYfyFlash({ ...base, transport: null, hostOs: "ios" })).toEqual(ok);
+    expect(isBleFlashOnIos({ transport: "webbluetooth", hostOs: null })).toBe(false);
   });
 
   it("refuses a single side-specific file on dual AB156x buds", () => {

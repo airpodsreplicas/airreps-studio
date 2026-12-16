@@ -899,8 +899,10 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     version: "V310.1.605.27.ULTRA.v1.5.0 (iCloud Connect + Popup + Chimes)",
     chip: "AB1571AM_Earbuds",
     channel: "community-mod",
-    recommended: true,
-    // Checked in an emulator only. No test on real S605 earbuds is on record.
+    // Checked in an emulator only. No test on real S605 earbuds is on record, and the first
+    // field attempt (2026-12-15, over BLE from an iPhone) stalled in the page writes before
+    // the build was ever installed, so it says nothing about the image itself. Not
+    // `recommended` until a desktop flash on real S605 earbuds is confirmed.
     experimental: true,
     advisories: ["emulationOnly"],
     notes:

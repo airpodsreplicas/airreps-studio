@@ -45,9 +45,11 @@ import {
   type FotaPackageInfo,
   type FotaProgress,
 } from "../lib/fota";
+import { detectHostOs } from "../lib/connectGuidance";
 import {
   assignLeftRightImages,
   deviceProjectForChipCheck,
+  isBleFlashOnIos,
   isPackageChipAccepted,
   planYfyFlash,
 } from "../lib/flashGates";
@@ -1238,10 +1240,18 @@ export function FirmwareTab() {
     fileName: file?.name ?? null,
     pkg,
     packageWithheld: isWithheldFirmwareSha(pkg?.headerSha256),
+    transport: yfy?.kind ?? null,
+    hostOs: detectHostOs(),
+  });
+  const bleOnIos = isBleFlashOnIos({
+    transport: yfy?.kind ?? null,
+    hostOs: detectHostOs(),
   });
   const flashPlanMessage = flashPlan.ok
     ? null
-    : flashPlan.refusal === "withheld-build"
+    : flashPlan.refusal === "ble-ios"
+      ? t("firmware.gateBleIos")
+      : flashPlan.refusal === "withheld-build"
       ? t("firmware.gateWithheldBuild")
       : flashPlan.refusal === "side-specific-file"
       ? t(
@@ -2013,7 +2023,13 @@ export function FirmwareTab() {
                 </div>
               )}
 
-              {yfy?.kind === "webbluetooth" && (
+              {yfy?.kind === "webbluetooth" && bleOnIos && (
+                <div className="notice notice-warn mt-4 text-[12.5px]">
+                  <Bluetooth size={15} className="mt-0.5 flex-none" />
+                  <span>{t("firmware.gateBleIos")}</span>
+                </div>
+              )}
+              {yfy?.kind === "webbluetooth" && !bleOnIos && (
                 <div className="notice notice-warn mt-4 text-[12.5px]">
                   <Bluetooth size={15} className="mt-0.5 flex-none" />
                   <span>
@@ -2706,6 +2722,14 @@ export function FirmwareTab() {
                                 t("firmware.projectMismatch"))
                   }
                 />
+                {bleOnIos && (
+                  <CheckItem
+                    ok={false}
+                    waiting={false}
+                    title={t("firmware.checkTransport")}
+                    detail={t("firmware.transportBleIosDetail")}
+                  />
+                )}
                 {(dualSideData || isDeviceAb1562 || flashPlan.dualCup) && (
                   <CheckItem
                     ok={Boolean(yfy) && Boolean(pkg) && flashPlan.ok}

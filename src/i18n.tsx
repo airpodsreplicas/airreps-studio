@@ -1503,6 +1503,10 @@ const EN = {
     "A left and right pair is loaded, but the other side is not answering. Both sides must be linked so each one receives its own image.",
   "firmware.gateWithheldBuild":
     "This build has not been confirmed on real hardware yet, so it is not available to flash from this app. Load the official package or the chime pack for your model instead.",
+  "firmware.gateBleIos":
+    "Firmware updates are not available from an iPhone or iPad. Over Bluetooth LE the update can stall part-way, and the earbuds may then refuse to connect to Studio until they are reset. Open Studio in Chrome or Edge on a computer to update. Settings, EQ and the other tabs still work here.",
+  "firmware.checkTransport": "Connection suitable for flashing",
+  "firmware.transportBleIosDetail": "Not from an iPhone or iPad. Use a computer.",
 
   // After a flash (post-flash checklist on the three flash cards)
   "postFlash.title": "After the update: what to expect",
@@ -3151,6 +3155,10 @@ const ZH: Record<MessageKey, string> = {
     "已加载成对的左右固件，但另一侧没有响应。两侧必须都已互联，才能各自写入对应的固件。",
   "firmware.gateWithheldBuild":
     "此版本尚未在真机上确认，因此不能通过本应用刷入。请改用对应机型的官方固件或提示音包。",
+  "firmware.gateBleIos":
+    "无法在 iPhone 或 iPad 上更新固件。通过蓝牙 LE 更新可能在中途卡住，之后耳机可能无法再连接 Studio，需要重置耳机。请在电脑上使用 Chrome 或 Edge 打开 Studio 进行更新。设置、均衡器等其他标签页在这里仍可使用。",
+  "firmware.checkTransport": "适合刷机的连接方式",
+  "firmware.transportBleIosDetail": "不能在 iPhone 或 iPad 上刷机，请使用电脑。",
 
   // After a flash (post-flash checklist on the three flash cards)
   "postFlash.title": "更新完成后：接下来会发生什么",

@@ -9,8 +9,12 @@
  *
  * `planYfyFlash` makes the decision explicit and refuses instead of falling through.
  * It is pure so every refusal can be tested without a device.
+ *
+ * It also refuses the one transport that has failed in the field: a firmware write over
+ * Web Bluetooth from an iPhone or iPad (Bluefy). See `"ble-ios"` below.
  */
 
+import type { HostOs } from "./connectGuidance";
 import {
   detectFotaSideHint,
   type AirohaChipFamily,
@@ -39,6 +43,13 @@ export type YfyFlashRoute =
   | "tws";
 
 export type YfyFlashRefusal =
+  /**
+   * Firmware write over Web Bluetooth LE from iOS or iPadOS (Bluefy). A real report shows the
+   * earbuds stop answering about 30% into the page writes, the cancel goes unanswered, and
+   * the earbuds then no longer connect to Studio. Settings and EQ over BLE
+   * are unaffected; only the 1.6 MB write is blocked.
+   */
+  | "ble-ios"
   | "dual-cup-needs-pair"
   | "dual-cup-needs-partner"
   | "pair-needs-partner"
@@ -61,6 +72,10 @@ export interface YfyFlashPlanInput {
   pkg: Pick<FotaPackageInfo, "version" | "targetBoard"> | null;
   /** True when the loaded image is on the catalog's withheld list (`isWithheldFirmwareSha`). */
   packageWithheld?: boolean;
+  /** How Studio is connected to the earbuds. Left out in tests that do not care. */
+  transport?: "webserial" | "webbluetooth" | "bridge" | "demo" | null;
+  /** The host the page runs on (`detectHostOs()`). Left out when unknown. */
+  hostOs?: HostOs | null;
 }
 
 export type YfyFlashPlan =
@@ -75,6 +90,13 @@ export type YfyFlashPlan =
       reason: string;
     };
 
+/** True for a firmware write that would go over Web Bluetooth from iOS or iPadOS. */
+export function isBleFlashOnIos(
+  input: Pick<YfyFlashPlanInput, "transport" | "hostOs">,
+): boolean {
+  return input.transport === "webbluetooth" && input.hostOs === "ios";
+}
+
 export function planYfyFlash(input: YfyFlashPlanInput): YfyFlashPlan {
   // Either side naming a dual-cup project is enough: during a recovery the device may not
   // report a project at all, and then the package is the only thing that says "H25".
@@ -82,6 +104,15 @@ export function planYfyFlash(input: YfyFlashPlanInput): YfyFlashPlan {
     isDualCupProject(input.deviceProject) ||
     isDualCupProject(input.packageProject);
 
+  if (isBleFlashOnIos(input)) {
+    return {
+      ok: false,
+      refusal: "ble-ios",
+      dualCup,
+      reason:
+        "Firmware cannot be written over Bluetooth LE from an iPhone or iPad. The update can stall part-way, and the earbuds may then refuse to connect to Studio until they are reset. Use a computer (Chrome or Edge) instead. Nothing was written.",
+    };
+  }
   if (input.packageWithheld) {
     return {
       ok: false,
