@@ -1,8 +1,33 @@
 import { useEffect, useState } from "react";
-import { CircleCheck, Copy, Fingerprint, History, IdCard, Lock, Share2, Tag, TriangleAlert } from "lucide-react";
+import {
+  BookOpen,
+  CircleCheck,
+  Copy,
+  Cpu,
+  ExternalLink,
+  Fingerprint,
+  History,
+  IdCard,
+  Lock,
+  Minus,
+  Share2,
+  Tag,
+  TriangleAlert,
+} from "lucide-react";
 import { clearIdentity, identityDrift, loadIdentity } from "../lib/identityGuard";
 import { iphoneIdentityCheckApplies } from "../lib/iphoneIdentity";
-import { asHl, asHr, asYfy, useSession, type HrSession, type HuilianSession, type Session, type YfySession } from "../session";
+import {
+  asHl,
+  asHr,
+  asYfy,
+  useSession,
+  type BluetrumSession,
+  type HrSession,
+  type HuilianSession,
+  type Session,
+  type YfySession,
+} from "../session";
+import { BLUETRUM_DOCS_URL, bluetrumCapabilities } from "../components/BluetrumExtras";
 import { SERIAL_MAX_LEN, YFY_NVKEY } from "../lib/yfy";
 import { HR_SERIAL_MAX_LEN } from "../lib/hr";
 import { Button, Card } from "../components/ui";
@@ -109,7 +134,9 @@ function PassportCard({ session }: { session: Session }) {
                   ? t("chipset.huilian")
                   : v.chipset === "hr"
                     ? t("chipset.hr")
-                    : t("chipset.tigerbuilder")
+                    : v.chipset === "bluetrum"
+                      ? t("chipset.bluetrum")
+                      : t("chipset.tigerbuilder")
               }
               className="!font-sans"
             />
@@ -137,11 +164,13 @@ function PassportCard({ session }: { session: Session }) {
           )}
           <dt>{t("identity.battery")}</dt>
           <dd>
-            {v.singleUnit
-              ? `${t("common.headphones")} ${pct(b.right ?? b.left ?? b.primary)}`
-              : b.hasLR
-                ? `${t("common.left")} ${pct(b.left)} · ${t("common.right")} ${pct(b.right)} · ${t("common.case")} ${pct(b.case)}`
-                : `${t("common.primary")} ${pct(b.primary)} · ${t("common.partner")} ${pct(b.partner)}${b.case !== null ? ` · ${t("common.case")} ${pct(b.case)}` : ""}`}
+            {v.chipset === "bluetrum"
+              ? t("bt.batteryNotOverSppShort")
+              : v.singleUnit
+                ? `${t("common.headphones")} ${pct(b.right ?? b.left ?? b.primary)}`
+                : b.hasLR
+                  ? `${t("common.left")} ${pct(b.left)} · ${t("common.right")} ${pct(b.right)} · ${t("common.case")} ${pct(b.case)}`
+                  : `${t("common.primary")} ${pct(b.primary)} · ${t("common.partner")} ${pct(b.partner)}${b.case !== null ? ` · ${t("common.case")} ${pct(b.case)}` : ""}`}
           </dd>
         </dl>
       </div>
@@ -893,10 +922,97 @@ function HrIdentity({ session }: { session: HrSession }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Bluetrum (Pro 3 SE): read-only telemetry                            */
+/* ------------------------------------------------------------------ */
+
+function BluetrumIdentity({ session }: { session: BluetrumSession }) {
+  const { t } = useI18n();
+  const { info } = session;
+  const fot = info.fot;
+  const hex16Code = (n: number) => `0x${n.toString(16).padStart(4, "0").toUpperCase()}`;
+  const caps = bluetrumCapabilities(info);
+
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 content-start gap-6">
+        <PassportCard session={session} />
+        <Card icon={BookOpen} eyebrow={t("bt.idNotExposedEyebrow")} title={t("bt.idNotExposedTitle")}>
+          <ul className="grid gap-2">
+            {(["bt.idNoSerial", "bt.idNoRename", "bt.idNoPopup"] as const).map((k) => (
+              <li key={k} className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-2">
+                <Minus size={14} className="mt-0.5 flex-none text-ink-3" />
+                {t(k)}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3">{t("bt.idNotExposedBody")}</p>
+          <a
+            href={BLUETRUM_DOCS_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] text-teal hover:underline"
+          >
+            {t("bt.idDocsLink")} <ExternalLink size={12} />
+          </a>
+        </Card>
+      </div>
+
+      <Card icon={Cpu} eyebrow="Bluetrum SPP · EQ?# · DR?# · ANC? · aec? · FOT 0x92" title={t("bt.idTelemetryTitle")}>
+        <div className="divide-y divide-line">
+          <ReadOnlyRow label={t("identity.firmware")} value={info.firmwareVersion} tag="DEV_VER" />
+          {info.fotVersionCode !== null && (
+            <ReadOnlyRow label={t("bt.idVersionCode")} value={hex16Code(info.fotVersionCode)} tag="u16" />
+          )}
+          <ReadOnlyRow label={t("bt.idSilicon")} value={info.chipModel} />
+          <ReadOnlyRow
+            label={t("bt.idEqProtocol")}
+            value={`${info.eqCaps.protocolVersion === 1 ? "EQ1* · Q27" : "EQ0* · Q23"} · ${t("bt.idBands", { n: info.eqCaps.maxBands })}${info.eqCaps.ancEqSupported ? ` · ${t("bt.idAncEq")}` : ""}`}
+            tag="EQ?#"
+          />
+          <ReadOnlyRow
+            label={t("bt.idDrc")}
+            value={info.drcCaps ? `DR${info.drcCaps.protocolVersion}* · ${t("bt.idBands", { n: info.drcCaps.bands })}` : null}
+            tag="DR?#"
+          />
+          <ReadOnlyRow
+            label={t("bt.idDualBudOta")}
+            value={fot ? (fot.superTws ? "FOT_SUPER_TWS" : t("bt.idSingleBudOta")) : null}
+            tag="DEV_FEATURE"
+          />
+          <ReadOnlyRow
+            label={t("bt.idTwsLink")}
+            value={info.twsConnected ? t("bt.twsLinked") : t("bt.twsNotLinked")}
+            tag={fot ? "DEV_CONNECT_STA" : "EQ1*"}
+          />
+          {info.btAddress && <ReadOnlyRow label={t("identity.btAddress")} value={info.btAddress} tag="EDR_ADDR" />}
+        </div>
+
+        <div className="mt-5">
+          <div className="eyebrow mb-2.5">{t("bt.idCapabilities")}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {caps.map((c) => (
+              <span
+                key={c.key}
+                className={cx("badge", c.on ? "badge-bt" : "opacity-60")}
+                title={c.detail}
+              >
+                {c.on ? <CircleCheck size={12} /> : <Minus size={12} />}
+                {t(c.labelKey)}
+              </span>
+            ))}
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 export function IdentityTab() {
   const { session } = useSession();
   if (!session) return null;
   if (session.chipset === "huilian") return <HuilianIdentity session={session} />;
   if (session.chipset === "hr") return <HrIdentity session={session} />;
+  if (session.chipset === "bluetrum") return <BluetrumIdentity session={session} />;
   return <YfyIdentity session={session} />;
 }

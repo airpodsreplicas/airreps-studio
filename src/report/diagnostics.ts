@@ -216,6 +216,18 @@ function describeDevice(
     flags.supportsAdaptive = i.supportsAdaptive;
     flags.supportsSpatial = i.supportsSpatial;
     flags.supportsEq = i.supportsEq;
+  } else if (session.chipset === "bluetrum") {
+    const i = session.info;
+    firmware.reported = clip(i.firmwareVersion);
+    if (i.btAddress) put("address", redactor.address(i.btAddress));
+    flags.eqProtocolVersion = i.eqCaps.protocolVersion;
+    flags.eqMaxBands = i.eqCaps.maxBands;
+    flags.ancEqSupported = i.eqCaps.ancEqSupported;
+    flags.supportsAnc = i.ancSupported;
+    flags.supportsAec = i.aecSupported;
+    flags.supportsDrc = i.drcCaps !== null;
+    flags.fotSuperTws = i.fot?.superTws ?? false;
+    flags.twsConnected = i.twsConnected;
   } else {
     const i = session.info;
     firmware.reported = clip(i.firmwareVersion);

@@ -23,10 +23,11 @@
   --color-warn: #f0b44c;
   --color-bad: #f2555a;
 
-  /* Chipset brand accents: TigerBuilder / Airoha = yellow, Huilian = blue, HR = teal. */
+  /* Chipset brand accents: TigerBuilder / Airoha = yellow, Huilian = blue, HR = teal, Bluetrum = violet. */
   --color-tb: #f5b942;
   --color-hl: #4ea1ff;
   --color-hr: #5ca9be;
+  --color-bt: #8b5cf6;
 }
 
 :root {
@@ -490,6 +491,11 @@ body::before {
     color: #9bd6e6;
     border-color: rgb(92 169 190 / 0.32);
     background: rgb(92 169 190 / 0.09);
+  }
+  .badge-bt {
+    color: #c4b5fd;
+    border-color: rgb(139 92 246 / 0.38);
+    background: rgb(139 92 246 / 0.1);
   }
   .badge-rec {
     color: #fff;

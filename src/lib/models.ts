@@ -3,7 +3,7 @@
  * Covers TigerBuilder / Airoha YFY, Huilian (StarFun), and HR (Airoha RACE).
  */
 
-export type ChipsetFamily = "airoha-yfy" | "huilian" | "airoha-hr";
+export type ChipsetFamily = "airoha-yfy" | "huilian" | "airoha-hr" | "bluetrum";
 
 export interface AirRepsModelSpec {
   id: string;
@@ -98,6 +98,29 @@ export const SUPPORTED_MODELS: AirRepsModelSpec[] = [
       findMe: false,
       liveTranslationNote:
         "Full StarFun 0xC0 parity over Web Serial SPP (0x1101): popup, ANC/Adaptive, Spatial Audio, 3×3 Hearing Assistance, stem remapper, SLEQ flash 10-band EQ, and experimental .up OTA flashing.",
+    },
+  },
+  {
+    id: "pro3-se-bluetrum",
+    name: "AirPods Pro 3 SE (Bluetrum)",
+    category: "pro",
+    chipset: "bluetrum",
+    chipLabel: "Bluetrum BT892x/BT893x · SPP",
+    chipIcon: "./chips/bluetrum.svg",
+    image: "./buds/airpods-pro-3.png",
+    iconSvg: "./buds/airpods-pro.svg",
+    status: "beta",
+    capabilities: {
+      popup: false,
+      serial: false,
+      eq10Band: true,
+      empMultipoint: false,
+      ancControls: true,
+      stemRemap: false,
+      fota: true,
+      findMe: false,
+      liveTranslationNote:
+        "Hardware-verified Bluetrum SPP support for AirPods Pro 3 SE (XiaoBai): live TWS-synced 10/12-band parametric EQ, RAM-only ANC/Transparency mode & FF/FB gain trims, SCO call mic/AEC tuning, and dual-bud .fot OTA flashing (no manufacturer app required).",
     },
   },
   {

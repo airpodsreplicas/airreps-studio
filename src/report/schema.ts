@@ -27,7 +27,7 @@ export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
 export const REPORT_STATUSES = ["new", "triaged", "closed"] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
-export const REPORT_FAMILIES = ["yfy", "huilian", "hr"] as const;
+export const REPORT_FAMILIES = ["yfy", "huilian", "hr", "bluetrum"] as const;
 export type ReportFamily = (typeof REPORT_FAMILIES)[number];
 
 export const REPORT_TRANSPORTS = ["webserial", "webbluetooth", "bridge", "demo"] as const;
@@ -105,7 +105,7 @@ export interface ReportLogEntry {
   ago: number;
   kind: "packet" | "event" | "error";
   /** `packet`: which protocol produced the frame. */
-  proto?: "race" | "huilian" | "hr";
+  proto?: "race" | "huilian" | "hr" | "bluetrum";
   dir?: "tx" | "rx";
   /** Command id, e.g. `0x0A00`. */
   cmd?: string;

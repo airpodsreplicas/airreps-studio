@@ -117,6 +117,7 @@ const FAMILY_KEYS = {
   yfy: "chipset.tbFull",
   huilian: "chipset.hlFull",
   hr: "chipset.hrFull",
+  bluetrum: "chipset.btFull",
 } as const satisfies Record<string, MessageKey>;
 
 const DRAFT_KEY = "airreps.reportDraft";

@@ -171,6 +171,8 @@ export function ConnectPanel() {
               <span>{t("chipset.huilian")}</span>
               <span className="studio-chip-mid" aria-hidden="true">/</span>
               <span>{t("chipset.hr")}</span>
+              <span className="studio-chip-mid" aria-hidden="true">/</span>
+              <span>{t("chipset.bluetrum")}</span>
             </span>
           </div>
 

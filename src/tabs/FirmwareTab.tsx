@@ -101,6 +101,7 @@ import {
   type HuilianCatalogPackage,
 } from "../components/HuilianFotaCard";
 import { HrFotaCard, type HrCatalogPackage } from "../components/HrFotaCard";
+import { BluetrumFotaCard } from "../components/BluetrumFotaCard";
 import { SettingsBackupCard } from "../components/SettingsBackupCard";
 import { PostFlashChecklist } from "../components/PostFlashChecklist";
 import { buildDemoFotaPackage } from "../demoFota";
@@ -564,6 +565,7 @@ export function FirmwareTab() {
   const yfy = session?.chipset === "yfy" ? session : null;
   const huilian = session?.chipset === "huilian" ? session : null;
   const hr = session?.chipset === "hr" ? session : null;
+  const bluetrum = session?.chipset === "bluetrum" ? session : null;
   const info = yfy?.info ?? null;
   const view = session ? describeSession(session) : null;
   const urls = info?.firmwareVersion
@@ -582,7 +584,9 @@ export function FirmwareTab() {
       ? (connectedHrDeviceType ?? "HR (BullSuper)")
       : huilian
         ? (connectedHuilianProductMode ?? "Huilian")
-        : null);
+        : bluetrum
+          ? "Bluetrum (Pro 3 SE)"
+          : null);
   const catalogModels = Array.from(
     new Set(COMMUNITY_FIRMWARES.map((f) => f.modelId)),
   );
@@ -617,11 +621,11 @@ export function FirmwareTab() {
   );
   const busy = flash.phase === "flashing" || flash.phase === "committing";
   const locked = busy || flash.phase === "staged";
-  // HR and Huilian own their transfer state and publish it through the session.
+  // HR, Huilian and Bluetrum own their transfer state and publish it through the session.
   const catalogLocked = locked || fotaLock;
   useEffect(() => {
-    if (!huilian && !hr) setFotaLock(locked);
-  }, [huilian, hr, locked, setFotaLock]);
+    if (!huilian && !hr && !bluetrum) setFotaLock(locked);
+  }, [huilian, hr, bluetrum, locked, setFotaLock]);
   useEffect(() => () => setFotaLock(false), [setFotaLock]);
   // Link dropped while staged: the commit closure is dead, so release the lock with a clear message.
   const sessionId = session?.id ?? null;
@@ -1664,6 +1668,12 @@ export function FirmwareTab() {
         </div>
       )}
 
+      {bluetrum && (
+        <div ref={flashRef} className="scroll-mt-24">
+          <BluetrumFotaCard />
+        </div>
+      )}
+
       {huilian && (
         <div ref={flashRef} className="scroll-mt-24">
           <HuilianFotaCard
@@ -1726,6 +1736,27 @@ export function FirmwareTab() {
                     )}
                     <dt>{t("firmware.protocol")}</dt>
                     <dd>BullSuper AT · SPP 0x1101</dd>
+                  </>
+                ) : bluetrum ? (
+                  <>
+                    <dt>{t("firmware.chip")}</dt>
+                    <dd>{bluetrum.info.chipModel}</dd>
+                    {bluetrum.info.fotVersionCode !== null && (
+                      <>
+                        <dt>{t("firmware.otaVersion")}</dt>
+                        <dd>
+                          0x{bluetrum.info.fotVersionCode.toString(16).padStart(4, "0").toUpperCase()}
+                        </dd>
+                      </>
+                    )}
+                    <dt>{t("btFota.dualBudOta")}</dt>
+                    <dd>
+                      {bluetrum.info.fot?.superTws
+                        ? "FOT_SUPER_TWS"
+                        : t("common.notReported")}
+                    </dd>
+                    <dt>{t("firmware.protocol")}</dt>
+                    <dd>Bluetrum FOT · SPP 0x1101</dd>
                   </>
                 ) : (
                   <>
@@ -2445,7 +2476,7 @@ export function FirmwareTab() {
       )}
 
       {/* Flash workflow (Airoha / TigerBuilder) */}
-      {!huilian && !hr && (
+      {!huilian && !hr && !bluetrum && (
       <div ref={flashRef} className="scroll-mt-24">
         <Card
           icon={HardDriveDownload}

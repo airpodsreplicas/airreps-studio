@@ -240,7 +240,7 @@ export function checkFotaProjectMatch(
 }
 
 export interface CatalogCompatibilityInput {
-  sessionChipset: "yfy" | "huilian" | "hr" | null;
+  sessionChipset: "yfy" | "huilian" | "hr" | "bluetrum" | null;
   connectedProject: string | null;
   /** Connected HR BullSuper `deviceType` (first 5 segments of `VER=`, e.g. `A5G_BY_G23_M03_EQ2`). */
   connectedHrDeviceType?: string | null;
@@ -250,6 +250,7 @@ export interface CatalogCompatibilityInput {
     | "airoha-yfy"
     | "airoha-hr"
     | "huilian"
+    | "bluetrum"
     | "unknown"
     | null
     | undefined;
@@ -306,6 +307,9 @@ export function isCatalogEntryCompatible(
       );
     }
     return true;
+  }
+  if (sessionChipset === "bluetrum") {
+    return entryChipset === "bluetrum";
   }
   if (entryChipset && entryChipset !== "airoha-yfy") {
     return false;

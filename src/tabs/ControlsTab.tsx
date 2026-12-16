@@ -61,6 +61,7 @@ import { HuilianHearingCard, HuilianInfoStrip } from "../components/HuilianExtra
 import { YfyExtras } from "../components/YfyExtras";
 import { ProDspControls } from "../components/ProDspControls";
 import { HrExtras, HrInfoStrip } from "../components/HrExtras";
+import { BluetrumControls } from "../components/BluetrumExtras";
 import {
   Button,
   Card,
@@ -1729,5 +1730,6 @@ export function ControlsTab() {
   if (session.chipset === "huilian")
     return <HuilianControls session={session} />;
   if (session.chipset === "hr") return <HrControls session={session} />;
+  if (session.chipset === "bluetrum") return <BluetrumControls session={session} />;
   return <YfyControls session={session} />;
 }

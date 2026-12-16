@@ -60,6 +60,8 @@ const EN = {
   "chipset.tbFull": "TigerBuilder · YFY",
   "chipset.hlFull": "Huilian · StarFun",
   "chipset.hrFull": "HR · BullSuper",
+  "chipset.bluetrum": "Bluetrum",
+  "chipset.btFull": "Bluetrum · Pro 3 SE",
 
   // Header & navigation
   "header.homeAria": "AirReps Studio home",
@@ -87,7 +89,7 @@ const EN = {
 
   // Footer
   "footer.disclaimer":
-    "AirReps Studio · built by the AirReps community. Not affiliated with Apple, Airoha, FlyCC, StarFun or BullSuper.",
+    "AirReps Studio · built by the AirReps community. Not affiliated with Apple, Airoha, FlyCC, StarFun, BullSuper or Bluetrum.",
   "footer.sourceOnGithub": "Source on GitHub",
 
   // Connect Panel (Home)
@@ -136,7 +138,7 @@ const EN = {
   "connect.beforeYouConnect": "Before you connect",
   "connect.cantFindBuds": "Can’t find your earbuds?",
   "connect.helpBody":
-    "Choose your paired earbuds in the browser prompt. Studio automatically detects TigerBuilder, Huilian and HR. If you have a TigerBuilder pair, you can narrow down the device list.",
+    "Choose your paired earbuds in the browser prompt. Studio automatically detects TigerBuilder, Huilian, HR and Bluetrum. If you have a TigerBuilder pair, you can narrow down the device list.",
   "connect.helpMac":
     "On macOS, if an older AB1562AE unit fails to open RFCOMM channel 1, try BLE GATT (Beta) or the macOS Bridge.",
   "connect.filterTbOnly": "Filter TigerBuilder only",
@@ -165,7 +167,7 @@ const EN = {
   "guide.genericSummary":
     "The connection attempt failed before Studio could talk to the earbuds. Nothing was changed on them.",
   "guide.handshakeSummary":
-    "The connection opened, but the earbuds did not answer as TigerBuilder, Huilian or HR, so nothing was changed on them.",
+    "The connection opened, but the earbuds did not answer as TigerBuilder, Huilian, HR or Bluetrum, so nothing was changed on them.",
   "guide.handshakeWrongDevice":
     "Check that you picked your earbuds and not another Bluetooth device.",
   "guide.unsupportedSummary": "This browser cannot connect to earbuds.",
@@ -388,6 +390,8 @@ const EN = {
     "StarFun 0xC0 protocol over SPP 0x1101 · must pass the LFSR handshake",
   "models.groupHrBlurb":
     "BullSuper AT protocol over SPP 0x1101 · serial numbers, ANC & sensors",
+  "models.groupBtBlurb":
+    "Bluetrum debug protocol over SPP 0x1101 · live EQ, ANC trims, call mic & dual-bud OTA",
   "models.footerNote":
     "Have a different model? Model support is plain data in models.ts. Open a pull request on the GitHub repo with your firmware version and a packet log from the Lab tab.",
 
@@ -800,6 +804,10 @@ const EN = {
   // Equalizer Tab
   "eq.eyebrowHl": "10-band custom EQ · StarFun 0xC0 A3",
   "eq.eyebrowYfy": "10-band parametric EQ · RACE 0x0E03",
+  "eq.eyebrowBt": "10-band parametric EQ · Bluetrum EQ0# (live, TWS-synced)",
+  "eq.applyBt": "Apply to both buds (live)",
+  "eq.btLiveNote":
+    "Bluetrum EQ runs live in RAM and is synced to both buds over TWS. It resets when the earbuds reboot, so keep your curve here or as a share code. There are no flash slots on this chipset.",
   "eq.presetNameAria": "Preset name",
   "eq.peak": "Peak {val} dB",
   "eq.peakTitle": "Headroom is applied automatically",
@@ -1730,6 +1738,128 @@ const EN = {
   "backup.fileTooLarge": "Backup file is too large (max 256 KB).",
 
   // Report a problem (strings live in ./report/strings.ts)
+  // Bluetrum (AirPods Pro 3 SE): hero, controls, identity
+  "bt.capEq": "Parametric EQ",
+  "bt.capDrc": "4-band DRC",
+  "bt.capAnc": "ANC / Transparency",
+  "bt.capAec": "Call mic (AEC)",
+  "bt.capFot": "Dual-bud OTA",
+  "bt.twsLinked": "Both buds linked",
+  "bt.twsNotLinked": "Partner bud not linked",
+  "bt.twsSourceFot": "Reported by FOT connect state",
+  "bt.twsSourceEq": "Inferred from the EQ1* TWS handshake",
+  "bt.batteryNotOverSpp":
+    "Battery levels aren’t reported over Bluetrum’s SPP channel. Check the case LED or your phone.",
+  "bt.batteryNotOverSppShort": "Not reported over Bluetrum SPP",
+  "bt.ancFailed": "Couldn’t change noise control",
+  "bt.ancNoReadback":
+    "Bluetrum has no mode readback, so this shows the last mode applied in this session.",
+  "bt.ancRamNote":
+    "Live in RAM only. Studio never sets the save flag, so the factory ANC calibration in flash is never overwritten. A reboot restores the earbuds’ own defaults.",
+  "bt.ancUnsupported": "These earbuds didn’t answer the ANC? probe, so noise control isn’t offered.",
+  "bt.trimEyebrow": "ANC · FF / FB digital gain",
+  "bt.trimTitle": "Gain trims",
+  "bt.trimFf": "Feed-forward (FF) mic",
+  "bt.trimFb": "Feedback (FB) mic",
+  "bt.trimDesc":
+    "Fine-tunes the ANC microphones in 0.2 dB steps (−6.0 to +6.0 dB) on top of the factory calibration. Live in RAM only.",
+  "bt.trimNeedsMode": "Turn on ANC or Transparency to tune the gain trims.",
+  "bt.trimResetAria": "Reset {label} to 0 dB",
+  "bt.aecTitle": "Call microphone (SCO / AEC)",
+  "bt.aecDesc":
+    "Tune the microphone and echo canceller used during phone calls. Changes apply live and are read back from the earbuds.",
+  "bt.aecAnalog": "Analog gain",
+  "bt.aecAnalogDesc": "Mic preamp step (0–31).",
+  "bt.aecDigital": "Digital gain",
+  "bt.aecDigitalDesc": "Digital mic gain step (0–63).",
+  "bt.aecPost": "Post gain",
+  "bt.aecPostDesc": "Gain after noise suppression (0–15).",
+  "bt.aecEcho": "Echo level",
+  "bt.aecEchoDesc": "Echo suppression strength (0–31).",
+  "bt.aecFarOffset": "Far-end offset",
+  "bt.aecFarOffsetDesc": "Delay alignment for the far-end signal (0–255).",
+  "bt.aecNoise": "Noise threshold",
+  "bt.aecNoiseDesc": "Noise suppression threshold (0–65535).",
+  "bt.aecUnsaved": "Not applied",
+  "bt.aecRevert": "Revert",
+  "bt.aecApply": "Apply",
+  "bt.aecApplied": "Call mic settings applied",
+  "bt.aecWriteFailed": "Couldn’t apply call mic settings",
+  "bt.aecReadFailed": "Couldn’t read call mic settings",
+  "bt.aecRamNote":
+    "RAM-only: the earbuds go back to their stored call settings after a reboot.",
+  "bt.aecUnsupported":
+    "These earbuds didn’t return call mic parameters (aec?), so call mic tuning isn’t offered.",
+  "bt.controlsHandshakeNote":
+    "Every Bluetrum control on this page writes RAM only and is TWS-synced where the firmware supports it. Nothing here touches flash.",
+  "bt.idTelemetryTitle": "Hardware telemetry",
+  "bt.idVersionCode": "Version code",
+  "bt.idSilicon": "Silicon",
+  "bt.idEqProtocol": "EQ protocol",
+  "bt.idBands": "{n} bands",
+  "bt.idAncEq": "ANC EQ",
+  "bt.idDrc": "Dynamic range control",
+  "bt.idDualBudOta": "Dual-bud OTA",
+  "bt.idSingleBudOta": "Single bud only",
+  "bt.idTwsLink": "TWS link",
+  "bt.idCapabilities": "Verified capabilities",
+  "bt.idNotExposedEyebrow": "Read-only by design",
+  "bt.idNotExposedTitle": "Not exposed over Bluetrum SPP",
+  "bt.idNoSerial": "Serial number",
+  "bt.idNoRename": "Bluetooth name (rename)",
+  "bt.idNoPopup": "iPhone popup style",
+  "bt.idNotExposedBody":
+    "Bluetrum’s debug SPP protocol has no commands for these, so Studio can’t read or change them on this chipset. What it does expose is listed in the telemetry card.",
+  "bt.idDocsLink": "Bluetrum protocol notes",
+
+  // Bluetrum FOT (dual-bud OTA)
+  "btFota.eyebrow": "Bluetrum FOT · dual-bud OTA",
+  "btFota.title": "Update Bluetrum firmware",
+  "btFota.statusEyebrow": "Earbuds",
+  "btFota.installed": "Installed",
+  "btFota.dualBudOta": "Dual-bud OTA",
+  "btFota.bothLinked": "Both buds linked",
+  "btFota.recheckFailed": "Couldn’t re-check the earbuds",
+  "btFota.riskTitle": "Read before flashing",
+  "btFota.riskNoRollback": "No stock .fot rollback package is public yet. A bad package can’t simply be undone.",
+  "btFota.riskWriteOnly": "Bluetrum OTA is write-only: there is no wireless firmware dump, so Studio can’t back up the current firmware first.",
+  "btFota.riskKeepLinked": "Keep both buds out of the case, linked and close to this computer until they reboot.",
+  "btFota.step1": "1 · Firmware package (.fot)",
+  "btFota.dropTitle": "Drop a Bluetrum .fot file here",
+  "btFota.dropDesc": "Checked locally (header CRC-16, MAC table, SHA-256). Nothing is uploaded.",
+  "btFota.chooseFile": "Choose .fot file",
+  "btFota.loadDemo": "Load demo package",
+  "btFota.tooLarge": "This file is larger than the 8 MB Bluetrum .fot limit.",
+  "btFota.valid": "Valid",
+  "btFota.invalid": "Invalid",
+  "btFota.clear": "Remove package",
+  "btFota.chipMagic": "Chip magic",
+  "btFota.headerCrc": "Header CRC-16",
+  "btFota.crcOk": "Matches",
+  "btFota.crcBad": "Mismatch",
+  "btFota.macTable": "MAC preserve",
+  "btFota.macOk": "{n} entries · checksum OK",
+  "btFota.macBad": "Checksum failed",
+  "btFota.macDisabled": "Not used",
+  "btFota.payload": "Payload",
+  "btFota.step2": "2 · Flash both buds",
+  "btFota.ack":
+    "I understand there is no public stock rollback and no firmware backup for Bluetrum, and that I flash this package at my own risk. I’ll keep both buds linked until they reboot.",
+  "btFota.blockNoPackage": "Load a .fot package.",
+  "btFota.blockInvalid": "The package failed validation.",
+  "btFota.blockNoFot": "The earbuds didn’t answer the FOT info query. Re-check, then try again.",
+  "btFota.blockTws": "Both buds must be linked over TWS.",
+  "btFota.blockAck": "Tick the confirmation above.",
+  "btFota.flashBtn": "Flash & reboot both buds",
+  "btFota.cancel": "Cancel transfer",
+  "btFota.starting": "Starting…",
+  "btFota.keepOpen": "Keep this tab open and the buds linked. Navigation is locked until the transfer ends.",
+  "btFota.doneReboot": "Verified on both buds. They are rebooting.",
+  "btFota.doneNoReboot": "Transfer finished, but the earbuds didn’t confirm a reboot.",
+  "btFota.doneRebootTitle": "Firmware flashed. Both buds are rebooting",
+  "btFota.doneNoRebootTitle": "Transfer finished without a reboot confirmation",
+  "btFota.failedTitle": "Bluetrum update failed",
+
   ...REPORT_EN,
 } as const;
 
@@ -1781,6 +1911,8 @@ const ZH: Record<MessageKey, string> = {
   "chipset.tbFull": "悦虎 (TigerBuilder) · YFY",
   "chipset.hlFull": "慧联 (Huilian) · StarFun",
   "chipset.hrFull": "洛达 HR (BullSuper)",
+  "chipset.bluetrum": "中科蓝讯 (Bluetrum)",
+  "chipset.btFull": "中科蓝讯 (Bluetrum) · Pro 3 SE",
 
   // Header & navigation
   "header.homeAria": "AirReps Studio 首页",
@@ -1808,7 +1940,7 @@ const ZH: Record<MessageKey, string> = {
 
   // Footer
   "footer.disclaimer":
-    "AirReps Studio · 由 AirReps 社区开发，与 Apple、Airoha、FlyCC、StarFun 或 BullSuper 无隶属关系。",
+    "AirReps Studio · 由 AirReps 社区开发，与 Apple、Airoha、FlyCC、StarFun、BullSuper 或中科蓝讯 (Bluetrum) 无隶属关系。",
   "footer.sourceOnGithub": "GitHub 源码",
 
   // Connect Panel (Home)
@@ -1855,7 +1987,7 @@ const ZH: Record<MessageKey, string> = {
   "connect.beforeYouConnect": "连接前准备",
   "connect.cantFindBuds": "找不到耳机？",
   "connect.helpBody":
-    "在浏览器弹窗中选择已配对的耳机，系统会自动识别悦虎 (TigerBuilder)、慧联 (Huilian) 和洛达 HR (BullSuper)。若为悦虎耳机可仅筛选悦虎设备。",
+    "在浏览器弹窗中选择已配对的耳机，系统会自动识别悦虎 (TigerBuilder)、慧联 (Huilian)、洛达 HR (BullSuper) 和中科蓝讯 (Bluetrum)。若为悦虎耳机可仅筛选悦虎设备。",
   "connect.helpMac":
     "macOS 上老款 AB1562AE 若无法打开 RFCOMM 通道 1，可改用 BLE GATT (Beta) 或 macOS 蓝牙桥接。",
   "connect.filterTbOnly": "仅筛选悦虎 (TigerBuilder)",
@@ -1882,7 +2014,7 @@ const ZH: Record<MessageKey, string> = {
   "guide.genericSummary":
     "连接在 Studio 与耳机建立通信之前就失败了，耳机未被做任何改动。",
   "guide.handshakeSummary":
-    "连接已打开，但耳机没有以悦虎、慧联或洛达 HR 协议应答，因此未做任何改动。",
+    "连接已打开，但耳机没有以悦虎、慧联、洛达 HR 或中科蓝讯协议应答，因此未做任何改动。",
   "guide.handshakeWrongDevice": "确认选中的是你的耳机，而不是其他蓝牙设备。",
   "guide.unsupportedSummary": "当前浏览器无法连接耳机。",
   "guide.useChromeEdge": "请在电脑或安卓手机上使用 Chrome 或 Edge 打开 Studio。",
@@ -2099,6 +2231,8 @@ const ZH: Record<MessageKey, string> = {
     "SPP 0x1101 上运行 StarFun 0xC0 协议 · 需通过 LFSR 安全握手",
   "models.groupHrBlurb":
     "SPP 0x1101 上运行 BullSuper AT 协议 · 支持序列号、降噪与传感器控制",
+  "models.groupBtBlurb":
+    "SPP 0x1101 上运行中科蓝讯调试协议 · 实时 EQ、降噪增益微调、通话麦克风与双耳 OTA",
   "models.footerNote":
     "有其他机型需要适配？机型数据均配置在 models.ts 中，欢迎附上固件版本和高级实验室的数据包日志前往 GitHub 提交 PR。",
 
@@ -2499,6 +2633,10 @@ const ZH: Record<MessageKey, string> = {
   // Equalizer Tab
   "eq.eyebrowHl": "10 段自定义均衡器 (EQ) · StarFun 0xC0 A3",
   "eq.eyebrowYfy": "10 段参量均衡器 (EQ) · RACE 0x0E03",
+  "eq.eyebrowBt": "10 段参量均衡器 (EQ) · 中科蓝讯 EQ0#（实时，TWS 同步）",
+  "eq.applyBt": "应用到双耳（实时）",
+  "eq.btLiveNote":
+    "中科蓝讯 EQ 实时运行在内存 (RAM) 中，并通过 TWS 同步到两只耳机。耳机重启后会恢复默认，请在此处保存曲线或分享码。该芯片没有闪存 EQ 槽位。",
   "eq.presetNameAria": "预设名称",
   "eq.peak": "峰值 {val} dB",
   "eq.peakTitle": "系统会自动保留余量防止削波失真",
@@ -3367,6 +3505,122 @@ const ZH: Record<MessageKey, string> = {
   "backup.restoreReportLine":
     "已恢复 {restored} · 无需改动 {unchanged} · 已跳过 {skipped}",
   "backup.fileTooLarge": "备份文件过大（JSON 备份上限为 256 KB）。",
+
+  // Bluetrum (AirPods Pro 3 SE): hero, controls, identity
+  "bt.capEq": "参量均衡器",
+  "bt.capDrc": "4 段 DRC",
+  "bt.capAnc": "降噪 / 通透",
+  "bt.capAec": "通话麦克风 (AEC)",
+  "bt.capFot": "双耳 OTA",
+  "bt.twsLinked": "两只耳机已互联",
+  "bt.twsNotLinked": "另一只耳机未互联",
+  "bt.twsSourceFot": "由 FOT 连接状态上报",
+  "bt.twsSourceEq": "根据 EQ1* TWS 握手推断",
+  "bt.batteryNotOverSpp": "中科蓝讯 SPP 通道不上报电量，请查看充电仓指示灯或手机。",
+  "bt.batteryNotOverSppShort": "中科蓝讯 SPP 不上报",
+  "bt.ancFailed": "无法切换降噪模式",
+  "bt.ancNoReadback": "中科蓝讯不支持读取当前模式，此处显示的是本次会话最后应用的模式。",
+  "bt.ancRamNote":
+    "仅在内存 (RAM) 中实时生效。Studio 从不设置保存标志，闪存中的出厂降噪校准永远不会被覆盖。耳机重启后恢复其默认设置。",
+  "bt.ancUnsupported": "这款耳机没有应答 ANC? 探测，因此不提供降噪控制。",
+  "bt.trimEyebrow": "降噪 · FF / FB 数字增益",
+  "bt.trimTitle": "增益微调",
+  "bt.trimFf": "前馈 (FF) 麦克风",
+  "bt.trimFb": "反馈 (FB) 麦克风",
+  "bt.trimDesc": "在出厂校准基础上以 0.2 dB 为步进微调降噪麦克风（−6.0 至 +6.0 dB），仅在内存中实时生效。",
+  "bt.trimNeedsMode": "开启降噪或通透模式后即可微调增益。",
+  "bt.trimResetAria": "将 {label} 重置为 0 dB",
+  "bt.aecTitle": "通话麦克风 (SCO / AEC)",
+  "bt.aecDesc": "调节通话时使用的麦克风与回声消除。修改实时生效，并会从耳机读回确认。",
+  "bt.aecAnalog": "模拟增益",
+  "bt.aecAnalogDesc": "麦克风前置放大步进 (0–31)。",
+  "bt.aecDigital": "数字增益",
+  "bt.aecDigitalDesc": "麦克风数字增益步进 (0–63)。",
+  "bt.aecPost": "后级增益",
+  "bt.aecPostDesc": "降噪之后的增益 (0–15)。",
+  "bt.aecEcho": "回声抑制等级",
+  "bt.aecEchoDesc": "回声抑制强度 (0–31)。",
+  "bt.aecFarOffset": "远端偏移",
+  "bt.aecFarOffsetDesc": "远端信号的延迟对齐 (0–255)。",
+  "bt.aecNoise": "噪声阈值",
+  "bt.aecNoiseDesc": "噪声抑制阈值 (0–65535)。",
+  "bt.aecUnsaved": "未应用",
+  "bt.aecRevert": "还原",
+  "bt.aecApply": "应用",
+  "bt.aecApplied": "通话麦克风设置已应用",
+  "bt.aecWriteFailed": "无法应用通话麦克风设置",
+  "bt.aecReadFailed": "无法读取通话麦克风设置",
+  "bt.aecRamNote": "仅写入内存 (RAM)：耳机重启后会恢复其已存储的通话设置。",
+  "bt.aecUnsupported": "这款耳机没有返回通话麦克风参数 (aec?)，因此不提供通话麦克风调节。",
+  "bt.controlsHandshakeNote":
+    "此页面上的所有中科蓝讯控制项都只写入内存 (RAM)，并在固件支持时通过 TWS 同步，不会改动闪存。",
+  "bt.idTelemetryTitle": "硬件信息",
+  "bt.idVersionCode": "版本代码",
+  "bt.idSilicon": "芯片",
+  "bt.idEqProtocol": "EQ 协议",
+  "bt.idBands": "{n} 段",
+  "bt.idAncEq": "降噪 EQ",
+  "bt.idDrc": "动态范围控制",
+  "bt.idDualBudOta": "双耳 OTA",
+  "bt.idSingleBudOta": "仅单耳",
+  "bt.idTwsLink": "TWS 互联",
+  "bt.idCapabilities": "已验证的功能",
+  "bt.idNotExposedEyebrow": "设计上只读",
+  "bt.idNotExposedTitle": "中科蓝讯 SPP 未开放",
+  "bt.idNoSerial": "序列号",
+  "bt.idNoRename": "蓝牙名称（改名）",
+  "bt.idNoPopup": "iPhone 弹窗样式",
+  "bt.idNotExposedBody":
+    "中科蓝讯调试 SPP 协议没有这些功能的命令，因此 Studio 无法在该芯片上读取或修改它们。可读取的信息已列在硬件信息卡片中。",
+  "bt.idDocsLink": "中科蓝讯协议说明",
+
+  // Bluetrum FOT (dual-bud OTA)
+  "btFota.eyebrow": "中科蓝讯 FOT · 双耳 OTA",
+  "btFota.title": "更新中科蓝讯固件",
+  "btFota.statusEyebrow": "耳机",
+  "btFota.installed": "当前版本",
+  "btFota.dualBudOta": "双耳 OTA",
+  "btFota.bothLinked": "两只耳机已互联",
+  "btFota.recheckFailed": "无法重新检测耳机",
+  "btFota.riskTitle": "刷机前请阅读",
+  "btFota.riskNoRollback": "目前还没有公开的原厂 .fot 回滚包，刷入错误的固件包无法直接撤销。",
+  "btFota.riskWriteOnly": "中科蓝讯 OTA 只能写入：无法无线导出固件，因此 Studio 无法先备份当前固件。",
+  "btFota.riskKeepLinked": "在耳机重启完成前，请保持两只耳机在仓外、互联并靠近这台电脑。",
+  "btFota.step1": "1 · 固件包 (.fot)",
+  "btFota.dropTitle": "将中科蓝讯 .fot 文件拖到这里",
+  "btFota.dropDesc": "在本地校验（头部 CRC-16、MAC 表、SHA-256），不会上传任何内容。",
+  "btFota.chooseFile": "选择 .fot 文件",
+  "btFota.loadDemo": "加载演示固件包",
+  "btFota.tooLarge": "该文件超过中科蓝讯 .fot 的 8 MB 上限。",
+  "btFota.valid": "有效",
+  "btFota.invalid": "无效",
+  "btFota.clear": "移除固件包",
+  "btFota.chipMagic": "芯片标识",
+  "btFota.headerCrc": "头部 CRC-16",
+  "btFota.crcOk": "匹配",
+  "btFota.crcBad": "不匹配",
+  "btFota.macTable": "MAC 保留表",
+  "btFota.macOk": "{n} 条 · 校验通过",
+  "btFota.macBad": "校验失败",
+  "btFota.macDisabled": "未使用",
+  "btFota.payload": "固件数据",
+  "btFota.step2": "2 · 刷写两只耳机",
+  "btFota.ack":
+    "我了解中科蓝讯目前没有公开的原厂回滚包，也无法备份固件，刷入此固件包的风险由我自行承担。在耳机重启完成前，我会保持两只耳机互联。",
+  "btFota.blockNoPackage": "请加载 .fot 固件包。",
+  "btFota.blockInvalid": "固件包未通过校验。",
+  "btFota.blockNoFot": "耳机没有应答 FOT 信息查询。请重新检测后再试。",
+  "btFota.blockTws": "两只耳机必须通过 TWS 互联。",
+  "btFota.blockAck": "请勾选上方的确认项。",
+  "btFota.flashBtn": "刷写并重启两只耳机",
+  "btFota.cancel": "取消传输",
+  "btFota.starting": "正在开始…",
+  "btFota.keepOpen": "请保持此标签页打开且耳机互联。传输结束前页面导航已锁定。",
+  "btFota.doneReboot": "两只耳机均已验证，正在重启。",
+  "btFota.doneNoReboot": "传输已完成，但耳机没有确认重启。",
+  "btFota.doneRebootTitle": "固件已刷入，两只耳机正在重启",
+  "btFota.doneNoRebootTitle": "传输已完成，但未收到重启确认",
+  "btFota.failedTitle": "中科蓝讯固件更新失败",
 
   ...REPORT_ZH,
 };

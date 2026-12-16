@@ -172,6 +172,43 @@ export function resolveHuilianModel(
 }
 
 export function describeSession(s: Session): DeviceView {
+  if (s.chipset === "bluetrum") {
+    const i = s.info;
+    const model =
+      SUPPORTED_MODELS.find((m) => m.id === "pro3-se-bluetrum") ?? null;
+    return {
+      chipset: "bluetrum",
+      family: "bluetrum",
+      model,
+      modelName: model?.name ?? "AirPods Pro 3 SE (Bluetrum)",
+      image: model?.image ?? "./buds/airpods-pro-3.png",
+      iconSvg: model?.iconSvg ?? "./buds/airpods-pro.svg",
+      chipIcon: model?.chipIcon ?? "./chips/bluetrum.svg",
+      chipLabel: `${i.chipModel} · SPP`,
+      firmware: i.firmwareVersion || null,
+      sdk: i.eqCaps.protocolVersion === 1 ? "EQ1* (Q27 · 12-band)" : "EQ0* (Q23)",
+      buildDate: null,
+      serial: null,
+      btName: null,
+      modelNumber: null,
+      mac: i.btAddress,
+      battery: {
+        left: null,
+        right: null,
+        case: null,
+        hasLR: false,
+        primary: null,
+        partner: null,
+      },
+      linked: i.twsConnected,
+      singleUnit: false,
+      verifiedLabel: i.fot?.superTws
+        ? "Bluetrum SPP + FOT_SUPER_TWS verified"
+        : "Bluetrum EQ?# SPP handshake verified",
+      isDemo: s.kind === "demo",
+      unrecognizedModelCode: null,
+    };
+  }
   if (s.chipset === "hr") {
     const i = s.info;
     const { model, code } = resolveHrModel(i);

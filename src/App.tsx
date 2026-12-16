@@ -127,7 +127,9 @@ function Header() {
                   ? t("chipset.huilian")
                   : session.chipset === "hr"
                     ? t("chipset.hr")
-                    : t("chipset.tigerbuilder")}
+                    : session.chipset === "bluetrum"
+                      ? t("chipset.bluetrum")
+                      : t("chipset.tigerbuilder")}
               </>
             )}
           </span>

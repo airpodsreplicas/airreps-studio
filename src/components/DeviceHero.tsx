@@ -20,6 +20,7 @@ import {
   formatBatteryAge,
 } from "./Earbuds";
 import { CHIP_THEME, ChipBadge, ChipLogo } from "./Chipset";
+import { BluetrumHeroStatus } from "./BluetrumExtras";
 import { cx } from "../util";
 import { ReportThisButton } from "../report/ReportDialog";
 import { useI18n, type MessageKey } from "../i18n";
@@ -189,16 +190,20 @@ export function DeviceHero() {
 
   const b = view.battery;
   const yfyInfo = session.chipset === "yfy" ? session.info : null;
+  // Bluetrum's debug SPP channel has no battery opcode: no rings, no charging state.
+  const bluetrum = session.chipset === "bluetrum" ? session : null;
   const charging =
     session.chipset === "yfy"
       ? session.info.batteryCharging
       : session.chipset === "hr"
         ? session.info.batteryCharging
-        : {
-            left: session.info.leftCharging ?? null,
-            right: session.info.rightCharging ?? null,
-            case: session.info.caseCharging ?? null,
-          };
+        : session.chipset === "huilian"
+          ? {
+              left: session.info.leftCharging ?? null,
+              right: session.info.rightCharging ?? null,
+              case: session.info.caseCharging ?? null,
+            }
+          : { left: null, right: null, case: null };
   const rings: Array<{
     label: string;
     value: number | null;
@@ -343,7 +348,9 @@ export function DeviceHero() {
                     ? t("chipset.hlFull")
                     : session.chipset === "hr"
                       ? t("chipset.hrFull")
-                      : t("chipset.tbFull")
+                      : session.chipset === "bluetrum"
+                        ? t("chipset.btFull")
+                        : t("chipset.tbFull")
                 }
               />
               {unpatched && (
@@ -434,7 +441,12 @@ export function DeviceHero() {
           </div>
         </div>
 
-        {/* Battery */}
+        {/* Battery (Bluetrum: verified link + capability status instead) */}
+        {bluetrum ? (
+          <div className="flex min-w-0 justify-center lg:pr-2">
+            <BluetrumHeroStatus info={bluetrum.info} />
+          </div>
+        ) : (
         <div className="flex min-w-0 flex-col items-center gap-3.5 lg:pr-2">
           <div className="flex items-start justify-center gap-6 sm:gap-8">
             {rings.map((r) => (
@@ -510,6 +522,7 @@ export function DeviceHero() {
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Action bar — wraps instead of clipping at any width */}
@@ -563,6 +576,7 @@ export function DeviceHero() {
           >
             {t("hero.shareQcCard")}
           </Button>
+          {!bluetrum && (
           <Button
             size="sm"
             variant="ghost"
@@ -574,6 +588,7 @@ export function DeviceHero() {
             title={fotaLock ? t("tabs.fotaLockHint") : t("hero.refreshBattery")}
             className="!px-2.5"
           />
+          )}
           <Button
             size="sm"
             variant="ghost"

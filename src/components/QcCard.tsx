@@ -134,7 +134,9 @@ async function renderQcCard(view: DeviceView, when: Date): Promise<HTMLCanvasEle
       ? "HUILIAN VERIFIED"
       : view.chipset === "hr"
         ? "HR VERIFIED"
-        : "YFY VERIFIED";
+        : view.chipset === "bluetrum"
+          ? "BLUETRUM VERIFIED"
+          : "YFY VERIFIED";
   ctx.font = `600 14px ${FONT}`;
   setSpacing(ctx, 1.6);
   const pw = ctx.measureText(pillText).width + 58;
@@ -271,16 +273,24 @@ async function renderQcCard(view: DeviceView, when: Date): Promise<HTMLCanvasEle
   ctx.fillStyle = "#a8a7a3";
   ctx.fillText(fit(ctx, view.chipLabel, colW - chipPillW - 14), x0 + chipPillW + 14, chipPillY + 21);
 
-  const specs: Array<[string, string]> = [
-    ["FIRMWARE", view.firmware ?? "—"],
-    view.chipset === "huilian"
-      ? ["BT ADDRESS", view.mac ?? "—"]
-      : view.chipset === "hr"
-        ? ["PROTOCOL", "BullSuper AT"]
-        : ["SDK", view.sdk ?? "—"],
-    ["SERIAL", view.serial ?? "—"],
-    [view.buildDate ? "BUILD DATE" : "BLUETOOTH NAME", view.buildDate ?? view.btName ?? "—"],
-  ];
+  const specs: Array<[string, string]> = view.chipset === "bluetrum"
+    ? [
+        ["FIRMWARE", view.firmware ?? "—"],
+        ["EQ PROTOCOL", view.sdk ?? "—"],
+        // Bluetrum's debug SPP protocol never exposes a serial or Bluetooth name.
+        ["SERIAL", "Not exposed"],
+        ["BT ADDRESS", view.mac ?? "Not reported"],
+      ]
+    : [
+        ["FIRMWARE", view.firmware ?? "—"],
+        view.chipset === "huilian"
+          ? ["BT ADDRESS", view.mac ?? "—"]
+          : view.chipset === "hr"
+            ? ["PROTOCOL", "BullSuper AT"]
+            : ["SDK", view.sdk ?? "—"],
+        ["SERIAL", view.serial ?? "—"],
+        [view.buildDate ? "BUILD DATE" : "BLUETOOTH NAME", view.buildDate ?? view.btName ?? "—"],
+      ];
   const cellW = (colW - 24) / 2;
   specs.forEach(([label, value], i) => {
     const sx = x0 + (i % 2) * (cellW + 24);
@@ -302,9 +312,42 @@ async function renderQcCard(view: DeviceView, when: Date): Promise<HTMLCanvasEle
     ctx.fillText(fit(ctx, value, cellW - 36), sx + 18, sy + 57);
   });
 
-  // Battery row
+  // Battery row. Bluetrum's SPP debug channel has no battery opcode, so its card shows
+  // the TWS link instead of empty rings that look like a dead battery.
   const b = view.battery;
-  const cells: Array<[string, number | null]> = view.singleUnit
+  const by = 470;
+  if (view.chipset === "bluetrum") {
+    const statusCells: Array<[string, string, boolean]> = [
+      ["TWS LINK", view.linked ? "Both buds linked" : "Partner not linked", view.linked],
+      ["BATTERY", "Not reported over SPP", false],
+    ];
+    const sw = (colW - 12 * (statusCells.length - 1)) / statusCells.length;
+    statusCells.forEach(([label, value, good], i) => {
+      const bx = x0 + i * (sw + 12);
+      ctx.fillStyle = "rgba(255,255,255,0.035)";
+      ctx.strokeStyle = "rgba(255,255,255,0.07)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, sw, 68, 16);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = good ? "#5fcf8f" : "#5a5a57";
+      ctx.beginPath();
+      ctx.arc(bx + 26, by + 34, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `500 11px ${FONT}`;
+      setSpacing(ctx, 1.6);
+      ctx.fillStyle = "#7c7b77";
+      ctx.fillText(label, bx + 46, by + 28);
+      ctx.font = `500 16px ${FONT}`;
+      setSpacing(ctx, 0);
+      ctx.fillStyle = good ? "#f3f2ef" : "#a8a7a3";
+      ctx.fillText(fit(ctx, value, sw - 60), bx + 46, by + 51);
+    });
+  }
+  const cells: Array<[string, number | null]> = view.chipset === "bluetrum"
+    ? []
+    : view.singleUnit
     ? [["Headphones", b.right ?? b.left ?? b.primary]]
     : b.hasLR
       ? [
@@ -317,8 +360,7 @@ async function renderQcCard(view: DeviceView, when: Date): Promise<HTMLCanvasEle
           ["Partner", b.partner],
           ["Case", b.case],
         ];
-  const by = 470;
-  const bw = (colW - 12 * (cells.length - 1)) / cells.length;
+  const bw = (colW - 12 * (cells.length - 1)) / Math.max(1, cells.length);
   cells.forEach(([label, v], i) => {
     const bx = x0 + i * (bw + 12);
     ctx.fillStyle = "rgba(255,255,255,0.035)";
@@ -396,9 +438,15 @@ function specsText(view: DeviceView, session: Session): string {
   ];
   if (view.sdk) lines.push(`> **SDK:** ${view.sdk}${view.buildDate ? ` · built ${view.buildDate}` : ""}`);
   if (session.chipset === "huilian" && view.mac) lines.push(`> **BT address:** ${view.mac}`);
-  lines.push(`> **Serial:** ${view.serial ?? "—"}`);
+  if (session.chipset !== "bluetrum") lines.push(`> **Serial:** ${view.serial ?? "—"}`);
   if (view.btName) lines.push(`> **Bluetooth name:** ${view.btName}`);
-  lines.push(`> **Battery:** ${battery}`);
+  if (session.chipset === "bluetrum") {
+    if (view.mac) lines.push(`> **BT address:** ${view.mac}`);
+    lines.push(`> **TWS link:** ${view.linked ? "both buds linked" : "partner not linked"}`);
+    lines.push("> **Battery:** not reported over Bluetrum SPP");
+  } else {
+    lines.push(`> **Battery:** ${battery}`);
+  }
   lines.push(
     view.isDemo
       ? "> ⚠️ Demo device: simulated data, not a real QC result"

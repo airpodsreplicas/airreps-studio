@@ -467,6 +467,22 @@ export function buildWebMcpTools(
             settings: session.settings,
           });
         }
+        if (session.chipset === "bluetrum") {
+          return okResult({
+            connected: true,
+            chipset: "bluetrum",
+            kind: session.kind,
+            fotaLock: adapter.isFotaLocked(),
+            firmwareVersion: session.info.firmwareVersion ?? null,
+            chipModel: session.info.chipModel,
+            eqCaps: session.info.eqCaps,
+            ancSupported: session.info.ancSupported,
+            aecSupported: session.info.aecSupported,
+            fot: session.info.fot,
+            twsConnected: session.info.twsConnected,
+            settings: session.settings,
+          });
+        }
         return okResult({
           connected: true,
           chipset: "hr",
@@ -1032,6 +1048,30 @@ export function buildWebMcpTools(
             }
 
             // HR (BullSuper)
+            if (session.chipset === "bluetrum") {
+              if (parsed.ancMode !== undefined) {
+                const mode = parsed.ancMode;
+                if (
+                  !session.info.ancSupported ||
+                  (mode !== "off" && mode !== "anc" && mode !== "transparency")
+                ) {
+                  return errResult(
+                    "UNSUPPORTED_FEATURE",
+                    "Connected Bluetrum earbuds support off, anc, and transparency modes only.",
+                  );
+                }
+                await session.bt.setAnc({
+                  mode,
+                  ffTrimSteps: session.settings.ancFfTrimSteps,
+                  fbTrimSteps: session.settings.ancFbTrimSteps,
+                });
+                return okResult({ ok: true, applied: ["ancMode"], ancMode: mode });
+              }
+              return errResult(
+                "UNSUPPORTED_FEATURE",
+                "Only ancMode is supported via set_settings on Bluetrum earbuds.",
+              );
+            }
             const patch: Partial<HrSettings> = {};
             const applied: string[] = [];
             const skipped: string[] = [];
@@ -1447,6 +1487,16 @@ export function buildWebMcpTools(
                 name: label,
                 bands: padded.length,
                 presetId: HUILIAN_EQ_CUSTOM_ID,
+              });
+            }
+
+            if (session.chipset === "bluetrum") {
+              await session.bt.applyLiveEq(bands);
+              return okResult({
+                ok: true,
+                mode: "live-ram",
+                name: label,
+                bands: bands.length,
               });
             }
 
