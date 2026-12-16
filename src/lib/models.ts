@@ -107,8 +107,8 @@ export const SUPPORTED_MODELS: AirRepsModelSpec[] = [
     chipset: "bluetrum",
     chipLabel: "Bluetrum BT892x/BT893x · SPP",
     chipIcon: "./chips/bluetrum.svg",
-    image: "./buds/airpods.svg",
-    iconSvg: "./buds/airpods.svg",
+    image: "./buds/airpods-pro-3.png",
+    iconSvg: "./buds/airpods-pro.svg",
     status: "beta",
     capabilities: {
       popup: false,
