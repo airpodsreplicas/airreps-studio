@@ -946,6 +946,24 @@ export class DemoTransport implements ByteTransport {
   /** Test hook: simulate AWS partner connected (true) or disconnected/in-case (false). */
   peerConnected = true;
   /**
+   * Test hooks for RACE_FIND_ME (0x2C01), modelled on the S865 handler at 0x081F7834
+   * (checked by emulating stock and ULTRA v1.7.0):
+   * - the connected bud's own side (`findMeSide`: 0 left, 1 right) rings locally, always;
+   * - any other target needs `findMeLinkReady`, else the reply is status 1 and nothing rings;
+   * - `findMeSilent` drops the request without a reply (a build that never answers).
+   */
+  findMeSide = 0;
+  findMeLinkReady = true;
+  findMeSilent = false;
+  /** Every accepted RACE_FIND_ME request: [blink, ring, target] and who rang. */
+  readonly findMeRequests: Array<{
+    blink: number;
+    ring: number;
+    target: number;
+    status: number;
+    rang: Array<"agent" | "partner">;
+  }> = [];
+  /**
    * Test hook for RACE 0x0431 behavior:
    * - `"ok"`: normal SHA-256 responses
    * - `"error"`: return non-zero 0x5B status without an indication
@@ -1144,6 +1162,26 @@ export class DemoTransport implements ByteTransport {
           ),
         );
       }
+      return;
+    }
+
+    if (cmd === 0x2c01 && payload.length >= 3) {
+      if (this.findMeSilent) return;
+      const [blink, ring, target] = payload;
+      const rang: Array<"agent" | "partner"> = [];
+      let status = 0;
+      if (target === this.findMeSide) {
+        rang.push("agent");
+      } else if (!this.findMeLinkReady) {
+        status = 1;
+      } else {
+        if (target === 2) rang.push("agent");
+        rang.push("partner");
+      }
+      this.findMeRequests.push({ blink, ring, target, status, rang });
+      this.emit(
+        buildRaceFrame(cmd, new Uint8Array([status]), RACE_TYPE_RESPONSE),
+      );
       return;
     }
 
