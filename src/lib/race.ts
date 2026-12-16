@@ -731,6 +731,10 @@ export class RaceClient {
         entry = { match, resolve, reject, timer };
         this.waiters.push(entry);
       });
+      // A stalled write may outlive the response timeout or client.close().
+      // Observe rejection immediately, but keep the queue serialized until the
+      // write settles and propagate the original pending result to the caller.
+      void pending.catch(() => {});
       try {
         await this.sendRaw(frame);
       } catch (err) {

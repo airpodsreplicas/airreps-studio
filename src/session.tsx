@@ -885,7 +885,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // A dedicated diagnostic link only. Complete before exposing the session so a
         // report opened immediately includes this connection's result. No auto-submit.
         if (kind !== "demo" && next.chipset === "yfy" && wantsH22Layout(window.location.search, next.info)) {
+          // inspectH22Layout owns cleanup on failure. Do not await a stalled
+          // transport close a second time in the connection error handler.
+          const closeAfterCheck = closer;
+          closer = null;
           const layout = await inspectH22Layout(next.race, next.info.firmwareVersion);
+          closer = closeAfterCheck;
           if (!transport.connected) throw new Error("Bluetooth disconnected during the layout check.");
           rememberMaxLayout(id, layout);
         }

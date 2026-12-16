@@ -443,12 +443,29 @@ export function wantsH22Layout(
     normalizeMaxVersion(info.firmwareVersion) === H22_LAYOUT_ONLY.fromVersions[0];
 }
 
-/** Reads only boot metadata and the live staging query. No raw bytes in the summary. */
+/** Bound the entire pre-session check, including writes that never settle.
+ * A failed handoff retires the client without waiting for browser I/O to close.
+ * Ordinary read failures still produce a report with the failed checks.
+ */
 export async function inspectH22Layout(race: RaceClient, version: string | null) {
-  const reading = await readMaxLayout(race);
-  reading.bootHead = null;
-  const verdict = evaluateMaxLayout(reading, version, H22_LAYOUT_ONLY);
-  return summarizeMaxLayout(reading, verdict, H22_LAYOUT_ONLY);
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timer: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("H22 layout check timed out. Please reconnect.")), 30_000);
+  });
+  try {
+    const reading = await Promise.race([readMaxLayout(race, { signal }), deadline]);
+    reading.bootHead = null;
+    const verdict = evaluateMaxLayout(reading, version, H22_LAYOUT_ONLY);
+    return summarizeMaxLayout(reading, verdict, H22_LAYOUT_ONLY);
+  } catch (error) {
+    controller.abort();
+    void race.close().catch(() => {});
+    throw error;
+  } finally {
+    clearTimeout(timer!);
+  }
 }
 
 /**
@@ -844,6 +861,7 @@ export async function readMaxLayout(
   };
   const bootBytes = await read(BOOT_CONFIG_ADDR, BOOT_CONFIG_LEN, "boot configuration");
   const headerBytes = await read(MAX_IMAGE_HEADER_ADDR, MAX_IMAGE_HEADER_LEN, "image header");
+  options.signal?.throwIfAborted();
   let fotaPartition = options.fotaPartition ?? null;
   if (options.fotaPartition === undefined) {
     try {
