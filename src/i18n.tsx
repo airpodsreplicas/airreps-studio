@@ -61,7 +61,7 @@ const EN = {
   "chipset.hlFull": "Huilian · StarFun",
   "chipset.hrFull": "HR · BullSuper",
   "chipset.bluetrum": "Bluetrum",
-  "chipset.btFull": "Bluetrum · Pro 3 SE",
+  "chipset.btFull": "Bluetrum · SPP",
 
   // Header & navigation
   "header.homeAria": "AirReps Studio home",
@@ -1912,7 +1912,7 @@ const ZH: Record<MessageKey, string> = {
   "chipset.hlFull": "慧联 (Huilian) · StarFun",
   "chipset.hrFull": "洛达 HR (BullSuper)",
   "chipset.bluetrum": "中科蓝讯 (Bluetrum)",
-  "chipset.btFull": "中科蓝讯 (Bluetrum) · Pro 3 SE",
+  "chipset.btFull": "中科蓝讯 (Bluetrum) · SPP",
 
   // Header & navigation
   "header.homeAria": "AirReps Studio 首页",

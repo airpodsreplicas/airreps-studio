@@ -102,13 +102,13 @@ export const SUPPORTED_MODELS: AirRepsModelSpec[] = [
   },
   {
     id: "pro3-se-bluetrum",
-    name: "AirPods Pro 3 SE (Bluetrum)",
+    name: "Bluetrum Replicas (Pro 3 SE · V5.5 · V4.2)",
     category: "pro",
     chipset: "bluetrum",
     chipLabel: "Bluetrum BT892x/BT893x · SPP",
     chipIcon: "./chips/bluetrum.svg",
-    image: "./buds/airpods-pro-3.png",
-    iconSvg: "./buds/airpods-pro.svg",
+    image: "./buds/airpods.svg",
+    iconSvg: "./buds/airpods.svg",
     status: "beta",
     capabilities: {
       popup: false,
@@ -120,7 +120,7 @@ export const SUPPORTED_MODELS: AirRepsModelSpec[] = [
       fota: true,
       findMe: false,
       liveTranslationNote:
-        "Hardware-verified Bluetrum SPP support for AirPods Pro 3 SE (XiaoBai): live TWS-synced 10/12-band parametric EQ, RAM-only ANC/Transparency mode & FF/FB gain trims, SCO call mic/AEC tuning, and dual-bud .fot OTA flashing (no manufacturer app required).",
+        "Bluetrum SPP support (verified on Pro 3 SE, also connects to other Bluetrum BT892x/BT893x replicas such as Pro 2 V4.2 / Pro 3 V5.5): live TWS-synced 10/12-band parametric EQ, RAM-only ANC/Transparency & FF/FB trims, SCO call mic/AEC tuning, and dual-bud .fot OTA flashing. Bluetrum SPP does not report the AirPods model shell.",
     },
   },
   {

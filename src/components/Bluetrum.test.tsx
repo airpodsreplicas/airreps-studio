@@ -169,4 +169,14 @@ describe("Bluetrum FOT card", () => {
     state.session = { chipset: "hr" };
     expect(render("en", <BluetrumFotaCard />)).toBe("");
   });
+
+  it("never guesses a specific AirPods shell model for Bluetrum sessions", async () => {
+    const { describeSession } = await import("../deviceView");
+    const s = await demoSession();
+    const view = describeSession(s);
+    expect(view.model).toBeNull();
+    expect(view.modelName).toBe("Bluetrum earbuds");
+    expect(view.modelName).not.toMatch(/Pro 3/i);
+    expect(view.image).toBe("./buds/airpods.svg");
+  });
 });

@@ -174,16 +174,17 @@ export function resolveHuilianModel(
 export function describeSession(s: Session): DeviceView {
   if (s.chipset === "bluetrum") {
     const i = s.info;
-    const model =
-      SUPPORTED_MODELS.find((m) => m.id === "pro3-se-bluetrum") ?? null;
+    // Bluetrum's debug SPP protocol (EQ?# / ANC? / aec? / FOT) identifies the silicon
+    // family only — it never reports which AirPods shell (Pro 3 SE, Pro 3 V5.5, Pro 2 V4.2,
+    // etc.) is around the chip. Always use a neutral name and generic silhouette.
     return {
       chipset: "bluetrum",
       family: "bluetrum",
-      model,
-      modelName: model?.name ?? "AirPods Pro 3 SE (Bluetrum)",
-      image: model?.image ?? "./buds/airpods-pro-3.png",
-      iconSvg: model?.iconSvg ?? "./buds/airpods-pro.svg",
-      chipIcon: model?.chipIcon ?? "./chips/bluetrum.svg",
+      model: null,
+      modelName: "Bluetrum earbuds",
+      image: "./buds/airpods.svg",
+      iconSvg: "./buds/airpods.svg",
+      chipIcon: "./chips/bluetrum.svg",
       chipLabel: `${i.chipModel} · SPP`,
       firmware: i.firmwareVersion || null,
       sdk:

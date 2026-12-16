@@ -400,7 +400,7 @@ const CHIPSET_NAME: Record<Chipset, string> = {
   yfy: "TigerBuilder (Airoha)",
   huilian: "Huilian (StarFun)",
   hr: "HR (BullSuper)",
-  bluetrum: "Bluetrum (Pro 3 SE)",
+  bluetrum: "Bluetrum",
 };
 
 /** Narrow a session to TigerBuilder / Airoha YFY, or throw a friendly error. */
@@ -432,7 +432,7 @@ export function asHr(s: Session): HrSession {
 /** Narrow a session to Bluetrum SPP, or throw a friendly error. */
 export function asBluetrum(s: Session): BluetrumSession {
   if (s.chipset !== "bluetrum") {
-    throw new Error("This control needs a Bluetrum (Pro 3 SE) connection.");
+    throw new Error("This control needs a Bluetrum connection.");
   }
   return s;
 }
@@ -787,7 +787,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             }
             if (!found) {
               throw new Error(
-                "Connected through macOS Bridge, but these earbuds didn’t answer Huilian (StarFun), HR (BullSuper), Bluetrum (Pro 3 SE), or TigerBuilder (YFY).\n" +
+                "Connected through macOS Bridge, but these earbuds didn’t answer Huilian (StarFun), HR (BullSuper), Bluetrum, or TigerBuilder (YFY).\n" +
                   failures.join("\n"),
               );
             }
