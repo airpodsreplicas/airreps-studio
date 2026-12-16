@@ -274,8 +274,36 @@ describe("Bluetrum SPP protocol (hardware-verified against AirPods Pro 3 SE)", (
     await client.close();
   });
 
-  it("appendBluetrumCrc16 round-trips cleanly", () => {
+  it("appendBluetrumCrc16 round-trips cleanly and rejects truncated .fot / oversized EQ / masks EDR_ADDR", async () => {
     const f = appendBluetrumCrc16(new Uint8Array([1, 2, 3, 4]));
     expect(verifyBluetrumCrc16(f)).toBe(true);
+
+    // Truncated .fot (declared 1024B payload, file cut to 512B header only) must fail!
+    const fullFot = makeTestFot({ chipMagic: "ZOOM", payloadSize: 1024 });
+    const truncated = await parseBluetrumFotPackage(fullFot.subarray(0, 512));
+    expect(truncated.valid).toBe(false);
+    expect(truncated.errors.some((e) => /exceeds file size/i.test(e))).toBe(true);
+
+    // Oversized curve (> advertised maxBands) must reject instead of silently truncating
+    const t = new BluetrumDemoTransport();
+    const client = new BluetrumClient(t);
+    await client.handshakeAndRead();
+    client.lastInfo!.eqCaps.maxBands = 5;
+    const bands10: EqBand[] = DEFAULT_FREQUENCIES.map((freq) => ({
+      freq,
+      gain: 0,
+      q: 1.4,
+      type: "peaking",
+      enabled: true,
+    }));
+    await expect(client.applyLiveEq(bands10)).rejects.toThrow(/maximum of 5 bands/i);
+    await client.close();
+
+    // Reassembled FOT 0x92 RX masks TLV 0x05 EDR_ADDR bytes before logging
+    const { redactBluetrumRxForLog } = await import("./bluetrum");
+    const withAddr = hex("92 00 01 02 10 00 05 06 11 22 33 44 55 66");
+    const masked = redactBluetrumRxForLog(withAddr);
+    expect(Array.from(masked.subarray(8, 14))).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(Array.from(masked.subarray(0, 8))).toEqual([0x92, 0x00, 0x01, 0x02, 0x10, 0x00, 0x05, 0x06]);
   });
 });

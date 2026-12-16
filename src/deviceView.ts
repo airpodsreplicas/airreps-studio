@@ -186,7 +186,10 @@ export function describeSession(s: Session): DeviceView {
       chipIcon: model?.chipIcon ?? "./chips/bluetrum.svg",
       chipLabel: `${i.chipModel} · SPP`,
       firmware: i.firmwareVersion || null,
-      sdk: i.eqCaps.protocolVersion === 1 ? "EQ1* (Q27 · 12-band)" : "EQ0* (Q23)",
+      sdk:
+        i.eqCaps.protocolVersion === 1
+          ? `EQ1* (Q27 · ${i.eqCaps.maxBands}-band)`
+          : `EQ0* (Q23 · ${i.eqCaps.maxBands}-band)`,
       buildDate: null,
       serial: null,
       btName: null,

@@ -170,21 +170,22 @@ export function EqTab() {
           success: quiet ? undefined : (r) => (r ? t("eq.appliedLive") : null),
         }
       );
-      if (ok) setLastApplied(sig);
+      if (ok) setLastApplied(`${session?.id ?? "none"}:${sig}`);
       else if (ok === false) toast({ tone: "warning", title: t("eq.rejectedCurve") });
     },
-    [act, bands, canApply, hlCaps, signature, toast, t]
+    [act, bands, canApply, hlCaps, session?.id, signature, toast, t]
   );
 
   // Auto-apply while "Live" is on.
+  const appliedKey = `${session?.id ?? "none"}:${signature}`;
   useEffect(() => {
-    if (!live || !canApply || signature === lastApplied) return;
+    if (!live || !canApply || appliedKey === lastApplied) return;
     if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
     liveTimer.current = window.setTimeout(() => void applyLive(true), 260);
     return () => {
       if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
     };
-  }, [live, canApply, signature, lastApplied, applyLive]);
+  }, [live, canApply, appliedKey, lastApplied, applyLive]);
 
   const loadPreset = (id: string) => {
     const p = CURATED_PRESETS.find((x) => x.id === id);
@@ -203,7 +204,7 @@ export function EqTab() {
   const hwCount = session?.chipset === "yfy" ? session.settings.eqPresetCount : 0;
   const hwIndex = session?.chipset === "yfy" ? session.settings.eqPresetIndex : 0;
   const hlPreset = session?.chipset === "huilian" ? session.settings.audioPreset : 1;
-  const inSync = canApply && lastApplied === signature;
+  const inSync = canApply && lastApplied === appliedKey;
 
   return (
     <div className="grid grid-cols-1 gap-6">

@@ -200,6 +200,16 @@ export async function parseBluetrumFotPackage(
         if (dataOffset !== BLUETRUM_FOT_HEADER_BYTES) {
           errors.push(`Unexpected DATA start offset ${dataOffset} (expected 512).`);
         }
+        if (dataLength === 0 || dataOffset + dataLength > bytes.length) {
+          errors.push(
+            `Declared DATA payload (${dataOffset} + ${dataLength} B) exceeds file size (${bytes.length} B).`,
+          );
+        }
+        if (first4kOffset !== null && first4kOffset > bytes.length) {
+          errors.push(
+            `Declared first4k offset (${first4kOffset} B) exceeds file size (${bytes.length} B).`,
+          );
+        }
       }
     }
     off += 8 + valLen;
@@ -292,19 +302,36 @@ export async function flashBluetrumFot(
   const tlvRsp = await client.request(
     new Uint8Array([BLUETRUM_FOT_CMD.GET_INFO_TLV, tlvSeq, 0x03, 0x00, 0x04, 0x00]),
     "FOT preflight TLV",
-    (b) => (b.length >= 6 && b[0] === 0x92 && b[1] === tlvSeq ? b.length : null),
+    (b) => {
+      if (b.length < 6 || b[0] !== 0x92 || b[1] !== tlvSeq) return null;
+      let off = 2;
+      let hasConn = false;
+      while (off + 2 <= b.length) {
+        const tag = b[off];
+        const len = b[off + 1];
+        if (off + 2 + len > b.length) return null;
+        if (tag === 0x04 && len >= 2) hasConn = true;
+        off += 2 + len;
+      }
+      if (off !== b.length) return null;
+      return hasConn ? off : null;
+    },
     2000,
   );
-  // Check TWS connect flag (TLV 0x04)
+  // Require explicit TWS connect flag (TLV 0x04, bit 0 == 1)
+  let twsLinked = false;
   for (let i = 2; i + 2 <= tlvRsp.length; ) {
     const tag = tlvRsp[i];
     const len = tlvRsp[i + 1];
-    if (tag === 0x04 && len >= 2 && (tlvRsp[i + 2] & 0x01) === 0) {
-      throw new Error(
-        "Both earbuds must be connected together (TWS linked) before starting a Bluetrum OTA update.",
-      );
+    if (tag === 0x04 && len >= 2) {
+      twsLinked = (tlvRsp[i + 2] & 0x01) !== 0;
     }
     i += 2 + len;
+  }
+  if (!twsLinked) {
+    throw new Error(
+      "Both earbuds must be connected together (TWS linked) before starting a Bluetrum OTA update.",
+    );
   }
 
   // Send 0x91 type 0x02 update request

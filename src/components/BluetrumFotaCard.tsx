@@ -99,8 +99,11 @@ export function BluetrumFotaCard() {
   const [flash, setFlash] = useState<FlashState>({ phase: "idle" });
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const loadGenRef = useRef(0);
+  const busyRef = useRef(false);
 
   const busy = flash.phase === "flashing";
+  busyRef.current = busy;
   useEffect(() => {
     setFotaLock(busy);
   }, [busy, setFotaLock]);
@@ -110,15 +113,15 @@ export function BluetrumFotaCard() {
   const sessionId = bt?.id ?? null;
   useEffect(() => {
     setAck(false);
-    if (!busy) setFlash({ phase: "idle" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!busyRef.current) setFlash({ phase: "idle" });
   }, [sessionId]);
 
   if (!bt) return null;
   const { info } = bt;
   const fot = info.fot;
 
-  const loadBytes = async (name: string, bytes: Uint8Array) => {
+  const loadBytes = async (name: string, bytes: Uint8Array, gen = ++loadGenRef.current) => {
+    if (busyRef.current || gen !== loadGenRef.current) return;
     setLoadError(null);
     setAck(false);
     setFlash({ phase: "idle" });
@@ -131,23 +134,29 @@ export function BluetrumFotaCard() {
     setFile({ name, bytes });
     setParsing(true);
     try {
-      setPkg(await parseBluetrumFotPackage(bytes));
+      const parsed = await parseBluetrumFotPackage(bytes);
+      if (busyRef.current || gen !== loadGenRef.current) return;
+      setPkg(parsed);
     } catch (e) {
+      if (busyRef.current || gen !== loadGenRef.current) return;
       setLoadError(errorMessage(e));
     } finally {
-      setParsing(false);
+      if (gen === loadGenRef.current) setParsing(false);
     }
   };
 
   const loadFile = async (f: File | undefined) => {
-    if (!f || busy) return;
+    if (!f || busyRef.current) return;
+    const gen = ++loadGenRef.current;
     if (f.size > BLUETRUM_FOT_MAX_FILE_BYTES) {
       setFile(null);
       setPkg(null);
       setLoadError(t("btFota.tooLarge"));
       return;
     }
-    await loadBytes(f.name, new Uint8Array(await f.arrayBuffer()));
+    const buf = new Uint8Array(await f.arrayBuffer());
+    if (busyRef.current || gen !== loadGenRef.current) return;
+    await loadBytes(f.name, buf, gen);
   };
 
   const onDrop = (e: DragEvent) => {
@@ -157,7 +166,8 @@ export function BluetrumFotaCard() {
   };
 
   const clear = () => {
-    if (busy) return;
+    if (busyRef.current) return;
+    loadGenRef.current++;
     setFile(null);
     setPkg(null);
     setLoadError(null);
@@ -178,10 +188,12 @@ export function BluetrumFotaCard() {
   if (!fot) blockers.push(t("btFota.blockNoFot"));
   if (!info.twsConnected) blockers.push(t("btFota.blockTws"));
   if (!ack) blockers.push(t("btFota.blockAck"));
-  const canFlash = blockers.length === 0 && !busy && file !== null;
+  const canFlash = blockers.length === 0 && !busy && !pending.btRecheck && file !== null;
 
   const start = async () => {
     if (!canFlash || !file) return;
+    loadGenRef.current++;
+    busyRef.current = true;
     const controller = new AbortController();
     abortRef.current = controller;
     setFlash({ phase: "flashing", progress: null });

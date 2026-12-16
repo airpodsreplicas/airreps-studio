@@ -148,6 +148,29 @@ function toHex(bytes: Uint8Array): string {
 }
 
 /**
+ * Mask identifying TLV payloads (e.g. FOT `0x05` `EDR_ADDR`) on reassembled Bluetrum
+ * RX frames before emitting to the packet/diagnostic log so MAC bytes never leak even
+ * when transport chunks arrive split across reads.
+ */
+export function redactBluetrumRxForLog(frame: Uint8Array): Uint8Array {
+  if (frame.length < 4 || frame[0] !== BLUETRUM_FOT_CMD.GET_INFO_TLV) {
+    return frame;
+  }
+  const out = frame.slice();
+  let off = 2;
+  while (off + 2 <= out.length) {
+    const tag = out[off];
+    const len = out[off + 1];
+    if (off + 2 + len > out.length) break;
+    if (tag === BLUETRUM_FOT_TLV.EDR_ADDR) {
+      out.fill(0, off + 2, off + 2 + len);
+    }
+    off += 2 + len;
+  }
+  return out;
+}
+
+/**
  * Bluetrum `calc_crc(buf, len, 0xFFFF)`:
  * CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, non-reflected, xorout 0x0000).
  * Serialized little-endian on the wire (`[crc & 0xFF, crc >> 8]`).
@@ -520,7 +543,6 @@ export class BluetrumClient {
     merged.set(this.rxBuf, 0);
     merged.set(chunk, this.rxBuf.length);
     this.rxBuf = merged;
-    this.emitLog("RX", "chunk", chunk);
 
     for (let i = 0; i < this.waiters.length; i++) {
       const w = this.waiters[i];
@@ -530,6 +552,7 @@ export class BluetrumClient {
         clearTimeout(w.timer);
         const frame = this.rxBuf.slice(0, consumed);
         this.rxBuf = this.rxBuf.slice(consumed);
+        this.emitLog("RX", "frame", redactBluetrumRxForLog(frame));
         w.resolve(frame);
         return;
       }
@@ -733,14 +756,23 @@ export class BluetrumClient {
           if (b.length < 6 || b[0] !== BLUETRUM_FOT_CMD.GET_INFO_TLV || b[1] !== seq) {
             return null;
           }
-          // Wait until TLV framing ends cleanly on buffer boundary with at least DEV_VER
+          // Wait until required TLVs (0x01 DEV_VER, 0x03 DEV_FEATURE, 0x04 DEV_CONNECT_STA)
+          // are complete, plus any trailing optional TLV (e.g. 0x05 EDR_ADDR) is not truncated.
           let off = 2;
+          let hasVer = false;
+          let hasFeat = false;
+          let hasConn = false;
           while (off + 2 <= b.length) {
+            const tag = b[off];
             const len = b[off + 1];
             if (off + 2 + len > b.length) return null;
+            if (tag === BLUETRUM_FOT_TLV.DEV_VER && len >= 2) hasVer = true;
+            else if (tag === BLUETRUM_FOT_TLV.DEV_FEATURE && len >= 2) hasFeat = true;
+            else if (tag === BLUETRUM_FOT_TLV.DEV_CONNECT_STA && len >= 2) hasConn = true;
             off += 2 + len;
           }
-          return off >= 6 ? off : null;
+          if (off !== b.length) return null;
+          return hasVer && hasFeat && hasConn ? off : null;
         },
         900,
       );
@@ -809,9 +841,15 @@ export class BluetrumClient {
   async applyLiveEq(bands: EqBand[], preGainDb?: number): Promise<void> {
     this.assertVerified();
     const eqCaps = this.lastInfo?.eqCaps;
+    const maxBands = Math.max(1, Math.min(12, eqCaps?.maxBands ?? 10));
+    if (bands.length > maxBands) {
+      throw new Error(
+        `Curve has ${bands.length} bands, but these Bluetrum earbuds report a maximum of ${maxBands} bands.`,
+      );
+    }
     const frame = buildBluetrumEqFrame(bands, {
       protocolVersion: eqCaps?.protocolVersion ?? 1,
-      maxBands: eqCaps?.maxBands ?? 10,
+      maxBands,
       preGainDb,
     });
     const rsp = await this.request(

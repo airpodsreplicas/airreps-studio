@@ -30,6 +30,7 @@ import {
   writeA2dpLatency,
 } from "./dspControls";
 import type { HrAncMode, HrSettings } from "./hr";
+import type { BluetrumSettings } from "./bluetrum";
 import {
   HUILIAN_EQ_CUSTOM_ID,
   huilianCustomEqSupport,
@@ -99,6 +100,7 @@ export interface WebMcpHostAdapter {
   setYfySettings: (settings: YfySettings) => void;
   patchHlSettings: (patch: Partial<HuilianSettings>) => void;
   patchHrSettings: (patch: Partial<HrSettings>) => void;
+  patchBluetrumSettings?: (patch: Partial<BluetrumSettings>) => void;
   patchYfyInfo: (patch: Partial<DeviceInfo>) => void;
 }
 
@@ -1060,11 +1062,15 @@ export function buildWebMcpTools(
                     "Connected Bluetrum earbuds support off, anc, and transparency modes only.",
                   );
                 }
+                checkAborted(options?.signal);
                 await session.bt.setAnc({
                   mode,
                   ffTrimSteps: session.settings.ancFfTrimSteps,
                   fbTrimSteps: session.settings.ancFbTrimSteps,
                 });
+                if (adapter.getSession()?.id === sessionId) {
+                  adapter.patchBluetrumSettings?.({ ancMode: mode });
+                }
                 return okResult({ ok: true, applied: ["ancMode"], ancMode: mode });
               }
               return errResult(
