@@ -55,6 +55,8 @@ import {
   type BluetrumDeviceInfo,
   type BluetrumSettings,
 } from "./lib/bluetrum";
+import { inspectH22Layout, wantsH22Layout } from "./lib/maxLayout";
+import { rememberMaxLayout } from "./maxLayoutStore";
 import { PeqController, detectPeqChipFamily } from "./lib/peq";
 import {
   ConnectError,
@@ -878,6 +880,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             throw new Error(formatAutoHandshakeError(auto.hint, failures));
           }
           next = found;
+        }
+
+        // A dedicated diagnostic link only. Complete before exposing the session so a
+        // report opened immediately includes this connection's result. No auto-submit.
+        if (kind !== "demo" && next.chipset === "yfy" && wantsH22Layout(window.location.search, next.info)) {
+          const layout = await inspectH22Layout(next.race, next.info.firmwareVersion);
+          if (!transport.connected) throw new Error("Bluetooth disconnected during the layout check.");
+          rememberMaxLayout(id, layout);
         }
 
         manualDisconnect.current = false;

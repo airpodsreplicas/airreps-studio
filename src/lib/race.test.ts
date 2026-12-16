@@ -60,6 +60,20 @@ class ScriptedTransport implements ByteTransport {
   }
 }
 
+it("keeps flash contents out of logs while preserving bytes for the layout reader", async () => {
+  const transport = new ScriptedTransport();
+  const client = new RaceClient(transport);
+  const logs: string[] = [];
+  client.onLog((entry) => logs.push(entry.hex));
+  const delivered: Uint8Array[] = [];
+  client.onFrame((frame) => delivered.push(frame.payload));
+  const page = new Uint8Array(264).fill(0x55);
+  transport.deliver(buildRaceFrame(RACE_CMD.STORAGE_PAGE_READ, page, RACE_TYPE_RESPONSE));
+  expect(delivered).toEqual([page]);
+  expect(logs[0].slice(12)).toBe("xx".repeat(page.length));
+  await client.close();
+});
+
 const PEER = { type: 5, id: 6 };
 
 /** Direct NVKEY read reply: `[len LE16][data]`, with no key in it. */

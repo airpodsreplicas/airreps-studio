@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import { COMMUNITY_FIRMWARES } from "./models";
 import { flashSingle1562Fota, flashSingleFota, parseFotaPackage } from "./fota";
 import {
+  H22_LAYOUT_ONLY,
+  inspectH22Layout,
+  wantsH22Layout,
   H23_IOS27_CANDIDATE,
   H23_OFFICIAL_50,
   MAX_IMAGE_HEADER_ADDR,
@@ -574,6 +577,64 @@ function fakeRace(flash: Map<number, Uint8Array>) {
   };
   return { race: race as unknown as RaceClient, sent };
 }
+
+describe("H22 read-only diagnostic", () => {
+  const search = "?tester=h22-layout";
+  const info = {
+    firmwareVersion: "152.6.22.131",
+    fotaCompany: "H22_cc pro max",
+    fotaModule: "AB1561M",
+  };
+  const header = {
+    company: info.fotaCompany,
+    version: [152, 6, 22, 131] as [number, number, number, number],
+    records: DEFAULT_RECORDS.map((r) => r.id === 2 ? { ...r, size: 0x11d608 } : r),
+  };
+
+  it("only runs for the exact board and firmware, with no install target", () => {
+    expect(wantsH22Layout(search, info)).toBe(true);
+    expect(maxTesterTargetFromUrl(search)).toBeNull();
+    for (const url of ["", "?tester=h23-50", "?tester=h22-layoutx"]) {
+      expect(wantsH22Layout(url, info)).toBe(false);
+    }
+    for (const mixed of [search + "&tester=h23-50", "?tester=h23-50&tester=h22-layout"]) {
+      expect(wantsH22Layout(mixed, info)).toBe(false);
+      expect(maxTesterTargetFromUrl(mixed)).toBeNull();
+    }
+    for (const delta of [
+      { firmwareVersion: "152.6.22.130" }, { firmwareVersion: null },
+      { fotaCompany: "H23_cc pro max" }, { fotaModule: "AB1562AE" }, { fotaModule: null },
+    ]) expect(wantsH22Layout(search, { ...info, ...delta })).toBe(false);
+  });
+
+  it("only reads two pages of metadata and the live staging partition, then validates the report", async () => {
+    const { race, sent } = fakeRace(new Map([
+      [0, bootPage()], [MAX_IMAGE_HEADER_ADDR, imageHeader(header)],
+    ]));
+    const result = await inspectH22Layout(race, info.firmwareVersion);
+    expect(sent).toEqual([...Array(32).fill(RACE_CMD.STORAGE_PAGE_READ), RACE_CMD.FOTA_PARTITION_INFO]);
+    expect(result).toMatchObject({ ok: true, bootHead: null, target: H22_LAYOUT_ONLY.id });
+    const base = sampleConnectedReport();
+    const maxLayout = describeMaxLayout({ checkedAt: 0, summary: result }, 1, new Redactor({}));
+    expect(validateReportPayload({ ...base, diagnostics: { ...base.diagnostics, maxLayout } }).ok).toBe(true);
+  });
+
+  it("never substitutes a boot dump for the live response or accepts another image size", () => {
+    const missing = evaluateMaxLayout(reading({ fotaPartition: null }, header), info.firmwareVersion, H22_LAYOUT_ONLY);
+    expect(missing.checks.filter((c) => !c.ok).map((c) => c.id)).toEqual(["fota-partition"]);
+    expect(missing.ok).toBe(false);
+    const wrong = reading({}, { ...header, records: DEFAULT_RECORDS });
+    expect(evaluateMaxLayout(wrong, info.firmwareVersion, H22_LAYOUT_ONLY).ok).toBe(false);
+  });
+
+  it("keeps raw bytes out of reports even on an unrecognised boot page", async () => {
+    const page = bootPage();
+    page[6] ^= 1;
+    const { race } = fakeRace(new Map([[0, page], [MAX_IMAGE_HEADER_ADDR, imageHeader(header)]]));
+    const result = await inspectH22Layout(race, info.firmwareVersion);
+    expect(result).toMatchObject({ ok: false, bootHead: null, bootConfig: null });
+  });
+});
 
 describe("single-unit flasher with the layout guard", () => {
   const options = (target: OfficialMaxTarget) => ({

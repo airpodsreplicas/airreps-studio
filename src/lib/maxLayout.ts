@@ -367,6 +367,12 @@ export interface OfficialMaxTarget {
   extTable: readonly AirohaPartitionEntry[];
 }
 
+/** A comparison can be read-only. Only OfficialMaxTarget carries installation metadata. */
+type MaxLayoutProfile = Pick<OfficialMaxTarget,
+  "id" | "project" | "chip" | "company" | "fromVersions" | "fileSize" |
+  "movers" | "headerRecords" | "extTable"
+>;
+
 const H23_50_FOLDER = "H23_cc pro max_AB1561M_V152.6.23.50_fota";
 const H23_50_FILE = "H23_cc pro max_AB1561M_V152.6.23.50_FotaPackage.bin";
 
@@ -407,6 +413,43 @@ export const H23_OFFICIAL_50: OfficialMaxTarget = {
     { id: 2, offset: 0x2a3000, length: 0x2000 },
   ],
 };
+
+/**
+ * H22 .131 has the same three destinations and secondary table as H23 .50.
+ * Pin its exact CM4 size and require room for the original vendor package.
+ * No URL, package hash or install target. This never goes in MAX_GUARD_TARGETS.
+ */
+export const H22_LAYOUT_ONLY: MaxLayoutProfile = {
+  id: "h22-152.6.22.131-layout",
+  project: "H22",
+  chip: "AB1561M",
+  company: "H22_cc pro max",
+  fromVersions: ["152.6.22.131"],
+  fileSize: 809761,
+  movers: H23_OFFICIAL_50.movers,
+  headerRecords: H23_OFFICIAL_50.headerRecords.map((record) =>
+    record.id === 2 ? { ...record, size: 0x11d608 } : record,
+  ),
+  extTable: H23_OFFICIAL_50.extTable,
+};
+
+export function wantsH22Layout(
+  search: string,
+  info: { firmwareVersion: string | null; fotaCompany?: string | null; fotaModule?: string | null },
+): boolean {
+  const values = new URLSearchParams(search).getAll("tester");
+  return values.length === 1 && values[0] === "h22-layout" &&
+    info.fotaCompany === H22_LAYOUT_ONLY.company && info.fotaModule === H22_LAYOUT_ONLY.chip &&
+    normalizeMaxVersion(info.firmwareVersion) === H22_LAYOUT_ONLY.fromVersions[0];
+}
+
+/** Reads only boot metadata and the live staging query. No raw bytes in the summary. */
+export async function inspectH22Layout(race: RaceClient, version: string | null) {
+  const reading = await readMaxLayout(race);
+  reading.bootHead = null;
+  const verdict = evaluateMaxLayout(reading, version, H22_LAYOUT_ONLY);
+  return summarizeMaxLayout(reading, verdict, H22_LAYOUT_ONLY);
+}
 
 /**
  * H23 152.6.23.50 with one code byte changed, for iOS 27. Not published by the vendor.
@@ -489,7 +532,9 @@ export const IOS27_MAX_TESTER_VALUE = H23_IOS27_CANDIDATE.testerValue;
 /** The target a `?tester=` flag asks for, or null. Exactly one flag value is read. */
 export function maxTesterTargetFromUrl(search: string): OfficialMaxTarget | null {
   try {
-    const v = new URLSearchParams(search).get(OFFICIAL_MAX_TESTER_PARAM)?.trim().toLowerCase();
+    const values = new URLSearchParams(search).getAll(OFFICIAL_MAX_TESTER_PARAM);
+    if (values.length !== 1) return null;
+    const v = values[0].trim().toLowerCase();
     return MAX_GUARD_TARGETS.find((t) => t.testerValue === v) ?? null;
   } catch {
     return null;
@@ -594,7 +639,7 @@ function overlaps(a0: number, aLen: number, b0: number, bLen: number): boolean {
 export function evaluateMaxLayout(
   reading: MaxLayoutReading,
   deviceVersion: string | null | undefined,
-  target: OfficialMaxTarget = H23_OFFICIAL_50,
+  target: MaxLayoutProfile = H23_OFFICIAL_50,
 ): MaxLayoutVerdict {
   const checks: MaxLayoutCheck[] = [];
   const header = reading.header;
@@ -846,7 +891,7 @@ export interface MaxLayoutReportSummary {
 export function summarizeMaxLayout(
   reading: MaxLayoutReading,
   verdict: MaxLayoutVerdict,
-  target: OfficialMaxTarget = H23_OFFICIAL_50,
+  target: MaxLayoutProfile = H23_OFFICIAL_50,
 ): MaxLayoutReportSummary {
   const entries = (list: AirohaPartitionEntry[] | null | undefined) =>
     list ? list.map((e) => ({ id: e.id, offset: hex(e.offset), length: hex(e.length) })) : null;

@@ -523,13 +523,16 @@ export class RaceClient {
   }
 
   /**
-   * Where the value starts in an incoming NVKEY read reply that must not be logged in
-   * full, or undefined for every other frame. The reply does not name its key, so it is
+   * Where to mask an incoming storage or NVKEY reply, or undefined for other frames.
+   * An NVKEY reply does not name its key, so it is
    * treated as private while any private read is still owed a reply on its channel, and
    * for the rest of the connection once a private read has gone unanswered: its reply
    * can arrive at any time after the read gave up.
    */
   private privateValueOffset(frame: RaceFrame): number | undefined {
+    // A storage read can contain arbitrary user data. Keep the command in logs,
+    // without changing the payload delivered to frame listeners.
+    if (frame.cmd === RACE_CMD.STORAGE_PAGE_READ) return 6;
     const key = nvkeyReplyChannel(frame);
     if (!key) return undefined;
     const ch = this.nvkeyChannels.get(key);
