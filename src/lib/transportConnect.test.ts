@@ -87,7 +87,11 @@ describe("connect failures carry their reason", () => {
     // No `filters`: supported earbuds that advertise no name or service must stay listed.
     expect(options).toEqual({
       acceptAllDevices: true,
-      optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
+      optionalServices: [
+        AIROHA_GATT_SERVICE_UUID,
+        HUILIAN_GATT_SERVICE_UUID,
+        "0000180a-0000-1000-8000-00805f9b34fb",
+      ],
     });
     expect(isChooserDismissal(e)).toBe(true);
     expect(classifyConnectError(e)).toBe("picker-dismissed");
@@ -111,7 +115,11 @@ describe("connect failures carry their reason", () => {
         { services: [HUILIAN_GATT_SERVICE_UUID] },
         { namePrefix: "AirPods" },
       ],
-      optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
+      optionalServices: [
+        AIROHA_GATT_SERVICE_UUID,
+        HUILIAN_GATT_SERVICE_UUID,
+        "0000180a-0000-1000-8000-00805f9b34fb",
+      ],
     });
     expect(options).not.toHaveProperty("acceptAllDevices");
     expect(classifyConnectError(e)).toBe("ble-nothing-found");
@@ -120,7 +128,11 @@ describe("connect failures carry their reason", () => {
     await failure(() => WebBluetoothRaceTransport.connect({ scan: "all" }));
     expect(options).toEqual({
       acceptAllDevices: true,
-      optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
+      optionalServices: [
+        AIROHA_GATT_SERVICE_UUID,
+        HUILIAN_GATT_SERVICE_UUID,
+        "0000180a-0000-1000-8000-00805f9b34fb",
+      ],
     });
   });
 

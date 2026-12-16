@@ -188,30 +188,38 @@ export function resolveBluetrumAppleModel(opts: {
     return {
       name: "AirPods 4 (Bluetrum)",
       image: "./buds/airpods-4.png",
-      iconSvg: "./buds/airpods-4.svg",
+      iconSvg: "./buds/airpods.svg",
       modelNumber: rawModel || (pid === 0x201b ? "A3056" : "A3053"),
     };
   }
   if (pid === 0x2013 || /^A256[456]$/.test(rawModel)) {
     return {
       name: "AirPods 3 (Bluetrum)",
-      image: "./buds/airpods-3.png",
-      iconSvg: "./buds/airpods-3.svg",
+      image: "./buds/airpods.svg",
+      iconSvg: "./buds/airpods.svg",
       modelNumber: rawModel || "A2564",
     };
   }
-  if (pid === 0x200f || pid === 0x2002 || /^A203[12]$/.test(rawModel)) {
+  if (pid === 0x200f || /^A203[12]$/.test(rawModel)) {
     return {
       name: "AirPods 2 (Bluetrum)",
-      image: "./buds/airpods-2.png",
-      iconSvg: "./buds/airpods-2.svg",
+      image: "./buds/airpods.svg",
+      iconSvg: "./buds/airpods.svg",
       modelNumber: rawModel || "A2031",
+    };
+  }
+  if (pid === 0x2002 || /^A1523$|^A1722$/.test(rawModel)) {
+    return {
+      name: "AirPods (1st gen · Bluetrum)",
+      image: "./buds/airpods.svg",
+      iconSvg: "./buds/airpods.svg",
+      modelNumber: rawModel || "A1523",
     };
   }
   if (pid === 0x200a || pid === 0x201f || rawModel === "A2096" || rawModel === "A3184") {
     return {
       name: "AirPods Max (Bluetrum)",
-      image: "./buds/airpods-max.png",
+      image: "./buds/airpods-max.svg",
       iconSvg: "./buds/airpods-max.svg",
       modelNumber: rawModel || (pid === 0x201f ? "A3184" : "A2096"),
     };
@@ -256,8 +264,10 @@ export async function tryReadBluetrumBleDeviceInfo(
     for (const dev of devices) {
       if (!dev.gatt) continue;
       const wasConnected = dev.gatt.connected;
+      let connectedByUs = false;
       try {
         const server = await dev.gatt.connect();
+        connectedByUs = !wasConnected;
         const svc = await server.getPrimaryService(0x180a);
         let appleProductId: number | null = null;
         let modelNumber: string | null = null;
@@ -281,12 +291,19 @@ export async function tryReadBluetrumBleDeviceInfo(
         } catch {
           // optional
         }
-        if (!wasConnected) dev.gatt.disconnect();
         if (appleProductId !== null || modelNumber !== null) {
           return { appleProductId, modelNumber };
         }
       } catch {
         // try next permitted device
+      } finally {
+        if (connectedByUs) {
+          try {
+            dev.gatt.disconnect();
+          } catch {
+            // ignore
+          }
+        }
       }
     }
     return null;

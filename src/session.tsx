@@ -676,6 +676,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // On Web Serial (no SDP PnP), silently check already-permitted BLE 0x180A devices (zero prompts).
           if (appleProductId === null && modelNumber === null && kind === "webserial") {
             const bleInfo = await tryReadBluetrumBleDeviceInfo(700);
+            if (!transport.connected) {
+              throw new Error("Bluetooth SPP disconnected during handshake.");
+            }
             if (bleInfo) {
               appleProductId = bleInfo.appleProductId;
               modelNumber = bleInfo.modelNumber;
