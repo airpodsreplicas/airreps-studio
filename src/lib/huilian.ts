@@ -975,6 +975,12 @@ export class HuilianClient {
 
   async sendCommand(bytes: Uint8Array, timeoutMs = 2500): Promise<Uint8Array> {
     const cmdByte = bytes[1];
+    let entry: {
+      cmdByte: number;
+      resolve: (frame: Uint8Array) => void;
+      reject: (err: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    };
     const p = new Promise<Uint8Array>((resolve, reject) => {
       const timer = setTimeout(() => {
         const idx = this.waiters.findIndex((w) => w.timer === timer);
@@ -985,10 +991,18 @@ export class HuilianClient {
           ),
         );
       }, timeoutMs);
-      this.waiters.push({ cmdByte, resolve, reject, timer });
+      entry = { cmdByte, resolve, reject, timer };
+      this.waiters.push(entry);
     });
     this.emitLog("TX", bytes);
-    await this.transport.write(bytes);
+    try {
+      await this.transport.write(bytes);
+    } catch (err) {
+      clearTimeout(entry!.timer);
+      const idx = this.waiters.indexOf(entry!);
+      if (idx !== -1) this.waiters.splice(idx, 1);
+      throw err;
+    }
     return p;
   }
 

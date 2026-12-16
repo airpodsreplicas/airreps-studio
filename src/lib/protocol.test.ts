@@ -915,7 +915,8 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
     const expectedSuffix: Record<string, RegExp> = {
       "s865-865.10-ultra": /\.ULTRA\.v1\.7\.0$/,
       "s865-865.10-ultra-v150": /\.ULTRA\.v1\.5\.0$/,
-      "s705-705.59-ultra": /\.ULTRA(\.v\d+\.\d+\.\d+)?$/,
+      "s705-705.59-ultra": /\.ULTRA\.v1\.7\.0$/,
+      "s705-705.59-ultra-v150": /\.ULTRA\.v1\.5\.0$/,
       "s605-605.27-ultra": /\.ULTRA(\.v\d+\.\d+\.\d+)?$/,
       "s865-865.10-arcade": /\.ARCADE$/,
       "s865-865.10-patched": /\.PATCH$/,

@@ -556,4 +556,41 @@ describe("Huilian (StarFun) extended features", () => {
       })?.id,
     ).toBe("airpods4-v2-huilian");
   });
+
+  it("clears pending waiters without unhandled rejections when transport.write fails", async () => {
+    const { RaceClient } = await import("./race");
+    const { HrClient } = await import("./hr");
+    const unhandled: unknown[] = [];
+    const onUnhandled = (err: unknown) => unhandled.push(err);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const makeFailing = () => ({
+        kind: "demo" as const,
+        name: "failing",
+        connected: true,
+        write: async () => {
+          throw new Error("error writing data");
+        },
+        onData: () => () => {},
+        onDisconnect: () => () => {},
+        close: async () => {},
+      });
+      const huilian = new HuilianClient(makeFailing());
+      await expect(huilian.sendHex("C009", 40)).rejects.toThrow("error writing data");
+      const race = new RaceClient(makeFailing());
+      await expect(
+        race.request(new Uint8Array([0x05, 0x5a, 0x02, 0x00, 0x00, 0x0d]), () => true, 40),
+      ).rejects.toThrow("error writing data");
+      const hr = new HrClient(makeFailing());
+      await expect(hr.sendAt("AT+CB", "CB=", 40)).rejects.toThrow("error writing data");
+
+      await new Promise((r) => setTimeout(r, 100));
+      expect(unhandled).toEqual([]);
+      await huilian.close();
+      await race.close();
+      await hr.close();
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
 });

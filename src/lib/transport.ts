@@ -689,6 +689,13 @@ export class WebBluetoothRaceTransport implements ByteTransport {
       if (e instanceof BleStageTimeoutError) {
         throw e;
       }
+      const code = os === "ios" ? bareNumericRejectionCode(e) : null;
+      if (code !== null) {
+        throw new ConnectError(
+          "ble-connect",
+          `Could not open a Bluetooth LE connection to that device (Bluefy code ${code}). ${bleRetryHint(os)}`,
+        );
+      }
       const msg = e instanceof Error ? e.message : String(e);
       throw new ConnectError(
         "ble-connect",

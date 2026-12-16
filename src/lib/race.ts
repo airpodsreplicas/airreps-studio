@@ -718,8 +718,24 @@ export class RaceClient {
     timeoutMs = 2000,
   ): Promise<RaceFrame> {
     return this.enqueue(async (): Promise<RaceFrame> => {
-      const pending = this.waitFor(match, timeoutMs);
-      await this.sendRaw(frame);
+      let entry: Waiter;
+      const pending = new Promise<RaceFrame>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const idx = this.waiters.indexOf(entry);
+          if (idx >= 0) this.waiters.splice(idx, 1);
+          reject(new Error(`RACE response timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+        entry = { match, resolve, reject, timer };
+        this.waiters.push(entry);
+      });
+      try {
+        await this.sendRaw(frame);
+      } catch (err) {
+        clearTimeout(entry!.timer);
+        const idx = this.waiters.indexOf(entry!);
+        if (idx >= 0) this.waiters.splice(idx, 1);
+        throw err;
+      }
       return pending;
     });
   }

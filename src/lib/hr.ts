@@ -380,20 +380,34 @@ export class HrClient {
         await new Promise((r) => setTimeout(r, 80));
         return null;
       }
+      let entry: {
+        match: (line: string) => boolean;
+        resolve: (line: string) => void;
+        reject: (err: Error) => void;
+        timer: ReturnType<typeof setTimeout>;
+      };
       const p = new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => {
-          const idx = this.waiters.findIndex((w) => w.resolve === resolve);
+          const idx = this.waiters.indexOf(entry);
           if (idx >= 0) this.waiters.splice(idx, 1);
           reject(new Error(`HR AT command "${cmd}" timed out`));
         }, timeoutMs);
-        this.waiters.push({
+        entry = {
           match: (line) => line.includes(expectedPrefix),
           resolve,
           reject,
           timer,
-        });
+        };
+        this.waiters.push(entry);
       });
-      await this.sendLine(cmd);
+      try {
+        await this.sendLine(cmd);
+      } catch (err) {
+        clearTimeout(entry!.timer);
+        const idx = this.waiters.indexOf(entry!);
+        if (idx >= 0) this.waiters.splice(idx, 1);
+        throw err;
+      }
       return p;
     };
     const next = this.reqChain.then(run, run);
