@@ -176,10 +176,18 @@ export function BluetrumFotaCard() {
   };
 
   const recheck = async () => {
-    const res = await act("btRecheck", (s) => asBluetrum(s).bt.handshakeAndRead(), {
+    const fotInfo = await act("btRecheck", (s) => asBluetrum(s).bt.probeFotInfo(), {
       errorTitle: t("btFota.recheckFailed"),
     });
-    if (res) patchBluetrumInfo(res.info);
+    if (fotInfo) {
+      patchBluetrumInfo({
+        fot: fotInfo,
+        fotVersionCode: fotInfo.versionCode,
+        firmwareVersion: fotInfo.versionLabel,
+        twsConnected: fotInfo.twsConnected,
+        btAddress: fotInfo.edrAddress ?? info.btAddress,
+      });
+    }
   };
 
   const blockers: string[] = [];

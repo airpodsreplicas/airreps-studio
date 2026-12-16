@@ -138,7 +138,19 @@ describe("Bluetrum FOT card", () => {
   });
 
   it("shows risks and keeps Flash blocked until a package is loaded", async () => {
-    const s = await demoSession();
+    const s = await demoSession({
+      info: {
+        fot: {
+          versionCode: 0x0010,
+          versionLabel: "v0.16 (0x0010)",
+          features: 0x0001,
+          superTws: true,
+          connectState: 0x0001,
+          twsConnected: true,
+          edrAddress: null,
+        },
+      },
+    });
     state.session = s;
     for (const locale of ["en", "zh"] as const) {
       const html = render(locale, <BluetrumFotaCard />);

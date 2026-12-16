@@ -668,7 +668,12 @@ export class BluetrumClient {
    *   2. `ANC?` (optional: `"ANC*"`)
    *   3. `DR?#` (optional: valid CRC-16 `DR0*`)
    *   4. `aec?` (optional: 11-byte `"aec..."` call mic params)
-   *   5. `FOT` auth + `0x92` TLV query (optional: firmware version, `FOT_SUPER_TWS`, TWS link state)
+   *
+   * IMPORTANT: Intentionally does NOT send `BLUETRUM_FOT_AUTH_MAGIC` (`CC AA 55 EE 12 19 E4`)
+   * during normal connect! Once Bluetrum firmware enters FOT mode (`fot_sta == 1`), its SPP
+   * dispatcher routes `ANC` control frames to `fot_recv_proc()` (replying `90 <seq> 40` instead
+   * of `59 00 00 a7`) until SPP disconnects. Call `probeFotInfo()` explicitly from the Firmware
+   * tab when checking or flashing `.fot` updates.
    */
   async handshakeAndRead(): Promise<{
     info: BluetrumDeviceInfo;
@@ -733,91 +738,21 @@ export class BluetrumClient {
       aec = null;
     }
 
-    let fot: BluetrumFotInfo | null = null;
-    try {
-      await this.unlockFot();
-      const seq = this.nextFotSeq();
-      const query = new Uint8Array([
-        BLUETRUM_FOT_CMD.GET_INFO_TLV,
-        seq,
-        BLUETRUM_FOT_TLV.DEV_VER,
-        0x00,
-        BLUETRUM_FOT_TLV.DEV_FEATURE,
-        0x00,
-        BLUETRUM_FOT_TLV.DEV_CONNECT_STA,
-        0x00,
-        BLUETRUM_FOT_TLV.EDR_ADDR,
-        0x00,
-      ]);
-      const rsp = await this.request(
-        query,
-        "FOT 0x92 info",
-        (b) => {
-          if (b.length < 6 || b[0] !== BLUETRUM_FOT_CMD.GET_INFO_TLV || b[1] !== seq) {
-            return null;
-          }
-          // Wait until required TLVs (0x01 DEV_VER, 0x03 DEV_FEATURE, 0x04 DEV_CONNECT_STA)
-          // are complete, plus any trailing optional TLV (e.g. 0x05 EDR_ADDR) is not truncated.
-          let off = 2;
-          let hasVer = false;
-          let hasFeat = false;
-          let hasConn = false;
-          while (off + 2 <= b.length) {
-            const tag = b[off];
-            const len = b[off + 1];
-            if (off + 2 + len > b.length) return null;
-            if (tag === BLUETRUM_FOT_TLV.DEV_VER && len >= 2) hasVer = true;
-            else if (tag === BLUETRUM_FOT_TLV.DEV_FEATURE && len >= 2) hasFeat = true;
-            else if (tag === BLUETRUM_FOT_TLV.DEV_CONNECT_STA && len >= 2) hasConn = true;
-            off += 2 + len;
-          }
-          if (off !== b.length) return null;
-          return hasVer && hasFeat && hasConn ? off : null;
-        },
-        900,
-      );
-      const parsed = parseBluetrumFotTlv(rsp);
-      if (parsed) {
-        const verBuf = parsed.tlvs.get(BLUETRUM_FOT_TLV.DEV_VER);
-        const featBuf = parsed.tlvs.get(BLUETRUM_FOT_TLV.DEV_FEATURE);
-        const connBuf = parsed.tlvs.get(BLUETRUM_FOT_TLV.DEV_CONNECT_STA);
-        const addrBuf = parsed.tlvs.get(BLUETRUM_FOT_TLV.EDR_ADDR);
-        const versionCode =
-          verBuf && verBuf.length >= 2 ? verBuf[0] | (verBuf[1] << 8) : 0;
-        const features =
-          featBuf && featBuf.length >= 2 ? featBuf[0] | (featBuf[1] << 8) : 0;
-        const connectState =
-          connBuf && connBuf.length >= 2 ? connBuf[0] | (connBuf[1] << 8) : 0;
-        const edrAddress =
-          addrBuf && addrBuf.length === 6
-            ? Array.from(addrBuf, (x) => x.toString(16).padStart(2, "0").toUpperCase()).join(":")
-            : null;
-        fot = {
-          versionCode,
-          versionLabel: formatBluetrumVersion(versionCode),
-          features,
-          superTws: (features & 0x01) !== 0,
-          connectState,
-          twsConnected: (connectState & 0x01) !== 0,
-          edrAddress,
-        };
-      }
-    } catch {
-      fot = null;
-    }
-
     this.verified = true;
+    const prevFot = this.lastInfo?.fot ?? null;
     const info: BluetrumDeviceInfo = {
-      firmwareVersion: fot ? fot.versionLabel : `EQv${eqCaps.protocolVersion} (${eqCaps.maxBands}-band)`,
-      fotVersionCode: fot?.versionCode ?? null,
+      firmwareVersion: prevFot
+        ? prevFot.versionLabel
+        : `EQv${eqCaps.protocolVersion} (${eqCaps.maxBands}-band)`,
+      fotVersionCode: prevFot?.versionCode ?? null,
       chipModel: eqCaps.protocolVersion === 1 ? "Bluetrum BT892x/BT893x" : "Bluetrum AB53xx",
       eqCaps,
       drcCaps,
       ancSupported,
       aecSupported: aec !== null,
-      fot,
-      twsConnected: fot ? fot.twsConnected : eqCaps.protocolVersion === 1,
-      btAddress: fot?.edrAddress ?? null,
+      fot: prevFot,
+      twsConnected: prevFot ? prevFot.twsConnected : eqCaps.protocolVersion === 1,
+      btAddress: prevFot?.edrAddress ?? null,
     };
     this.lastInfo = info;
     return {
@@ -831,15 +766,109 @@ export class BluetrumClient {
     };
   }
 
+  /**
+   * Explicitly unlock Bluetrum standalone FOT mode and query firmware version,
+   * `FOT_SUPER_TWS` capability, and live dual-bud TWS link status (`0x92` TLV).
+   * Note: Entering FOT mode hijacks `ANC` SPP commands on Bluetrum firmware until
+   * the Bluetooth SPP link reconnects.
+   */
+  async probeFotInfo(): Promise<BluetrumFotInfo> {
+    this.assertVerified();
+    await this.unlockFot();
+    const seq = this.nextFotSeq();
+    const query = new Uint8Array([
+      BLUETRUM_FOT_CMD.GET_INFO_TLV,
+      seq,
+      BLUETRUM_FOT_TLV.DEV_VER,
+      0x00,
+      BLUETRUM_FOT_TLV.DEV_FEATURE,
+      0x00,
+      BLUETRUM_FOT_TLV.DEV_CONNECT_STA,
+      0x00,
+      BLUETRUM_FOT_TLV.EDR_ADDR,
+      0x00,
+    ]);
+    const rsp = await this.request(
+      query,
+      "FOT 0x92 info",
+      (b) => {
+        if (b.length < 6 || b[0] !== BLUETRUM_FOT_CMD.GET_INFO_TLV || b[1] !== seq) {
+          return null;
+        }
+        let off = 2;
+        let hasVer = false;
+        let hasFeat = false;
+        let hasConn = false;
+        while (off + 2 <= b.length) {
+          const tag = b[off];
+          const len = b[off + 1];
+          if (off + 2 + len > b.length) return null;
+          if (tag === BLUETRUM_FOT_TLV.DEV_VER && len >= 2) hasVer = true;
+          else if (tag === BLUETRUM_FOT_TLV.DEV_FEATURE && len >= 2) hasFeat = true;
+          else if (tag === BLUETRUM_FOT_TLV.DEV_CONNECT_STA && len >= 2) hasConn = true;
+          off += 2 + len;
+        }
+        if (off !== b.length) return null;
+        return hasVer && hasFeat && hasConn ? off : null;
+      },
+      1200,
+    );
+    const parsed = parseBluetrumFotTlv(rsp);
+    if (!parsed) throw new Error("Invalid Bluetrum FOT 0x92 response.");
+    const verBuf = parsed.tlvs.get(BLUETRUM_FOT_TLV.DEV_VER);
+    const featBuf = parsed.tlvs.get(BLUETRUM_FOT_TLV.DEV_FEATURE);
+    const connBuf = parsed.tlvs.get(BLUETRUM_FOT_TLV.DEV_CONNECT_STA);
+    const addrBuf = parsed.tlvs.get(BLUETRUM_FOT_TLV.EDR_ADDR);
+    const versionCode =
+      verBuf && verBuf.length >= 2 ? verBuf[0] | (verBuf[1] << 8) : 0;
+    const features =
+      featBuf && featBuf.length >= 2 ? featBuf[0] | (featBuf[1] << 8) : 0;
+    const connectState =
+      connBuf && connBuf.length >= 2 ? connBuf[0] | (connBuf[1] << 8) : 0;
+    const edrAddress =
+      addrBuf && addrBuf.length === 6
+        ? Array.from(addrBuf, (x) => x.toString(16).padStart(2, "0").toUpperCase()).join(":")
+        : null;
+    const fot: BluetrumFotInfo = {
+      versionCode,
+      versionLabel: formatBluetrumVersion(versionCode),
+      features,
+      superTws: (features & 0x01) !== 0,
+      connectState,
+      twsConnected: (connectState & 0x01) !== 0,
+      edrAddress,
+    };
+    if (this.lastInfo) {
+      this.lastInfo = {
+        ...this.lastInfo,
+        fot,
+        fotVersionCode: fot.versionCode,
+        firmwareVersion: fot.versionLabel,
+        twsConnected: fot.twsConnected,
+        btAddress: fot.edrAddress ?? this.lastInfo.btAddress,
+      };
+    }
+    return fot;
+  }
+
   private assertVerified(): void {
     if (!this.verified) {
       throw new Error("Bluetrum handshake not completed.");
     }
   }
 
+  private assertNotInFotMode(feature: string): void {
+    if (this.fotUnlocked) {
+      throw new Error(
+        `Earbuds are in Bluetrum FOT (OTA) mode from the Firmware tab. Disconnect and reconnect to use ${feature} again.`,
+      );
+    }
+  }
+
   /** Apply live RAM-only parametric EQ (TWS-synced across both buds on `EQ1*`). */
   async applyLiveEq(bands: EqBand[], preGainDb?: number): Promise<void> {
     this.assertVerified();
+    this.assertNotInFotMode("Equalizer");
     const eqCaps = this.lastInfo?.eqCaps;
     const maxBands = Math.max(1, Math.min(12, eqCaps?.maxBands ?? 10));
     if (bands.length > maxBands) {
@@ -874,6 +903,7 @@ export class BluetrumClient {
     fbTrimSteps?: number;
   }): Promise<void> {
     this.assertVerified();
+    this.assertNotInFotMode("Noise Control");
     const frame = buildBluetrumAncFrame(opts);
     const rsp = await this.request(
       frame,
@@ -892,6 +922,7 @@ export class BluetrumClient {
   /** Read current SCO call mic / AEC parameters (`aec?`). */
   async readAec(): Promise<BluetrumAecParams> {
     this.assertVerified();
+    this.assertNotInFotMode("Call Mic");
     const raw = await this.request(
       new TextEncoder().encode("aec?"),
       "aec?",
@@ -906,6 +937,7 @@ export class BluetrumClient {
   /** Write RAM-only SCO call mic / AEC parameters (`aec` -> `"aec ok"`). */
   async writeAec(params: BluetrumAecParams): Promise<BluetrumAecParams> {
     this.assertVerified();
+    this.assertNotInFotMode("Call Mic");
     const frame = buildBluetrumAecFrame(params);
     await this.request(
       frame,
@@ -1085,6 +1117,12 @@ export class BluetrumDemoTransport implements ByteTransport {
       return;
     }
     if (data.length >= 16 && data[0] === 0x41 && data[1] === 0x4e && data[2] === 0x43) {
+      // Faithful hardware behavior: once FOT auth magic has been sent on this SPP link,
+      // Bluetrum firmware routes ANC frames to fot_recv_proc() and replies 90 <seq> 40.
+      if (this.fotUnlocked) {
+        this.emit(new Uint8Array([BLUETRUM_FOT_CMD.NOTIFY_STA, this.fotExpectedSeq & 0xff, 0x40]));
+        return;
+      }
       const okCrc = verifyBluetrumCrc16(data.subarray(0, 16));
       const ch = data[5];
       const err = !okCrc ? 1 : ch < 1 || ch > 3 ? 2 : 0;

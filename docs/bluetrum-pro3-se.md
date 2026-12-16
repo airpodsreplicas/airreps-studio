@@ -30,6 +30,7 @@ All CRC-16 fields use **CRC-16/CCITT-FALSE** (`poly = 0x1021`, `init = 0xFFFF`, 
 | **Dual-Bud TWS OTA (`FOT`)** | `CC AA 55 EE 12 19 E4` then `92 00 01 00 03 00 04 00` | `92 00 01 02 10 00 03 02 01 00 04 02 01 00` | `dev_ver = 0x0010` (`v0.16`), `FOT_SUPER_TWS` (`0x0001`), TWS linked (`0x0001`), `block = 512`, `pkt = 256` |
 
 ### Key Wire Details (Verified Against `libplatform.a` + Real Hardware)
+0. **CRITICAL SPP Dispatch Order (`app_interface.c`):** `fot_app_connect_auth()` runs *before* `app_test_cmd_process()`. Once the 7-byte FOT auth magic (`CC AA 55 EE 12 19 E4`) is sent on an SPP connection, `fot_sta` latches to `1` and **every** subsequent SPP packet (including `EQ0#`, `ANC`, and `aec`) is swallowed by `fot_recv_proc()` (replying `90 <seq> 40` `FOT_ERR_SEQ`) until the Bluetooth SPP link disconnects. Do **not** send FOT auth during normal connect — only unlock FOT on demand when checking or flashing `.fot` updates.
 1. **Online Parametric EQ (`EQ0#`, RAM-only, TWS-synced):**
    - Header: `"EQ0#"` + `u16_LE size (14 + N*20)` + `u8 band_num` + `u8 band_cnt (1..12)` + 6 reserved bytes + `u32_LE total_gain (Q23, 0x00800000 = 0 dB)` + `N × 5` signed `int32_LE` Q27 biquad words + `u16_LE CRC-16`.
    - **Biquad word order (`audio_eq.o`):** `[+b0, +b2, -a1, +b1, -a2]` (scaled by `2^27` at 44.1 kHz).

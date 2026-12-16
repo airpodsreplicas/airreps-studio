@@ -174,7 +174,7 @@ describe("Bluetrum SPP protocol (hardware-verified against AirPods Pro 3 SE)", (
     expect(Array.from(out)).toEqual([0x61, 0x65, 0x63, 8, 20, 8, 0, 0, 0, 0]);
   });
 
-  it("completes handshake, 12-band chunked EQ, ANC, AEC, and cleans up waiters on write failure", async () => {
+  it("completes handshake without entering FOT mode so ANC, 12-band EQ, and AEC all work live", async () => {
     const t = new BluetrumDemoTransport();
     const client = new BluetrumClient(t);
     const { info, settings } = await client.handshakeAndRead();
@@ -182,8 +182,9 @@ describe("Bluetrum SPP protocol (hardware-verified against AirPods Pro 3 SE)", (
     expect(info.eqCaps.maxBands).toBe(12);
     expect(info.ancSupported).toBe(true);
     expect(info.aecSupported).toBe(true);
-    expect(info.fot?.versionCode).toBe(0x0010);
-    expect(info.fot?.superTws).toBe(true);
+    // Handshake must NOT unlock FOT mode (entering FOT hijacks ANC/EQ on real Bluetrum firmware).
+    expect(client.isFotUnlocked()).toBe(false);
+    expect(info.fot).toBeNull();
     expect(info.twsConnected).toBe(true);
     expect(settings.aec?.micDigitalGain).toBe(20);
 
@@ -199,10 +200,14 @@ describe("Bluetrum SPP protocol (hardware-verified against AirPods Pro 3 SE)", (
     expect(t.lastEqFrame?.length).toBe(260);
     expect(verifyBluetrumCrc16(t.lastEqFrame!)).toBe(true);
 
-    // ANC mode + trim (RAM-only)
+    // ANC mode + trim (RAM-only) succeeds cleanly before FOT is unlocked
+    await client.setAnc({ mode: "anc" });
+    expect(t.lastAncFrame?.[6]).toBe(0x01);
     await client.setAnc({ mode: "transparency", ffTrimSteps: 10, fbTrimSteps: -4 });
     expect(t.lastAncFrame?.[6]).toBe(0x21);
     expect(t.lastAncFrame?.[8]).toBe(10);
+    await client.setAnc({ mode: "off" });
+    expect(t.lastAncFrame?.[6]).toBe(0x00);
 
     // AEC update + readback
     const updatedAec = await client.writeAec({
@@ -212,6 +217,15 @@ describe("Bluetrum SPP protocol (hardware-verified against AirPods Pro 3 SE)", (
     });
     expect(updatedAec.micAnalogGain).toBe(10);
     expect(updatedAec.echoLevel).toBe(4);
+
+    // Explicit on-demand FOT probe reads version/features/TWS state and switches link to FOT mode
+    const fot = await client.probeFotInfo();
+    expect(fot.versionCode).toBe(0x0010);
+    expect(fot.superTws).toBe(true);
+    expect(fot.twsConnected).toBe(true);
+    expect(client.isFotUnlocked()).toBe(true);
+    // Once FOT mode is entered, setAnc refuses cleanly with reconnect guidance instead of timing out
+    await expect(client.setAnc({ mode: "anc" })).rejects.toThrow(/FOT \(OTA\) mode/i);
     await client.close();
 
     // Write failure must clear waiter with zero unhandled rejections
