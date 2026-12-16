@@ -721,7 +721,7 @@ uint32_t mp_vol_host_hook(const uint8_t *addr) {
     if (fw_is_mac(addr)) return 1u;
     uint32_t cod = fw_remote_cod(addr);
     if (MP_COD_MAJOR(cod) == 0x01u && MP_COD_MINOR(cod) >= 0x01u && MP_COD_MINOR(cod) <= 0x03u) return 1u;
-#if !defined(MP_NO_VP)
+#if defined(MP_WITH_VP) && !defined(MP_NO_VP)
     uint16_t pnp[3];
     pnp[0] = 0u; pnp[1] = 0u; pnp[2] = 0u;
     if (fw_remote_pnp(addr, pnp) == 0u && pnp[1] == 0x004Cu && pnp[0] == 0x0001u) return 1u;

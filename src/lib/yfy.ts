@@ -1587,7 +1587,19 @@ export class YfyDevice {
     // `both` (or a single side) was refused or unanswered: try each bud on its own.
     const rest: FindMeTarget[] =
       target === "both" ? ["left", "right"] : [];
-    for (const t of rest) await ask(t);
+    for (const t of rest) {
+      try {
+        await ask(t);
+      } catch (err) {
+        // If an earlier bud already accepted, preserve that partial success so callers
+        // still enable Stop and schedule cleanup rather than discarding the live ring.
+        if (acked.length > 0) {
+          attempts.push({ target: t, status: null });
+          break;
+        }
+        throw err;
+      }
+    }
 
     if (acked.length > 0) return { acked, attempts, unconfirmed: false };
     const refused = attempts.filter((a) => a.status !== null);

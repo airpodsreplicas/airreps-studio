@@ -59,6 +59,11 @@
   #define ADDR_VOL_DEFAULT          0x08219188u /* stock (flag) -> default A2DP level: 13 if flag, else 15 */
   #define ADDR_VOL_MAX              0x08225E4Cu /* stock () -> highest A2DP level (15); the gesture's own clamp */
   #define ADDR_VOL_PINNED           0x08256778u /* stock (addr, 0) -> 1 when that host's audio gain is pinned at 0 dB */
+
+  /* C1 (Charging Case Sounds) is 865-only and off by default. */
+  #ifndef MP_NO_C1
+    #define MP_NO_C1 1
+  #endif
 #elif defined(TARGET_605) || defined(TARGET_S605)
   #define L2CAP_EDR_USER_LIST_ADDR  0x1424100Au
   #define BLE_ADV_PAYLOAD_BUF_ADDR  0x14207F13u
@@ -84,6 +89,27 @@
   #define ADDR_AACP_UNK_RESUME      0x08259594u
   #define ADDR_AACP_UNK_FMT         0x060B8E18u
   #define ADDR_AWS_RX_RESUME        0x0825A564u
+
+  /* v1.7.0 target-specific hooks are not yet mapped for S605; disable by default so
+   * plain -DTARGET_605 builds cleanly without extra MP_NO_* flags. */
+  #ifndef MP_NO_B2
+    #define MP_NO_B2 1
+  #endif
+  #ifndef MP_NO_B4
+    #define MP_NO_B4 1
+  #endif
+  #ifndef MP_NO_C1
+    #define MP_NO_C1 1
+  #endif
+  #ifndef MP_NO_DI
+    #define MP_NO_DI 1
+  #endif
+  #ifndef MP_NO_V
+    #define MP_NO_V 1
+  #endif
+  #ifndef MP_NO_S
+    #define MP_NO_S 1
+  #endif
 #else /* TARGET_865 */
   #define L2CAP_EDR_USER_LIST_ADDR  0x1424150Eu
   #define BLE_ADV_PAYLOAD_BUF_ADDR  0x14208183u

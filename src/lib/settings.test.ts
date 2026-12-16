@@ -363,6 +363,29 @@ describe("YFY extended settings (FlyCC SettingFragment)", () => {
       await race.close();
     }, 15000);
 
+    it("preserves partial success when a later fallback write fails after an earlier bud accepted", async () => {
+      const { transport, race, dev } = await setup();
+      transport.findMeLinkReady = false;
+      transport.findMeSide = 0; // left accepts, then right write fails
+      const origWrite = transport.write.bind(transport);
+      let findMeWrites = 0;
+      transport.write = async (bytes: Uint8Array) => {
+        if (bytes.length >= 6 && bytes[4] === 0x01 && bytes[5] === 0x2c) {
+          findMeWrites++;
+          if (findMeWrites === 3) throw new Error("write failed on right bud");
+        }
+        return origWrite(bytes);
+      };
+      const out = await dev.triggerFindMe(true);
+      expect(out.acked).toEqual(["left"]);
+      expect(out.attempts).toEqual([
+        { target: "both", status: 1 },
+        { target: "left", status: 0 },
+        { target: "right", status: null },
+      ]);
+      await race.close();
+    });
+
     it("never throws when a stop is refused", async () => {
       const { transport, race, dev } = await setup();
       transport.findMeLinkReady = false;
