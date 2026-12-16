@@ -5,6 +5,7 @@ import {
   type ChipsetFamily,
 } from "./lib/models";
 import { normalizeHuilianProductMode } from "./lib/huilianFota";
+import { resolveBluetrumAppleModel } from "./lib/bluetrum";
 import type { HuilianDeviceInfo } from "./lib/huilian";
 import { hrIcForChipCode, type HrDeviceInfo } from "./lib/hr";
 import { hrProfileFamily } from "./lib/hrFota";
@@ -174,16 +175,20 @@ export function resolveHuilianModel(
 export function describeSession(s: Session): DeviceView {
   if (s.chipset === "bluetrum") {
     const i = s.info;
-    // Bluetrum's debug SPP protocol (EQ?# / ANC? / aec? / FOT) identifies the silicon
-    // family only — it never reports which AirPods shell (Pro 3 SE, Pro 3 V5.5, Pro 2 V4.2,
-    // etc.) is around the chip. Always use a neutral name and generic silhouette.
+    // Identify the AirPods shell ONLY when hardware PnP ProductID (macOS Bridge SDP)
+    // or BLE Device Information (0x180A) reported it. Never guess from EQ?# alone.
+    const shell = resolveBluetrumAppleModel({
+      vendorId: 0x004c,
+      productId: i.appleProductId,
+      modelNumber: i.modelNumber,
+    });
     return {
       chipset: "bluetrum",
       family: "bluetrum",
       model: null,
-      modelName: "Bluetrum earbuds",
-      image: "./buds/airpods.svg",
-      iconSvg: "./buds/airpods.svg",
+      modelName: shell?.name ?? "Bluetrum earbuds",
+      image: shell?.image ?? "./buds/airpods.svg",
+      iconSvg: shell?.iconSvg ?? "./buds/airpods.svg",
       chipIcon: "./chips/bluetrum.svg",
       chipLabel: `${i.chipModel} · SPP`,
       firmware: i.firmwareVersion || null,
@@ -194,7 +199,7 @@ export function describeSession(s: Session): DeviceView {
       buildDate: null,
       serial: null,
       btName: null,
-      modelNumber: null,
+      modelNumber: shell?.modelNumber ?? i.modelNumber ?? null,
       mac: i.btAddress,
       battery: {
         left: null,

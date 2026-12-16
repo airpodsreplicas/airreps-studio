@@ -123,6 +123,183 @@ export interface BluetrumDeviceInfo {
   twsConnected: boolean;
   /** Optional EDR address from FOT TLV `0x05`. */
   btAddress: string | null;
+  /** Optional Apple Bluetooth PnP Product ID (from macOS Bridge SDP or silent BLE 0x180A `2A50`). */
+  appleProductId?: number | null;
+  /** Optional Apple model number string (e.g. `"A3065"`, `"A3048"` from BLE 0x180A `2A24` or PnP PID). */
+  modelNumber?: string | null;
+}
+
+export interface BluetrumResolvedShell {
+  name: string;
+  image: string;
+  iconSvg: string;
+  modelNumber: string | null;
+}
+
+/**
+ * Identify the AirPods shell generation for a Bluetrum unit from verified Apple Bluetooth
+ * PnP ProductID (`0x004C` + PID from SDP or BLE `2A50`) or BLE Device Information `2A24`.
+ * Returns `null` when no hardware model metadata is available (never guesses).
+ */
+export function resolveBluetrumAppleModel(opts: {
+  vendorId?: number | null;
+  productId?: number | null;
+  modelNumber?: string | null;
+}): BluetrumResolvedShell | null {
+  const pid =
+    opts.vendorId === undefined || opts.vendorId === null || opts.vendorId === 0x004c
+      ? (opts.productId ?? null)
+      : null;
+  const rawModel = (opts.modelNumber ?? "").trim().toUpperCase();
+
+  if (pid === 0x2027 || /^A306[345]$/.test(rawModel)) {
+    return {
+      name: "AirPods Pro 3 (Bluetrum)",
+      image: "./buds/airpods-pro-3.png",
+      iconSvg: "./buds/airpods-pro.svg",
+      modelNumber: rawModel || "A3065",
+    };
+  }
+  if (pid === 0x2024 || /^A304[789]$/.test(rawModel)) {
+    return {
+      name: "AirPods Pro 2 USB-C (Bluetrum)",
+      image: "./buds/airpods-pro-2.png",
+      iconSvg: "./buds/airpods-pro.svg",
+      modelNumber: rawModel || "A3048",
+    };
+  }
+  if (pid === 0x2014 || /^A269[89]$|^A2700$/.test(rawModel)) {
+    return {
+      name: "AirPods Pro 2 (Bluetrum)",
+      image: "./buds/airpods-pro-2.png",
+      iconSvg: "./buds/airpods-pro.svg",
+      modelNumber: rawModel || "A2698",
+    };
+  }
+  if (pid === 0x200e || /^A208[34]$/.test(rawModel)) {
+    return {
+      name: "AirPods Pro (Bluetrum)",
+      image: "./buds/airpods-pro-2.png",
+      iconSvg: "./buds/airpods-pro.svg",
+      modelNumber: rawModel || "A2084",
+    };
+  }
+  if (pid === 0x2019 || pid === 0x201b || /^A305\d$/.test(rawModel)) {
+    return {
+      name: "AirPods 4 (Bluetrum)",
+      image: "./buds/airpods-4.png",
+      iconSvg: "./buds/airpods-4.svg",
+      modelNumber: rawModel || (pid === 0x201b ? "A3056" : "A3053"),
+    };
+  }
+  if (pid === 0x2013 || /^A256[456]$/.test(rawModel)) {
+    return {
+      name: "AirPods 3 (Bluetrum)",
+      image: "./buds/airpods-3.png",
+      iconSvg: "./buds/airpods-3.svg",
+      modelNumber: rawModel || "A2564",
+    };
+  }
+  if (pid === 0x200f || pid === 0x2002 || /^A203[12]$/.test(rawModel)) {
+    return {
+      name: "AirPods 2 (Bluetrum)",
+      image: "./buds/airpods-2.png",
+      iconSvg: "./buds/airpods-2.svg",
+      modelNumber: rawModel || "A2031",
+    };
+  }
+  if (pid === 0x200a || pid === 0x201f || rawModel === "A2096" || rawModel === "A3184") {
+    return {
+      name: "AirPods Max (Bluetrum)",
+      image: "./buds/airpods-max.png",
+      iconSvg: "./buds/airpods-max.svg",
+      modelNumber: rawModel || (pid === 0x201f ? "A3184" : "A2096"),
+    };
+  }
+  return null;
+}
+
+/**
+ * Silently check already-permitted Web Bluetooth devices (`navigator.bluetooth.getDevices()`)
+ * for Apple Device Information (`0x180A` -> `2A50` PnP ID / `2A24` Model Number).
+ * Never opens a chooser, never requires a user gesture, and never throws.
+ */
+export async function tryReadBluetrumBleDeviceInfo(
+  timeoutMs = 800,
+): Promise<{ appleProductId: number | null; modelNumber: string | null } | null> {
+  if (typeof navigator === "undefined") return null;
+  const bt = (
+    navigator as unknown as {
+      bluetooth?: {
+        getDevices?: () => Promise<
+          Array<{
+            gatt?: {
+              connected: boolean;
+              connect(): Promise<{
+                getPrimaryService(id: number): Promise<{
+                  getCharacteristic(id: number): Promise<{
+                    readValue(): Promise<DataView>;
+                  }>;
+                }>;
+              }>;
+              disconnect(): void;
+            };
+          }>
+        >;
+      };
+    }
+  ).bluetooth;
+  if (!bt || typeof bt.getDevices !== "function") return null;
+
+  const work = async () => {
+    const devices = await bt.getDevices!();
+    for (const dev of devices) {
+      if (!dev.gatt) continue;
+      const wasConnected = dev.gatt.connected;
+      try {
+        const server = await dev.gatt.connect();
+        const svc = await server.getPrimaryService(0x180a);
+        let appleProductId: number | null = null;
+        let modelNumber: string | null = null;
+        try {
+          const pnp = await (await svc.getCharacteristic(0x2a50)).readValue();
+          if (pnp.byteLength >= 5) {
+            const vid = pnp.getUint16(1, true);
+            const pid = pnp.getUint16(3, true);
+            if (vid === 0x004c) appleProductId = pid;
+          }
+        } catch {
+          // optional
+        }
+        try {
+          const mod = await (await svc.getCharacteristic(0x2a24)).readValue();
+          const txt = new TextDecoder()
+            .decode(new Uint8Array(mod.buffer, mod.byteOffset, mod.byteLength))
+            .replace(/\0+$/, "")
+            .trim();
+          if (txt) modelNumber = txt;
+        } catch {
+          // optional
+        }
+        if (!wasConnected) dev.gatt.disconnect();
+        if (appleProductId !== null || modelNumber !== null) {
+          return { appleProductId, modelNumber };
+        }
+      } catch {
+        // try next permitted device
+      }
+    }
+    return null;
+  };
+
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+  } catch {
+    return null;
+  }
 }
 
 export interface BluetrumSettings {

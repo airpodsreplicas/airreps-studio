@@ -2,8 +2,8 @@ import type { ByteTransport } from "./race";
 
 export const LOCAL_BRIDGE_URL = "ws://127.0.0.1:47321";
 // Studio releases can ship without a Bridge. Update the asset and digest together.
-const BRIDGE_DOWNLOAD = "https://github.com/airpodsreplicas/airreps-studio/releases/download/v1.10.5/airreps-macos-bridge";
-const BRIDGE_SHA256 = "2ae66c078995355cc8724b861e354c4fb1ce33e218b29b86f50ff4146919eddb";
+const BRIDGE_DOWNLOAD = "https://github.com/airpodsreplicas/airreps-studio/releases/download/v1.12.3/airreps-macos-bridge";
+const BRIDGE_SHA256 = "f90675be407fa29122bd21a2d54e5145fd433e4bc54c0103f38e5aececabc11c";
 export const LOCAL_BRIDGE_INSTALL_CMD =
   `(bridge=$(mktemp -t airreps-macos-bridge.XXXXXXXX) && trap 'rm -f "$bridge"' EXIT && ` +
   `curl -fsSL ${BRIDGE_DOWNLOAD} -o "$bridge" && ` +
@@ -21,6 +21,10 @@ export interface BridgeDeviceInfo {
   address: string | null;
   detail: string;
   connected: boolean;
+  /** Optional Bluetooth Classic SDP PnP Vendor ID (e.g. `0x004C` = Apple). */
+  pnpVendorId?: number | null;
+  /** Optional Bluetooth Classic SDP PnP Product ID (e.g. `0x2027` = AirPods Pro 3, `0x2024` = Pro 2 USB-C). */
+  pnpProductId?: number | null;
 }
 
 export interface BridgeProbeResult {
@@ -254,6 +258,8 @@ export class LocalBridgeTransport implements ByteTransport {
   readonly mode: BridgeDeviceMode;
   readonly channel: number | null;
   readonly deviceId: string;
+  readonly pnpVendorId: number | null;
+  readonly pnpProductId: number | null;
 
   private ws: WebSocketLike;
   private dataListeners = new Set<(chunk: Uint8Array) => void>();
@@ -269,6 +275,8 @@ export class LocalBridgeTransport implements ByteTransport {
       mode: BridgeDeviceMode;
       protocol: BridgeDeviceProtocol;
       channel: number | null;
+      pnpVendorId: number | null;
+      pnpProductId: number | null;
     },
   ) {
     this.ws = ws;
@@ -277,6 +285,8 @@ export class LocalBridgeTransport implements ByteTransport {
     this.mode = meta.mode;
     this.protocol = meta.protocol;
     this.channel = meta.channel;
+    this.pnpVendorId = meta.pnpVendorId;
+    this.pnpProductId = meta.pnpProductId;
 
     this.ws.onmessage = (ev: MessageEvent) => {
       if (typeof ev.data === "string") {
@@ -373,12 +383,23 @@ export class LocalBridgeTransport implements ByteTransport {
           ? `${baseName} · macOS Bridge BLE (${protocol === "huilian" ? "StarFun" : "Airoha RACE"})`
           : `${baseName} · macOS Bridge RFCOMM ch ${channel ?? "?"}`;
 
+      const pnpVendorId =
+        typeof opened.pnpVendorId === "number"
+          ? opened.pnpVendorId
+          : (targetDevice?.pnpVendorId ?? null);
+      const pnpProductId =
+        typeof opened.pnpProductId === "number"
+          ? opened.pnpProductId
+          : (targetDevice?.pnpProductId ?? null);
+
       return new LocalBridgeTransport(ws, {
         id: targetId,
         name: label,
         mode,
         protocol,
         channel,
+        pnpVendorId,
+        pnpProductId,
       });
     } catch (e) {
       try {

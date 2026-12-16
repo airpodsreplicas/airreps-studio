@@ -5,7 +5,7 @@ import { SessionProvider, type ConnectFailure } from "../session";
 import { ConnectFailureView } from "./ConnectHelp";
 import { ConnectPanel } from "./ConnectPanel";
 
-const BRIDGE_DOWNLOAD = "releases/download/v1.10.5/airreps-macos-bridge";
+const BRIDGE_DOWNLOAD = "releases/download/v1.12.3/airreps-macos-bridge";
 const CHROME = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 const NAV = {
   mac: {
