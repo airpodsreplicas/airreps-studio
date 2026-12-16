@@ -67,14 +67,16 @@ import {
   H23_OFFICIAL_50,
   evaluateMaxLayout,
   isOfficialMaxOverrideCandidate,
-  isOfficialMaxTesterUrl,
+  maxTesterTargetFromUrl,
   officialMaxProxyPath,
+  pinnedMaxTargetFor,
   readMaxLayout,
   requiresMaxLayoutGuard,
   summarizeMaxLayout,
   verifyPinnedOfficialMaxPackage,
   type MaxLayoutCheckId,
   type MaxLayoutVerdict,
+  type OfficialMaxTarget,
 } from "../lib/maxLayout";
 import { rememberMaxLayout } from "../maxLayoutStore";
 import { openReport } from "../report/store";
@@ -227,15 +229,19 @@ const MAX_LAYOUT_CHECK_TITLES: Record<MaxLayoutCheckId, MessageKey> = {
   "header-identity": "firmware.maxLayoutCheckHeaderIdentity",
   "header-records": "firmware.maxLayoutCheckHeaderRecords",
   "header-ext-table": "firmware.maxLayoutCheckExtTable",
-  "partition-table": "firmware.maxLayoutCheckPartitionTable",
+  "boot-config": "firmware.maxLayoutCheckBootConfig",
   "fota-partition": "firmware.maxLayoutCheckFotaPartition",
 };
 
 /**
- * Tester-only card: official H23 152.6.23.50 for a 152.6.23.41 unit the vendor's manifest
- * leaves out. Read-only layout check first, then an explicit opt-in, then the download.
+ * Tester-only card. Two flavours, picked by the `?tester=` flag:
+ *  - `h23-50`: the vendor's official H23 152.6.23.50 for a 152.6.23.41 unit its manifest leaves out;
+ *  - `h23-50-ios27`: that same package with the one code byte the vendor changed in its newer
+ *    build (untested on hardware), for a .41 or a .50 unit.
+ * Read-only layout check first, then an explicit opt-in, then the download.
  */
 export function MaxOverrideCard({
+  target = H23_OFFICIAL_50,
   current,
   locked,
   checking,
@@ -248,6 +254,7 @@ export function MaxOverrideCard({
   onCheck,
   onDownload,
 }: {
+  target?: OfficialMaxTarget;
   current: string;
   locked: boolean;
   checking: boolean;
@@ -261,11 +268,12 @@ export function MaxOverrideCard({
   onDownload: () => void;
 }) {
   const { t } = useI18n();
-  const target = H23_OFFICIAL_50;
   const passed = Boolean(verdict?.ok);
+  const modified = target.variant === "ios27-byte";
+  const titleKey = modified ? "firmware.maxCandidateTitle" : "firmware.maxOverrideTitle";
   return (
     <section
-      aria-label={t("firmware.maxOverrideTitle", {
+      aria-label={t(titleKey, {
         project: target.project,
         version: target.toVersion,
       })}
@@ -274,15 +282,20 @@ export function MaxOverrideCard({
       <div className="flex flex-wrap items-center gap-2">
         <FlaskConical size={14} className="flex-none text-warn" />
         <div className="font-medium text-ink">
-          {t("firmware.maxOverrideTitle", {
+          {t(titleKey, {
             project: target.project,
             version: target.toVersion,
           })}
         </div>
-        <span className="badge badge-warn">{t("firmware.maxOverrideBadge")}</span>
+        <span className="badge badge-warn">
+          {t(modified ? "firmware.maxCandidateBadge" : "firmware.maxOverrideBadge")}
+        </span>
       </div>
       <p className="mt-1.5 leading-relaxed text-ink-2">
-        {t("firmware.maxOverrideIntro", { current, version: target.toVersion })}
+        {t(modified ? "firmware.maxCandidateIntro" : "firmware.maxOverrideIntro", {
+          current,
+          version: target.toVersion,
+        })}
       </p>
 
       <div className="mt-3 border-t border-line pt-3">
@@ -366,12 +379,19 @@ export function MaxOverrideCard({
             disabled={!passed || locked}
             onChange={(e) => onOptIn(e.target.checked)}
           />
-          <span>{t("firmware.maxOverrideOptIn", { current })}</span>
+          <span>
+            {t(modified ? "firmware.maxCandidateOptIn" : "firmware.maxOverrideOptIn", {
+              current,
+              version: target.toVersion,
+            })}
+          </span>
         </label>
       </div>
 
       <div className="mt-3 border-t border-line pt-3">
-        <div className="font-medium text-ink">{t("firmware.maxOverrideStep3")}</div>
+        <div className="font-medium text-ink">
+          {t(modified ? "firmware.maxCandidateStep3" : "firmware.maxOverrideStep3")}
+        </div>
         <div className="mt-2">
           <Button
             size="sm"
@@ -389,7 +409,9 @@ export function MaxOverrideCard({
                       ? ` ${Math.round((downloading.loaded / downloading.total) * 100)}%`
                       : "…",
                 })
-              : t("firmware.maxOverrideDownload", { version: target.toVersion })}
+              : t(modified ? "firmware.maxCandidateDownload" : "firmware.maxOverrideDownload", {
+                  version: target.toVersion,
+                })}
           </Button>
         </div>
       </div>
@@ -504,9 +526,10 @@ export function FirmwareTab() {
   } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [ack, setAck] = useState(false);
-  // Tester-only path for official H23 152.6.23.50 on 152.6.23.41 (`?tester=h23-50`).
-  const [maxTesterEnabled] = useState(() =>
-    typeof window !== "undefined" ? isOfficialMaxTesterUrl(window.location.search) : false,
+  // Tester-only paths for H23 152.6.23.50: the vendor's official file on a .41 unit
+  // (`?tester=h23-50`), or the one-byte iOS 27 candidate on a .41 or .50 unit (`?tester=h23-50-ios27`).
+  const [maxTesterTarget] = useState<OfficialMaxTarget | null>(() =>
+    typeof window !== "undefined" ? maxTesterTargetFromUrl(window.location.search) : null,
   );
   const [layoutChecking, setLayoutChecking] = useState(false);
   const [layoutResult, setLayoutResult] = useState<MaxLayoutVerdict | null>(null);
@@ -621,7 +644,7 @@ export function FirmwareTab() {
   }, [sessionId]);
 
   const runMaxLayoutCheck = async () => {
-    if (!yfy || locked || layoutChecking) return;
+    if (!yfy || !maxTesterTarget || locked || layoutChecking) return;
     if (identityCheckRunning()) {
       toast({ tone: "info", title: t("firmware.maxOverrideCheckRunning") });
       return;
@@ -631,8 +654,8 @@ export function FirmwareTab() {
     setMaxOptIn(false);
     try {
       const reading = await readMaxLayout(yfy.race);
-      const verdict = evaluateMaxLayout(reading, yfy.info.firmwareVersion, H23_OFFICIAL_50);
-      rememberMaxLayout(yfy.id, summarizeMaxLayout(reading, verdict, H23_OFFICIAL_50));
+      const verdict = evaluateMaxLayout(reading, yfy.info.firmwareVersion, maxTesterTarget);
+      rememberMaxLayout(yfy.id, summarizeMaxLayout(reading, verdict, maxTesterTarget));
       setLayoutResult(verdict);
     } catch (e) {
       setLayoutResult(null);
@@ -643,15 +666,20 @@ export function FirmwareTab() {
   };
 
   const downloadMaxOverride = async () => {
-    if (!layoutResult?.ok || !maxOptIn) return;
+    if (!layoutResult?.ok || !maxOptIn || !maxTesterTarget) return;
     if (busy || fetching || otaDownloading) return;
-    const target = H23_OFFICIAL_50;
+    const target = maxTesterTarget;
     try {
       setOtaDownloading({ label: target.fileName, loaded: 0, total: 0 });
-      // Through Studio's OTA proxy, the same route the official update uses.
-      const bytes = await downloadOtaBinary(officialMaxProxyPath(target), (loaded, total) =>
-        setOtaDownloading({ label: target.fileName, loaded, total }),
-      );
+      const onProgress = (loaded: number, total: number) =>
+        setOtaDownloading({ label: target.fileName, loaded, total });
+      // The vendor's own file goes through Studio's OTA proxy, the route the official update
+      // uses. The tester build is served by Studio itself, like its other community builds.
+      const bytes =
+        target.variant === "official"
+          ? await downloadOtaBinary(officialMaxProxyPath(target), onProgress)
+          : await fetchWithProgress(target.bundledUrl ?? "", onProgress);
+      // Either way it must be exactly the pinned file before anything else touches it.
       const problem = verifyPinnedOfficialMaxPackage(await parseFotaPackage(bytes), target);
       if (problem) throw new Error(problem);
       const parsed = await loadBytes(
@@ -662,8 +690,17 @@ export function FirmwareTab() {
       if (parsed) {
         toast({
           tone: "success",
-          title: t("firmware.maxOverrideLoaded", { version: target.toVersion }),
-          body: t("firmware.maxOverrideLoadedBody"),
+          title: t(
+            target.variant === "official"
+              ? "firmware.maxOverrideLoaded"
+              : "firmware.maxCandidateLoaded",
+            { version: target.toVersion },
+          ),
+          body: t(
+            target.variant === "official"
+              ? "firmware.maxOverrideLoadedBody"
+              : "firmware.maxCandidateLoadedBody",
+          ),
         });
         window.setTimeout(
           () => flashRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
@@ -1254,19 +1291,29 @@ export function FirmwareTab() {
         : flashPlan.refusal === "dual-cup-needs-partner"
           ? t("firmware.gateDualCupNeedsPartner")
           : t("firmware.gatePairNeedsPartner");
-  // Official H23 .50 outside the vendor's manifest: tester session, layout check passed,
-  // explicit opt-in. Versions the manifest lists never need this.
-  const maxOverrideCandidate = isOfficialMaxOverrideCandidate({
-    testerEnabled: maxTesterEnabled,
-    isMaxHeadset,
-    project: connectedProject,
-    module: info?.fotaModule,
-    firmwareVersion: info?.firmwareVersion,
-  });
-  const layoutGuardRequired = requiresMaxLayoutGuard(pkg, info?.firmwareVersion);
+  // H23 .50 outside the vendor's manifest (the official file on a .41 unit, or the one-byte
+  // iOS 27 candidate): tester session, layout check passed, explicit opt-in. Versions the
+  // manifest lists never need this. The package loaded must be the one the tester flag is for.
+  const maxOverrideCandidate =
+    maxTesterTarget !== null &&
+    isOfficialMaxOverrideCandidate(
+      {
+        testerEnabled: true,
+        isMaxHeadset,
+        project: connectedProject,
+        module: info?.fotaModule,
+        firmwareVersion: info?.firmwareVersion,
+      },
+      maxTesterTarget,
+    );
+  const guardTarget = pinnedMaxTargetFor(pkg);
+  const layoutGuardRequired = requiresMaxLayoutGuard(pkg, info?.firmwareVersion, guardTarget);
   const layoutGuardOk =
     !layoutGuardRequired ||
-    (maxOverrideCandidate && maxOptIn && Boolean(layoutResult?.ok));
+    (maxOverrideCandidate &&
+      guardTarget?.id === maxTesterTarget?.id &&
+      maxOptIn &&
+      Boolean(layoutResult?.ok));
   const shaOk = Boolean(pkg?.sha256Valid);
   const catalogOk =
     !catalogEntry?.sha256 ||
@@ -1403,7 +1450,7 @@ export function FirmwareTab() {
                   allowNonAB1571: true,
                   singleProtocol: isDeviceAb1562 || layoutGuardRequired ? "ab1562" : "auto",
                   // Read again inside the flasher, after the partition query and before any erase.
-                  ...(layoutGuardRequired ? { maxLayoutGuard: H23_OFFICIAL_50 } : {}),
+                  ...(layoutGuardRequired && guardTarget ? { maxLayoutGuard: guardTarget } : {}),
                 },
               )
             : flashPlan.route === "same-image-both-buds"
@@ -1801,6 +1848,7 @@ export function FirmwareTab() {
 
                   {maxOverrideCandidate && (
                     <MaxOverrideCard
+                      target={maxTesterTarget ?? undefined}
                       current={info.firmwareVersion}
                       locked={locked}
                       checking={layoutChecking}
@@ -2729,10 +2777,10 @@ export function FirmwareTab() {
                     ok={layoutGuardOk}
                     waiting={!yfy}
                     title={t("firmware.checkMaxLayout", {
-                      version: H23_OFFICIAL_50.toVersion,
+                      version: (guardTarget ?? H23_OFFICIAL_50).toVersion,
                     })}
                     detail={
-                      !maxOverrideCandidate
+                      !maxOverrideCandidate || guardTarget?.id !== maxTesterTarget?.id
                         ? t("firmware.maxLayoutNeedsTester")
                         : !layoutResult?.ok
                           ? t("firmware.maxLayoutNeedsCheck")

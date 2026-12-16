@@ -176,7 +176,18 @@ export interface ReportMaxLayout {
   ok: boolean;
   checks: Array<{ id: string; ok: boolean; detail: string }>;
   /** Flash offsets and lengths as hex strings. No identifiers. */
-  partitionTable: Array<{ id: number; offset: string; length: string }> | null;
+  bootConfig: {
+    bootloader: { offset: string; size: string };
+    imageHeader: { offset: string; size: string };
+    fotaOffset: string;
+    recordIds: number[];
+  } | null;
+  /**
+   * Space-separated hex of the first bytes of flash 0. Present only when the boot
+   * configuration was not recognised; blank-checked and bounded (at most 256 bytes) on the
+   * device side, and run through the redactor like every other field.
+   */
+  bootHead: { hex: string; bytes: number; truncated: boolean } | null;
   headerRecords: Array<{ id: number; address: string; size: string }> | null;
   headerVersion: {
     major: number;

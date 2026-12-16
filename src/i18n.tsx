@@ -1556,7 +1556,7 @@ const EN = {
     "The vendor didn't list your version ({current}) as an upgrade source for {version}, so the normal check offers nothing. {version} is the vendor's own, unmodified build, and its changelog says it adds support for the new iOS. Studio offers it here only to testers, and only after your headset's flash layout matches the package.",
   "firmware.maxOverrideStep1": "1. Check the flash layout (read-only)",
   "firmware.maxOverrideStep1Body":
-    "Reads the partition table, the firmware header and the update partition. Nothing is written.",
+    "Reads the boot configuration, the firmware header and the update partition. Nothing is written.",
   "firmware.maxOverrideRunCheck": "Check flash layout",
   "firmware.maxOverrideChecking": "Reading layout…",
   "firmware.maxOverridePassed": "Layout matches the package",
@@ -1574,6 +1574,17 @@ const EN = {
     "SHA-256 matches the vendor's file. The layout is checked again right before anything is erased.",
   "firmware.maxOverrideCheckRunning":
     "Wait for the iPhone identity check to finish, then check the layout.",
+  "firmware.maxCandidateTitle": "Tester build: {project} {version} with an iOS 27 patch",
+  "firmware.maxCandidateBadge": "Tester · untested",
+  "firmware.maxCandidateIntro":
+    "This is the vendor's official {version} with one byte changed for iOS 27: the same one-byte change the vendor made in its newer H230 build. It is untested on hardware, and nobody has confirmed that it fixes pairing on iOS 27. The version still reads {version} afterwards. Studio offers it here only to testers, and only after your headset's flash layout matches the package. Your headset is on {current}.",
+  "firmware.maxCandidateStep3": "3. Download the tester build",
+  "firmware.maxCandidateOptIn":
+    "My headset is on {current}. I understand this is an untested tester build (the official {version} with one byte changed for iOS 27), and that a Max can't be recovered from a failed flash.",
+  "firmware.maxCandidateDownload": "Download tester build {version}",
+  "firmware.maxCandidateLoaded": "Tester build {version} loaded (untested)",
+  "firmware.maxCandidateLoadedBody":
+    "SHA-256 matches the pinned tester file. The layout is checked again right before anything is erased.",
   "firmware.checkMaxLayout": "Flash layout matches {version} (tester build)",
   "firmware.maxLayoutNeedsTester":
     "Your version isn't on the vendor's list for this package. Install it through the tester steps above.",
@@ -1581,7 +1592,7 @@ const EN = {
   "firmware.maxLayoutCheckHeaderIdentity": "Firmware header names this headset and version",
   "firmware.maxLayoutCheckHeaderRecords": "Partition records match the package",
   "firmware.maxLayoutCheckExtTable": "Secondary partition table matches",
-  "firmware.maxLayoutCheckPartitionTable": "Partition table holds every package destination",
+  "firmware.maxLayoutCheckBootConfig": "Boot configuration fits every package destination",
   "firmware.maxLayoutCheckFotaPartition": "Update partition fits the package",
   "firmware.maxLayoutNeedsOptIn": "Tick the confirmation above.",
   "firmware.maxLayoutReady":
@@ -3196,7 +3207,7 @@ const ZH: Record<MessageKey, string> = {
   "firmware.maxOverrideIntro":
     "厂商没有把你的版本（{current}）列为 {version} 的升级来源，所以常规检查不会提供更新。{version} 是厂商自己的原版固件，更新说明称它适配了新的 iOS 系统。Studio 只向测试者提供，并且要先确认耳机的闪存布局与固件包一致。",
   "firmware.maxOverrideStep1": "1. 检查闪存布局（只读）",
-  "firmware.maxOverrideStep1Body": "读取分区表、固件头和升级分区，不写入任何内容。",
+  "firmware.maxOverrideStep1Body": "读取启动配置、固件头和升级分区，不写入任何内容。",
   "firmware.maxOverrideRunCheck": "检查闪存布局",
   "firmware.maxOverrideChecking": "正在读取布局…",
   "firmware.maxOverridePassed": "布局与固件包一致",
@@ -3212,13 +3223,23 @@ const ZH: Record<MessageKey, string> = {
   "firmware.maxOverrideLoaded": "已载入官方 {version}（测试版本）",
   "firmware.maxOverrideLoadedBody": "SHA-256 与厂商文件一致。擦除任何内容之前会再检查一次布局。",
   "firmware.maxOverrideCheckRunning": "请等 iPhone 身份检查结束后再检查布局。",
+  "firmware.maxCandidateTitle": "测试版本：{project} {version}（含 iOS 27 补丁）",
+  "firmware.maxCandidateBadge": "测试 · 未经验证",
+  "firmware.maxCandidateIntro":
+    "这是厂商官方的 {version}，只改动了一个字节以适配 iOS 27：与厂商在较新的 H230 版本中所做的单字节改动相同。尚未在真机上测试，也没有人确认它能解决 iOS 27 的配对问题。刷写后版本号仍显示 {version}。Studio 只向测试者提供，并且要先确认耳机的闪存布局与固件包一致。你的耳机当前为 {current}。",
+  "firmware.maxCandidateStep3": "3. 下载测试版本",
+  "firmware.maxCandidateOptIn":
+    "我的耳机当前为 {current}。我明白这是未经验证的测试版本（官方 {version} 仅改动一个字节以适配 iOS 27），并且 Max 刷写失败后无法恢复。",
+  "firmware.maxCandidateDownload": "下载测试版本 {version}",
+  "firmware.maxCandidateLoaded": "已载入测试版本 {version}（未经验证）",
+  "firmware.maxCandidateLoadedBody": "SHA-256 与固定的测试文件一致。擦除任何内容之前会再检查一次布局。",
   "firmware.checkMaxLayout": "闪存布局与 {version} 一致（测试版本）",
   "firmware.maxLayoutNeedsTester": "你的版本不在厂商这个固件包的升级列表里。请通过上方的测试步骤安装。",
   "firmware.maxLayoutNeedsCheck": "请先运行上方的布局检查。",
   "firmware.maxLayoutCheckHeaderIdentity": "固件头与这台耳机及版本一致",
   "firmware.maxLayoutCheckHeaderRecords": "分区记录与固件包一致",
   "firmware.maxLayoutCheckExtTable": "次级分区表一致",
-  "firmware.maxLayoutCheckPartitionTable": "分区表包含固件包的每个写入位置",
+  "firmware.maxLayoutCheckBootConfig": "启动配置能容纳固件包的每个写入位置",
   "firmware.maxLayoutCheckFotaPartition": "升级分区能容纳固件包",
   "firmware.maxLayoutNeedsOptIn": "请勾选上方的确认项。",
   "firmware.maxLayoutReady": "布局检查已通过。擦除之前 Studio 会再检查一次。",

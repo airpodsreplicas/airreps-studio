@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { I18nProvider } from "../i18n";
-import type { MaxLayoutVerdict } from "../lib/maxLayout";
+import { H23_IOS27_CANDIDATE, type MaxLayoutVerdict } from "../lib/maxLayout";
 import { MaxOverrideCard } from "./FirmwareTab";
 
 const PASSED: MaxLayoutVerdict = {
@@ -10,8 +10,8 @@ const PASSED: MaxLayoutVerdict = {
     { id: "header-identity", ok: true, detail: "H23_cc pro max · AB1561M · 152.6.23.41." },
     { id: "header-records", ok: true, detail: "6 partition records match." },
     { id: "header-ext-table", ok: true, detail: "3 entries match." },
-    { id: "partition-table", ok: true, detail: "8 partitions; every package destination fits inside one." },
-    { id: "fota-partition", ok: true, detail: "Staging 0x2B6000+0x114000 on storage 0." },
+    { id: "boot-config", ok: true, detail: "Bootloader 0x001000+0x00C000; every package destination fits in between." },
+    { id: "fota-partition", ok: true, detail: "Staging 0x2B2000+0x14D000 on storage 0." },
   ],
 };
 
@@ -75,5 +75,33 @@ describe("MaxOverrideCard", () => {
     const failed = render({ verdict: { ...PASSED, ok: false }, optIn: true });
     expect(failed.text).toContain("Layout does not match");
     expect(failed.button("Download official")?.disabled).toBe(true);
+  });
+});
+
+describe("MaxOverrideCard, iOS 27 candidate", () => {
+  const cand = { target: H23_IOS27_CANDIDATE, current: "152.6.23.50" };
+
+  it("says what it is: the official .50 with one byte changed for iOS 27, untested", () => {
+    const { text } = render(cand);
+    expect(text).toContain("official 152.6.23.50 with one byte changed for iOS 27");
+    expect(text).toContain("same one-byte change the vendor made in its newer H230 build");
+    expect(text).toContain("untested on hardware");
+    expect(text).toContain("nobody has confirmed that it fixes pairing on iOS 27");
+    expect(text).toContain("Tester · untested");
+    expect(text).toContain("a Max can't be recovered from a failed flash");
+    expect(text).toContain("Your headset is on 152.6.23.50");
+    // not the wording of the official-file path
+    expect(text).not.toContain("didn't list");
+  });
+
+  it("keeps the opt-in and the download behind the layout check", () => {
+    const idle = render(cand);
+    expect(idle.checkboxDisabled).toBe(true);
+    expect(idle.button("Download tester build 152.6.23.50")?.disabled).toBe(true);
+    const passedOnly = render({ ...cand, verdict: PASSED });
+    expect(passedOnly.checkboxDisabled).toBe(false);
+    expect(passedOnly.button("Download tester build")?.disabled).toBe(true);
+    expect(render({ ...cand, verdict: PASSED, optIn: true }).button("Download tester build")?.disabled).toBe(false);
+    expect(render({ ...cand, verdict: { ...PASSED, ok: false }, optIn: true }).button("Download tester build")?.disabled).toBe(true);
   });
 });

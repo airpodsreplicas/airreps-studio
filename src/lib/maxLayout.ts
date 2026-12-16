@@ -17,16 +17,35 @@
  * The image header at 0x12000 lists every partition the firmware uses (CM4, ROFS at
  * 0x1EA000, NVDM at 0x1E0000, ...) and carries the version block (`152.6.23.50`,
  * `H23_cc pro max`, `AB1561M`). Every official Max build shares the same records; only the
- * CM4 image size and the version block differ. The bootloader at flash 0 is never written
- * by a FOTA package, so the unit's partition table there must already hold every mover
- * destination.
+ * CM4 image size and the version block differ.
+ *
+ * Flash 0 is NOT an Airoha partition table on this chip. A real AB1561M reads (checked on a
+ * unit's boot dump, 0x000000-0x013000):
+ *
+ *   00                       format
+ *   3D 00                    length of the list below (61), little endian
+ *   01 08 <addr> <size>      bootloader        0x08001000, 0xC000
+ *   02 08 <addr> <size>      firmware header   0x08012000, 0x3F  (= the header's own length)
+ *   03 0C <12 bytes>         flags
+ *   04 04 <addr>             FOTA area         0x082B2000
+ *   05 04 .. 06 04 .. 07 04  small values
+ *   <crc16 LE>               CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF) over everything above
+ *   FF ...                   the rest of the 4 KB page is erased
+ *
+ * It is the same type/length/value list the image header at 0x12000 uses (there with format 01
+ * and the same CRC). The 48-byte "id / address / length" entries the parser first assumed are
+ * what the AB1571 family keeps at flash 0; they do not exist here, so the first version of
+ * this check could never recognise a real unit. The bootloader and this list are never
+ * written by a FOTA package.
  *
  * The check reads three things, all read-only:
- *   - flash 0x000000, 4 KB: the partition table (`RACE 0x0403`, the dumper's read)
+ *   - flash 0x000000, 4 KB: the boot configuration (`RACE 0x0403`, the dumper's read)
  *   - flash 0x012000, 4 KB: the live image header
  *   - `RACE 0x1C00`: the FOTA staging partition, the same query the flasher starts with
  *
  * It keeps parsed numbers only. No serials, Bluetooth addresses or raw dumps are stored.
+ * The one exception is a bounded, blank-checked head of flash 0 that goes into the report
+ * only when the boot configuration is not recognised (see `bootHeadForReport`).
  */
 
 import { dumpFlashRegion } from "./dumper";
@@ -41,9 +60,9 @@ import {
 /** Flash offset of the image header an official Max package rewrites (mover 0). */
 export const MAX_IMAGE_HEADER_ADDR = 0x012000;
 export const MAX_IMAGE_HEADER_LEN = 0x1000;
-/** Flash offset of the Airoha partition table (written by the factory, never by FOTA). */
-export const PARTITION_TABLE_ADDR = 0x000000;
-export const PARTITION_TABLE_LEN = 0x1000;
+/** Flash offset of the boot configuration (written by the factory, never by FOTA). */
+export const BOOT_CONFIG_ADDR = 0x000000;
+export const BOOT_CONFIG_LEN = 0x1000;
 
 /** Partition addresses are stored as bus addresses (0x08…/0x28…); the flash offset is the low 24 bits. */
 const FLASH_OFFSET_MASK = 0x00ffffff;
@@ -60,6 +79,9 @@ export function flashOffset(address: number): number {
 export function hex(n: number): string {
   return `0x${(n >>> 0).toString(16).toUpperCase().padStart(6, "0")}`;
 }
+
+/** Entry id bytes `DUMMYEND`: the terminator record of the AB1571-family table. */
+const DUMMY_END_ID = 0x4d4d5544;
 
 export interface AirohaPartitionEntry {
   id: number;
@@ -91,6 +113,8 @@ export interface MaxVersionBlock {
 
 export interface MaxImageHeader {
   format: number;
+  /** Declared length of the record list (the header's own size, CRC excluded). */
+  length: number;
   records: MaxImageRecord[];
   version: MaxVersionBlock | null;
   /** The partition entries kept at header offset 0xC00 (same format as the flash table). */
@@ -118,7 +142,9 @@ function asciiz(b: Uint8Array, start: number, end: number): string {
 
 /**
  * Parse an Airoha partition table (48-byte entries: id LE32 at +0, address LE32 at +0x0C,
- * length LE32 at +0x14), as found at flash 0 and at image-header offset 0xC00.
+ * length LE32 at +0x14), as found at image-header offset 0xC00 on the AB1561M and at flash 0
+ * on the AB1571 family. It ends at blank flash or at a `DUMMYEND` record. It is NOT what an
+ * AB1561M keeps at flash 0: see `parseMaxBootConfig`.
  *
  * Returns null when the bytes do not look like a table, so a caller can refuse instead of
  * guessing: an empty table, an id that is not a small number, a zero length, or a
@@ -135,7 +161,8 @@ export function parseAirohaPartitionTable(
     o += PARTITION_ENTRY_SIZE
   ) {
     const id = u32(bytes, o);
-    if (id === 0xffffffff) break;
+    // Blank flash, or the `DUMMYEND` record real AB1571-family tables end with.
+    if (id === 0xffffffff || (id === DUMMY_END_ID && u32(bytes, o + 4) === 0x444e4559)) break;
     if (id > 0xff) return null;
     const offset = flashOffset(u32(bytes, o + 0x0c));
     const length = u32(bytes, o + 0x14);
@@ -186,7 +213,103 @@ export function parseMaxImageHeader(bytes: Uint8Array): MaxImageHeader | null {
 
   const extTable =
     parseAirohaPartitionTable(bytes.subarray(EXT_TABLE_OFFSET, MAX_IMAGE_HEADER_LEN), 8) ?? [];
-  return { format, records, version, extTable };
+  return { format, length, records, version, extTable };
+}
+
+/** CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, no reflection), the check on both flash-0 and 0x12000 lists. */
+export function crc16CcittFalse(bytes: Uint8Array): number {
+  let crc = 0xffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i] << 8;
+    for (let k = 0; k < 8; k++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return crc;
+}
+
+/** What flash 0 of an AB1561M points at. Offsets are flash offsets; the bus-address high byte is dropped. */
+export interface MaxBootConfig {
+  /** Declared length of the record list; the 2-byte CRC follows it. */
+  length: number;
+  bootloader: { offset: number; size: number };
+  /** Where the firmware header lives (0x12000) and how long it says it is. */
+  imageHeader: { offset: number; size: number };
+  /** Start of the FOTA area. */
+  fotaOffset: number;
+  /** Record ids in the order stored, for the report. */
+  recordIds: number[];
+}
+
+const BOOT_CONFIG_MAX_LIST = 0x100;
+
+/**
+ * Parse the boot configuration at flash 0 of an AB1561M (layout in the file header). Fail
+ * closed: anything but a complete, CRC-correct list with the three records the check needs
+ * is null. The format was read from one real unit; a different unit that does not match is
+ * refused and reported, never guessed at.
+ */
+export function parseMaxBootConfig(bytes: Uint8Array): MaxBootConfig | null {
+  if (bytes.length < 0x40 || bytes[0] !== 0x00) return null;
+  const length = u16(bytes, 1);
+  if (length < 3 + 2 || length > BOOT_CONFIG_MAX_LIST || length + 2 > bytes.length) return null;
+  if (crc16CcittFalse(bytes.subarray(0, length)) !== u16(bytes, length)) return null;
+
+  const found = new Map<number, Uint8Array>();
+  const recordIds: number[] = [];
+  let p = 3;
+  while (p < length) {
+    if (p + 2 > length) return null;
+    const id = bytes[p];
+    const len = bytes[p + 1];
+    if (p + 2 + len > length || found.has(id)) return null;
+    found.set(id, bytes.subarray(p + 2, p + 2 + len));
+    recordIds.push(id);
+    p += 2 + len;
+  }
+  const region = (id: number): { offset: number; size: number } | null => {
+    const v = found.get(id);
+    if (!v || v.length !== 8) return null;
+    const offset = flashOffset(u32(v, 0));
+    const size = u32(v, 4);
+    return offset + size <= FLASH_SIZE_AB1561M ? { offset, size } : null;
+  };
+  const bootloader = region(1);
+  const imageHeader = region(2);
+  const fota = found.get(4);
+  if (!bootloader || !imageHeader || !fota || fota.length !== 4) return null;
+  const fotaOffset = flashOffset(u32(fota, 0));
+  if (fotaOffset >= FLASH_SIZE_AB1561M) return null;
+  return { length, bootloader, imageHeader, fotaOffset, recordIds };
+}
+
+/**
+ * The start of flash 0 as hex, for a report on a unit whose boot configuration was not
+ * recognised, so the format can be fixed from the real bytes.
+ *
+ * What this may contain: on the two real units seen (an AB1561M and an AB1571AM) the first
+ * 0x240 bytes of flash 0 hold only partition addresses, sizes and a CRC; the rest of the page
+ * is erased, and keys, Bluetooth addresses and serials live in NVDM much further on. This
+ * does not rely on that: bytes after the first 0x40 go out only when they are all 0xFF, so
+ * an unexpected page that holds data sends at most the first 0x40 bytes. Never called for a
+ * recognised unit. The caller still runs the text through the report redactor.
+ */
+export function bootHeadForReport(bytes: Uint8Array): { hex: string; bytes: number; truncated: boolean } | null {
+  if (bytes.length < 0x10) return null;
+  const KEEP = 0x100;
+  const CORE = 0x40;
+  const head = bytes.subarray(0, Math.min(KEEP, bytes.length));
+  let blankTail = true;
+  for (let i = CORE; i < head.length; i++) {
+    if (head[i] !== 0xff) {
+      blankTail = false;
+      break;
+    }
+  }
+  const out = blankTail ? head : head.subarray(0, CORE);
+  return {
+    hex: Array.from(out, (b) => b.toString(16).padStart(2, "0")).join(" "),
+    bytes: out.length,
+    truncated: !blankTail,
+  };
 }
 
 export interface FotaStagingPartition {
@@ -214,6 +337,14 @@ export function parseAb1562FotaPartitionReply(
 /** An official Max build Studio may install outside the vendor's manifest, behind this check. */
 export interface OfficialMaxTarget {
   id: string;
+  /**
+   * `official`: the vendor's own file, fetched through the OTA proxy.
+   * `ios27-byte`: the vendor's file with one code byte changed (see `H23_IOS27_CANDIDATE`),
+   * served from Studio's own `public/firmware` folder.
+   */
+  variant: "official" | "ios27-byte";
+  /** Value of `?tester=` that shows this target. */
+  testerValue: string;
   project: string;
   chip: string;
   company: string;
@@ -224,7 +355,9 @@ export interface OfficialMaxTarget {
   toVersion: string;
   fileName: string;
   /** Upstream path on the FlyCC server, fetched through Studio's OTA proxy like any official file. */
-  upstreamPath: string;
+  upstreamPath?: string;
+  /** Studio-hosted file (relative URL with a `?v=` cache key), for a target the vendor does not publish. */
+  bundledUrl?: string;
   /** SHA-256 stored in the package header (bytes 0–31), pinned to the vendor's file. */
   headerSha256: string;
   fileSize: number;
@@ -243,6 +376,8 @@ const H23_50_FILE = "H23_cc pro max_AB1561M_V152.6.23.50_FotaPackage.bin";
  */
 export const H23_OFFICIAL_50: OfficialMaxTarget = {
   id: "h23-152.6.23.50",
+  variant: "official",
+  testerValue: "h23-50",
   project: "H23",
   chip: "AB1561M",
   company: "H23_cc pro max",
@@ -273,8 +408,48 @@ export const H23_OFFICIAL_50: OfficialMaxTarget = {
   ],
 };
 
-/** The Studio OTA proxy path for a target, built the way the Worker builds official ones. */
+/**
+ * H23 152.6.23.50 with one code byte changed, for iOS 27. Not published by the vendor.
+ *
+ * The vendor's link-negotiation check (RACE opcode 0x7B) compares PDU byte 5 strictly in
+ * H23 .50, which is the build that fixed iOS 26 pairing (#36). The vendor's newer H230 .5
+ * build differs from H23 .50 in exactly one code byte of that check, `77 9d 31` ->
+ * `d7 9d 31` (a compare against itself, which never rejects), and iOS 27 sets a bit there.
+ * This file is H23 .50 with that same byte, at payload offset 0x30A63, and nothing else:
+ * built by `port_h23.py` in the fwlab, re-packed the way the AB1561M builds in this repo are.
+ * The version string stays 152.6.23.50. Untested on hardware.
+ */
+export const H23_IOS27_CANDIDATE: OfficialMaxTarget = {
+  ...H23_OFFICIAL_50,
+  id: "h23-152.6.23.50-ios27",
+  variant: "ios27-byte",
+  testerValue: "h23-50-ios27",
+  // A unit already on .50 is the lowest-risk first test: the layout is by definition the one .50 installs.
+  fromVersions: ["152.6.23.41", "152.6.23.50"],
+  // The vendor does not publish this file, so no version is "listed": the guard always applies.
+  listedSources: [],
+  fileName: "H23_V152.6.23.50_ios27_tester_fota.bin",
+  upstreamPath: undefined,
+  bundledUrl: "./firmware/H23_V152.6.23.50_ios27_tester_fota.bin?v=52235baa",
+  headerSha256: "52235baa816f14d0df83137d6d2266169d079c6c71d1712eb0d70b99eeb005cd",
+  fileSize: 794160,
+};
+
+/** Every package the layout guard knows. A package whose header SHA-256 is not here never gets the guard's go-ahead. */
+export const MAX_GUARD_TARGETS: readonly OfficialMaxTarget[] = [H23_OFFICIAL_50, H23_IOS27_CANDIDATE];
+
+/** The pinned target a parsed package is, or null. */
+export function pinnedMaxTargetFor(
+  pkg: Pick<FotaPackageInfo, "headerSha256" | "sha256Valid"> | null | undefined,
+): OfficialMaxTarget | null {
+  if (!pkg || !pkg.sha256Valid) return null;
+  const sha = pkg.headerSha256.toLowerCase();
+  return MAX_GUARD_TARGETS.find((t) => t.headerSha256 === sha) ?? null;
+}
+
+/** The Studio OTA proxy path for an official target, built the way the Worker builds official ones. */
 export function officialMaxProxyPath(target: OfficialMaxTarget): string {
+  if (!target.upstreamPath) throw new Error(`${target.id} is not fetched from the vendor.`);
   return `/download?vendor=flycc&path=${encodeURIComponent(target.upstreamPath)}`;
 }
 
@@ -306,19 +481,29 @@ export function isOfficialMaxOverrideCandidate(
   return v !== null && target.fromVersions.includes(v);
 }
 
-/** URL flag that shows the tester path: `?tester=h23-50`. */
+/** URL flags that show a tester path: `?tester=h23-50` and `?tester=h23-50-ios27`. */
 export const OFFICIAL_MAX_TESTER_PARAM = "tester";
-export const OFFICIAL_MAX_TESTER_VALUE = "h23-50";
+export const OFFICIAL_MAX_TESTER_VALUE = H23_OFFICIAL_50.testerValue;
+export const IOS27_MAX_TESTER_VALUE = H23_IOS27_CANDIDATE.testerValue;
 
-export function isOfficialMaxTesterUrl(search: string): boolean {
+/** The target a `?tester=` flag asks for, or null. Exactly one flag value is read. */
+export function maxTesterTargetFromUrl(search: string): OfficialMaxTarget | null {
   try {
-    return (
-      new URLSearchParams(search).get(OFFICIAL_MAX_TESTER_PARAM)?.trim().toLowerCase() ===
-      OFFICIAL_MAX_TESTER_VALUE
-    );
+    const v = new URLSearchParams(search).get(OFFICIAL_MAX_TESTER_PARAM)?.trim().toLowerCase();
+    return MAX_GUARD_TARGETS.find((t) => t.testerValue === v) ?? null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** `?tester=h23-50`: the vendor's official .50 for a .41 unit. */
+export function isOfficialMaxTesterUrl(search: string): boolean {
+  return maxTesterTargetFromUrl(search)?.id === H23_OFFICIAL_50.id;
+}
+
+/** `?tester=h23-50-ios27`: the one-byte iOS 27 candidate. */
+export function isIos27MaxTesterUrl(search: string): boolean {
+  return maxTesterTargetFromUrl(search)?.id === H23_IOS27_CANDIDATE.id;
 }
 
 /** True when a parsed package is exactly the pinned vendor file. */
@@ -339,21 +524,23 @@ export function isPinnedOfficialMaxPackage(
 export function requiresMaxLayoutGuard(
   pkg: Pick<FotaPackageInfo, "headerSha256" | "sha256Valid"> | null | undefined,
   deviceVersion: string | null | undefined,
-  target: OfficialMaxTarget = H23_OFFICIAL_50,
+  target: OfficialMaxTarget | null = pinnedMaxTargetFor(pkg),
 ): boolean {
-  if (!isPinnedOfficialMaxPackage(pkg, target)) return false;
+  if (!target || !isPinnedOfficialMaxPackage(pkg, target)) return false;
   const v = normalizeMaxVersion(deviceVersion);
   return v === null || !target.listedSources.includes(v);
 }
 
-/** Check the downloaded bytes are the pinned vendor package before anything else uses them. */
+/** Check the downloaded bytes are the pinned package (the vendor's file, or the tester build) before anything else uses them. */
 export function verifyPinnedOfficialMaxPackage(
   pkg: FotaPackageInfo,
   target: OfficialMaxTarget = H23_OFFICIAL_50,
 ): string | null {
   if (!pkg.sha256Valid) return "The package failed its SHA-256 check.";
   if (pkg.headerSha256.toLowerCase() !== target.headerSha256) {
-    return `This is not the official ${target.project} ${target.toVersion} package Studio expects.`;
+    return target.variant === "official"
+      ? `This is not the official ${target.project} ${target.toVersion} package Studio expects.`
+      : `This is not the ${target.project} ${target.toVersion} tester build Studio expects.`;
   }
   if (pkg.fileSize !== target.fileSize) return "The package size does not match the official file.";
   const same =
@@ -368,7 +555,10 @@ export function verifyPinnedOfficialMaxPackage(
 }
 
 export interface MaxLayoutReading {
-  partitionTable: AirohaPartitionEntry[] | null;
+  /** Flash 0, parsed. Null when it was unreadable or is not a boot configuration this check knows. */
+  bootConfig: MaxBootConfig | null;
+  /** Bounded head of flash 0 for the report; set only when `bootConfig` is null and flash 0 was read. */
+  bootHead: { hex: string; bytes: number; truncated: boolean } | null;
   header: MaxImageHeader | null;
   fotaPartition: FotaStagingPartition | null;
   /** Read failures, by which read failed. Never contains device identifiers. */
@@ -379,7 +569,7 @@ export type MaxLayoutCheckId =
   | "header-identity"
   | "header-records"
   | "header-ext-table"
-  | "partition-table"
+  | "boot-config"
   | "fota-partition";
 
 export interface MaxLayoutCheck {
@@ -493,28 +683,52 @@ export function evaluateMaxLayout(
     });
   }
 
-  // 4. The unit's own partition table (flash 0, never rewritten by FOTA) holds every mover.
+  // 4. The unit's own boot configuration (flash 0, never rewritten by FOTA) agrees with the
+  //    header, and every package destination sits between the bootloader and the FOTA area,
+  //    inside the partition that starts there.
   {
-    const table = reading.partitionTable;
+    const bc = reading.bootConfig;
     let ok = false;
     let detail: string;
-    if (!table) detail = "The partition table at 0x000000 could not be read or was not recognised.";
+    if (!bc) detail = "The boot configuration at 0x000000 could not be read or was not recognised.";
     else {
       const problems: string[] = [];
+      const bootEnd = bc.bootloader.offset + bc.bootloader.size;
+      if (bc.imageHeader.offset !== MAX_IMAGE_HEADER_ADDR) {
+        problems.push(`firmware header at ${hex(bc.imageHeader.offset)}, expected ${hex(MAX_IMAGE_HEADER_ADDR)}`);
+      }
+      if (header && bc.imageHeader.size !== header.length) {
+        problems.push(
+          `firmware header is ${hex(bc.imageHeader.size)} long in the boot configuration but ${hex(header.length)} in the header`,
+        );
+      }
+      if (!target.extTable.some((e) => e.offset === bc.fotaOffset)) {
+        problems.push(`FOTA area at ${hex(bc.fotaOffset)} is not a partition of the package's table`);
+      }
+      // Start of the next partition above an address, from the live header's records.
+      const starts = (header?.records ?? [])
+        .map((r) => flashOffset(r.address))
+        .filter((a) => a > 0)
+        .concat(bc.fotaOffset);
       for (const m of target.movers) {
         const dst = flashOffset(m.dstAddress);
-        const home = table.find((p) => dst >= p.offset && dst + m.length <= p.offset + p.length);
-        if (!home) problems.push(`${hex(dst)}+${hex(m.length)} is not inside one partition`);
-      }
-      if (table.some((p) => p.offset + p.length > FLASH_SIZE_AB1561M)) {
-        problems.push("a partition runs past 4 MB");
+        const end = dst + m.length;
+        if (dst < bc.imageHeader.offset || overlaps(dst, m.length, bc.bootloader.offset, bc.bootloader.size)) {
+          problems.push(`${hex(dst)} is inside or before the bootloader (${hex(bc.bootloader.offset)}-${hex(bootEnd)})`);
+          continue;
+        }
+        if (end > bc.fotaOffset) problems.push(`${hex(dst)}+${hex(m.length)} runs into the FOTA area`);
+        const next = starts.filter((a) => a > dst).sort((a, b) => a - b)[0];
+        if (next !== undefined && end > next) {
+          problems.push(`${hex(dst)}+${hex(m.length)} runs into the partition at ${hex(next)}`);
+        }
       }
       ok = problems.length === 0;
       detail = ok
-        ? `${table.length} partitions; every package destination fits inside one.`
+        ? `Bootloader ${hex(bc.bootloader.offset)}+${hex(bc.bootloader.size)}, firmware header ${hex(bc.imageHeader.offset)}, FOTA area ${hex(bc.fotaOffset)}; every package destination fits in between.`
         : problems.join("; ");
     }
-    checks.push({ id: "partition-table", ok, detail });
+    checks.push({ id: "boot-config", ok, detail });
   }
 
   // 5. The staging partition holds the package and does not overlap anything it installs.
@@ -528,14 +742,16 @@ export function evaluateMaxLayout(
       const clash = target.movers.find((m) =>
         overlaps(fota.offset, fota.length, flashOffset(m.dstAddress), m.length),
       );
-      const inTable =
-        !reading.partitionTable ||
-        reading.partitionTable.some(
-          (p) => fota.offset >= p.offset && fota.offset + fota.length <= p.offset + p.length,
-        );
+      // The staging area starts at or after the FOTA area the boot configuration names and
+      // ends inside the 4 MB flash. (A real .41 unit reports 0x2B2000+0x14D000; the two small
+      // partitions of the header's secondary table sit inside that area.)
+      const inFotaArea =
+        !reading.bootConfig ||
+        (fota.offset >= reading.bootConfig.fotaOffset &&
+          fota.offset + fota.length <= FLASH_SIZE_AB1561M);
       if (fota.length < needed) detail = `Staging area ${hex(fota.length)} is smaller than the package (${hex(needed)}).`;
       else if (clash) detail = `Staging area ${hex(fota.offset)} overlaps the destination ${hex(clash.dstAddress)}.`;
-      else if (!inTable) detail = `Staging area ${hex(fota.offset)} is not inside a partition of the table.`;
+      else if (!inFotaArea) detail = `Staging area ${hex(fota.offset)} is not inside the FOTA area.`;
       else {
         ok = true;
         detail = `Staging ${hex(fota.offset)}+${hex(fota.length)} on storage ${fota.storage}.`;
@@ -581,7 +797,7 @@ export async function readMaxLayout(
       return null;
     }
   };
-  const tableBytes = await read(PARTITION_TABLE_ADDR, PARTITION_TABLE_LEN, "partition table");
+  const bootBytes = await read(BOOT_CONFIG_ADDR, BOOT_CONFIG_LEN, "boot configuration");
   const headerBytes = await read(MAX_IMAGE_HEADER_ADDR, MAX_IMAGE_HEADER_LEN, "image header");
   let fotaPartition = options.fotaPartition ?? null;
   if (options.fotaPartition === undefined) {
@@ -592,8 +808,11 @@ export async function readMaxLayout(
       readErrors.push(`partition query: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
     }
   }
+  const bootConfig = bootBytes ? parseMaxBootConfig(bootBytes) : null;
   return {
-    partitionTable: tableBytes ? parseAirohaPartitionTable(tableBytes) : null,
+    bootConfig,
+    // Only when flash 0 came back but was not recognised: that is the case a report has to explain.
+    bootHead: bootBytes && !bootConfig ? bootHeadForReport(bootBytes) : null,
     header: headerBytes ? parseMaxImageHeader(headerBytes) : null,
     fotaPartition,
     readErrors,
@@ -605,7 +824,18 @@ export interface MaxLayoutReportSummary {
   target: string;
   ok: boolean;
   checks: Array<{ id: MaxLayoutCheckId; ok: boolean; detail: string }>;
-  partitionTable: Array<{ id: number; offset: string; length: string }> | null;
+  /** Flash 0 as parsed: where the bootloader, the firmware header and the FOTA area are. */
+  bootConfig: {
+    bootloader: { offset: string; size: string };
+    imageHeader: { offset: string; size: string };
+    fotaOffset: string;
+    recordIds: number[];
+  } | null;
+  /**
+   * First bytes of flash 0 as hex, only when the boot configuration was not recognised
+   * (see `bootHeadForReport` for what it may hold). Null for a recognised unit.
+   */
+  bootHead: { hex: string; bytes: number; truncated: boolean } | null;
   headerRecords: Array<{ id: number; address: string; size: string }> | null;
   headerVersion: MaxVersionBlock | null;
   headerExtTable: Array<{ id: number; offset: string; length: string }> | null;
@@ -624,7 +854,21 @@ export function summarizeMaxLayout(
     target: target.id,
     ok: verdict.ok,
     checks: verdict.checks.map((c) => ({ id: c.id, ok: c.ok, detail: c.detail.slice(0, 300) })),
-    partitionTable: entries(reading.partitionTable),
+    bootConfig: reading.bootConfig
+      ? {
+          bootloader: {
+            offset: hex(reading.bootConfig.bootloader.offset),
+            size: hex(reading.bootConfig.bootloader.size),
+          },
+          imageHeader: {
+            offset: hex(reading.bootConfig.imageHeader.offset),
+            size: hex(reading.bootConfig.imageHeader.size),
+          },
+          fotaOffset: hex(reading.bootConfig.fotaOffset),
+          recordIds: reading.bootConfig.recordIds.slice(0, 16),
+        }
+      : null,
+    bootHead: reading.bootConfig ? null : reading.bootHead,
     headerRecords: reading.header
       ? reading.header.records.map((r) => ({ id: r.id, address: hex(r.address), size: hex(r.size) }))
       : null,

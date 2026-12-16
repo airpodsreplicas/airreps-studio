@@ -69,7 +69,7 @@ export const REPORT_EN = {
   "report.value.maxLayoutOk":
     "Your last layout check (passed): partition offsets and sizes, firmware version and chip. No serial numbers or addresses.",
   "report.value.maxLayoutFailed":
-    "Your last layout check (did not pass): partition offsets and sizes, firmware version and chip. No serial numbers or addresses.",
+    "Your last layout check (did not pass): partition offsets and sizes, firmware version and chip. If the boot area wasn't recognised, also its first bytes (a partition list, not user data). No serial numbers or addresses.",
   "report.value.activity": "Log lines: {lines}, errors: {errors}",
   "report.value.activityEmpty": "Nothing recorded yet",
   "report.value.lastError": "Last error: {message}",
@@ -190,7 +190,8 @@ export const REPORT_ZH: Record<ReportMessageKey, string> = {
   "report.value.identityCheck":
     "你最近一次的检查结果：每条记录是否存在及其长度、模式开关和型号代码，不含序列号。",
   "report.value.maxLayoutOk": "你最近一次的布局检查（已通过）：分区偏移与大小、固件版本和芯片，不含序列号或地址。",
-  "report.value.maxLayoutFailed": "你最近一次的布局检查（未通过）：分区偏移与大小、固件版本和芯片，不含序列号或地址。",
+  "report.value.maxLayoutFailed":
+    "你最近一次的布局检查（未通过）：分区偏移与大小、固件版本和芯片；若未能识别启动区，还包括其开头的若干字节（分区列表，非用户数据）。不含序列号或地址。",
   "report.value.activity": "{lines} 条日志，{errors} 个错误",
   "report.value.activityEmpty": "暂无记录",
   "report.value.lastError": "最近的错误：{message}",

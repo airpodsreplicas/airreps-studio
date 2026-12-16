@@ -288,6 +288,8 @@ function describeIdentityBud(bud: BudIdentity, redactor: Redactor): ReportIdenti
  * The Max flash-layout check as it goes into a report. It holds flash offsets, partition
  * sizes and the image version block (project, chip, version, build date), which name the
  * firmware and not the unit. Text still goes through the redactor, like every other field.
+ * When the boot configuration was not recognised it also carries the first bytes of flash 0
+ * (bounded and blank-checked by `bootHeadForReport`), so the format can be fixed from them.
  */
 export function describeMaxLayout(
   record: MaxLayoutRecord,
@@ -301,7 +303,16 @@ export function describeMaxLayout(
     target: text(s.target, 40),
     ok: s.ok,
     checks: s.checks.slice(0, 8).map((c) => ({ id: c.id, ok: c.ok, detail: text(c.detail, 300) })),
-    partitionTable: s.partitionTable ? s.partitionTable.slice(0, 32) : null,
+    bootConfig: s.bootConfig
+      ? { ...s.bootConfig, recordIds: s.bootConfig.recordIds.slice(0, 16) }
+      : null,
+    bootHead: s.bootHead
+      ? {
+          hex: redactor.text(s.bootHead.hex).slice(0, 800),
+          bytes: Math.min(256, s.bootHead.bytes),
+          truncated: s.bootHead.truncated,
+        }
+      : null,
     headerRecords: s.headerRecords ? s.headerRecords.slice(0, 16) : null,
     headerVersion: s.headerVersion
       ? {
