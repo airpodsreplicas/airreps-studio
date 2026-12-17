@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveCapabilities } from "./capabilities";
 import { SUPPORTED_MODELS } from "./models";
-import { deviceKey } from "./deviceKey";
 
 const ids = (items: ReturnType<typeof deriveCapabilities>, available = true) =>
   items.filter((i) => i.available === available).map((i) => i.id);
@@ -31,13 +30,3 @@ describe("deriveCapabilities", () => {
   });
 });
 
-describe("deviceKey", () => {
-  it("hashes identifiers instead of storing them", () => {
-    const key = deviceKey({ chipset: "huilian", isDemo: false, mac: "00:11:22:33:44:55" });
-    expect(key).toMatch(/^huilian-[0-9a-f]{8}$/);
-    expect(key).not.toContain("00:11");
-    expect(deviceKey({ chipset: "huilian", isDemo: false, mac: "00:11:22:33:44:55" })).toBe(key);
-    expect(deviceKey({ chipset: "huilian", isDemo: false, mac: "00:11:22:33:44:56" })).not.toBe(key);
-    expect(deviceKey({ chipset: "yfy", isDemo: true, demoProfile: "865.8" })).toBe("demo-yfy-865.8");
-  });
-});

@@ -11,7 +11,6 @@ import { hrIcForChipCode, type HrDeviceInfo } from "./lib/hr";
 import { hrProfileFamily } from "./lib/hrFota";
 import type { Chipset, Session } from "./session";
 import { resolveModel } from "./util";
-import { deviceKey } from "./lib/deviceKey";
 
 /** Chipset-agnostic snapshot of the connected earbuds, used by hero, QC card and tabs. */
 export interface DeviceView {
@@ -338,18 +337,4 @@ export function describeSession(s: Session): DeviceView {
     isDemo: s.kind === "demo",
     unrecognizedModelCode: null,
   };
-}
-
-/** Hashed per-device key for local-only data (battery history, setup overview). */
-export function sessionDeviceKey(s: Session, view: DeviceView = describeSession(s)): string {
-  return deviceKey({
-    chipset: s.chipset,
-    isDemo: view.isDemo,
-    demoProfile: s.demoProfile,
-    mac: view.mac,
-    serial: view.serial,
-    btName: view.btName,
-    modelName: view.modelName,
-    chipLabel: view.chipLabel,
-  });
 }
