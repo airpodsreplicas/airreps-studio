@@ -10,7 +10,7 @@ import {
   SlidersVertical,
   Zap,
 } from "lucide-react";
-import { asYfy, useSession } from "../session";
+import { asYfy, useSession, type Session } from "../session";
 import {
   HUILIAN_AUDIO_PRESETS,
   huilianCustomEqSendState,
@@ -30,6 +30,9 @@ import {
 import { Button, Card, Modal, RangeSlider, Segmented, Switch, type SegOption } from "../components/ui";
 import { EqGraph, MiniCurve, VerticalFader } from "../components/EqGraph";
 import { SoundCheckCard } from "../components/SoundCheckCard";
+import { PersonalTuningCard, usePersonalTuning } from "../components/PersonalTuningCard";
+import { FindMySoundCard } from "../components/FindMySoundCard";
+import { applyTuningLayer, deviceStorageId, type DeviceIdentityParts } from "../lib/personalTuning";
 import { RamOnlyNote } from "../components/BluetrumExtras";
 import { clamp, copyText, cx, formatDb, formatHz, readStore, writeStore } from "../util";
 import { errorMessage } from "../session";
@@ -65,6 +68,21 @@ const PRESET_LABEL_KEYS: Record<string, { name: MessageKey; desc: MessageKey }> 
   "v-shape": { name: "eq.preset.v-shape", desc: "eq.preset.v-shapeDesc" },
   "treble-smooth": { name: "eq.preset.treble-smooth", desc: "eq.preset.treble-smoothDesc" },
 };
+
+/** Identity parts used to key per-device data (hashed before use in storage keys). */
+function deviceParts(s: Session | null): DeviceIdentityParts | null {
+  if (!s) return null;
+  switch (s.chipset) {
+    case "yfy":
+      return { chipset: s.chipset, serial: s.info.serial, model: s.info.modelNumber };
+    case "huilian":
+      return { chipset: s.chipset, serial: s.info.serial, address: s.info.btAddress, model: s.info.productModel };
+    case "hr":
+      return { chipset: s.chipset, serial: s.info.serial, model: s.info.productModel };
+    case "bluetrum":
+      return { chipset: s.chipset, address: s.info.btAddress, model: s.info.chipModel };
+  }
+}
 
 export function EqTab() {
   const { session, act, setSettings, patchHlSettings, pending, toast } = useSession();
@@ -122,7 +140,17 @@ export function EqTab() {
     writeStore(STORE_KEY, JSON.stringify({ name, bands }));
   }, [name, bands]);
 
-  const signature = useMemo(() => JSON.stringify(bands), [bands]);
+  // Personal Tuning: a per-device boost layer summed into whatever curve is picked.
+  const deviceId = useMemo(() => deviceStorageId(deviceParts(session)), [session]);
+  const [tuning, setTuning] = usePersonalTuning(deviceId);
+  const layerActive = Boolean(tuning?.enabled && tuning.amount > 0);
+  /** What actually goes to the earbuds: the picked curve plus the personal layer. */
+  const appliedBands = useMemo(
+    () => (tuning && layerActive ? applyTuningLayer(bands, tuning.curve, tuning.amount) : bands),
+    [bands, tuning, layerActive],
+  );
+
+  const signature = useMemo(() => JSON.stringify(appliedBands), [appliedBands]);
 
   const setBands = useCallback((updater: (b: EqBand[]) => EqBand[], nextName?: string) => {
     setState((s) => ({
@@ -148,7 +176,7 @@ export function EqTab() {
             if (!canApply) throw new Error(t("eq.hlCustomUnsupportedTitle"));
             try {
               // Like StarFun, send only the parameter types the earbuds listed in C0 92.
-              await s.hl.applyCustomEqGains(bands, { paramTypes: hlCaps?.paramTypes });
+              await s.hl.applyCustomEqGains(appliedBands, { paramTypes: hlCaps?.paramTypes });
             } catch (e) {
               // Unanswered: pause live preview rather than failing again on every change.
               if (isHuilianTimeout(e)) {
@@ -160,10 +188,10 @@ export function EqTab() {
             return true;
           }
           if (s.chipset === "bluetrum") {
-            await s.bt.applyLiveEq(bands);
+            await s.bt.applyLiveEq(appliedBands);
             return true;
           }
-          return asYfy(s).peq.applyRealtime(bands);
+          return asYfy(s).peq.applyRealtime(appliedBands);
         },
         {
           errorTitle: t("eq.liveFailed"),
@@ -173,7 +201,7 @@ export function EqTab() {
       if (ok) setLastApplied(`${session?.id ?? "none"}:${sig}`);
       else if (ok === false) toast({ tone: "warning", title: t("eq.rejectedCurve") });
     },
-    [act, bands, canApply, hlCaps, session?.id, signature, toast, t]
+    [act, appliedBands, canApply, hlCaps, session?.id, signature, toast, t]
   );
 
   // Auto-apply while "Live" is on.
@@ -199,7 +227,7 @@ export function EqTab() {
   );
 
   const shareCode = useMemo(() => encodeEqShareCode(bands, name.replace(/ \(edited\)$/, "")), [bands, name]);
-  const peak = Math.max(...bands.filter((b) => b.enabled).map((b) => b.gain), 0);
+  const peak = Math.max(...appliedBands.filter((b) => b.enabled).map((b) => b.gain), 0);
   const band = bands[selected];
   const hwCount = session?.chipset === "yfy" ? session.settings.eqPresetCount : 0;
   const hwIndex = session?.chipset === "yfy" ? session.settings.eqPresetIndex : 0;
@@ -236,6 +264,11 @@ export function EqTab() {
             <span className={cx("badge", peak > 6 ? "badge-warn" : "")} title={t("eq.peakTitle")}>
               {t("eq.peak", { val: formatDb(peak) })}
             </span>
+            {layerActive && (
+              <span className="badge badge-teal" title={t("tuning.badgeTitle")}>
+                {t("tuning.badge")}
+              </span>
+            )}
             {canApply && (
               <span className={cx("badge", inSync ? "badge-ok" : "")}>
                 {inSync ? t("eq.onEarbuds") : t("eq.notApplied")}
@@ -388,7 +421,20 @@ export function EqTab() {
       </div>
 
       {/* Acoustic Sound Check & Audition Lab */}
-      <SoundCheckCard bands={bands} connected={canApply} />
+      {/* Personal listening: hearing-based layer and A/B search for a personal curve */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <PersonalTuningCard tuning={tuning} onChange={setTuning} canTest={Boolean(session)} />
+        <FindMySoundCard
+          onSave={(b) => {
+            const n = t("fms.presetName");
+            setState({ name: n, bands: b });
+            setSelected(0);
+            toast({ tone: "success", title: t("fms.savedToast", { name: n }) });
+          }}
+        />
+      </div>
+
+      <SoundCheckCard bands={appliedBands} connected={canApply} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Earbuds */}
@@ -501,7 +547,7 @@ export function EqTab() {
                   "peqSave",
                   async (s) => {
                     const yfySession = asYfy(s);
-                    const res = await yfySession.peq.saveCustomSlotDetailed(slot, bands, undefined, {
+                    const res = await yfySession.peq.saveCustomSlotDetailed(slot, appliedBands, undefined, {
                       activate: true,
                     });
                     if (!res.ok) return { ...res, settings: null as YfySettings | null };
