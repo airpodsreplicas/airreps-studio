@@ -5,6 +5,7 @@
  */
 
 import type { EqBand } from "./peq";
+import { audioFileFitsBudget } from "./findMySound";
 
 type Ctor = new () => AudioContext;
 
@@ -220,9 +221,15 @@ export class AbPlayer {
     this.source = null;
   }
 
-  /** Decode a user-picked audio file, keeping at most `maxSec` from about a third of the way in. */
+  /**
+   * Decode a user-picked audio file, keeping at most `maxSec` from about a third of the
+   * way in. Throws AudioFileTooLongError before decoding when the file would expand into
+   * too much PCM (see audioFileFitsBudget).
+   */
   async decodeFile(file: File, maxSec = 20): Promise<AudioBuffer> {
     const ctx = this.ensure();
+    const header = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+    if (!audioFileFitsBudget(file.size, header)) throw new AudioFileTooLongError();
     const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
     if (decoded.duration <= maxSec) return decoded;
     const len = Math.floor(maxSec * decoded.sampleRate);
@@ -240,4 +247,74 @@ export class AbPlayer {
     this.ctx = null;
     this.chains = null;
   }
+}
+
+export class AudioFileTooLongError extends Error {
+  constructor() {
+    super("Audio file is too long to decode in the browser.");
+    this.name = "AudioFileTooLongError";
+  }
+}
+
+type OfflineCtor = new (channels: number, length: number, sampleRate: number) => OfflineAudioContext;
+
+function offlineCtor(): OfflineCtor | null {
+  const g = globalThis as unknown as { OfflineAudioContext?: OfflineCtor };
+  return g.OfflineAudioContext ?? null;
+}
+
+/**
+ * K-weighted loudness (dB, mean square over all channels) of a few seconds from the
+ * middle of `buffer`, played through `bands`. Rendered offline, so it reflects the
+ * actual clip rather than an assumed spectrum. Null without OfflineAudioContext.
+ */
+export async function measureLoudnessDb(
+  buffer: AudioBuffer,
+  bands: EqBand[],
+  seconds = 4,
+): Promise<number | null> {
+  const Ctor = offlineCtor();
+  if (!Ctor) return null;
+  const sr = buffer.sampleRate;
+  const len = Math.min(buffer.length, Math.floor(seconds * sr));
+  const start = Math.floor((buffer.length - len) / 2);
+  const ch = buffer.numberOfChannels;
+  const ctx = new Ctor(ch, len, sr);
+  const excerpt = ctx.createBuffer(ch, len, sr);
+  for (let c = 0; c < ch; c++) {
+    excerpt.copyToChannel(buffer.getChannelData(c).subarray(start, start + len), c);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = excerpt;
+  let prev: AudioNode = src;
+  for (const b of bands) {
+    if (!b.enabled) continue;
+    const f = ctx.createBiquadFilter();
+    f.type = b.type;
+    f.frequency.value = b.freq;
+    f.Q.value = b.q;
+    f.gain.value = Math.max(-12, Math.min(12, b.gain));
+    prev.connect(f);
+    prev = f;
+  }
+  // K-weighting approximation: ~+4 dB high shelf and a 38 Hz high-pass.
+  const shelf = ctx.createBiquadFilter();
+  shelf.type = "highshelf";
+  shelf.frequency.value = 1500;
+  shelf.gain.value = 4;
+  const hp = ctx.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = 38;
+  hp.Q.value = 0.5;
+  prev.connect(shelf).connect(hp).connect(ctx.destination);
+  src.start();
+  const out = await ctx.startRendering();
+  let sum = 0;
+  let n = 0;
+  for (let c = 0; c < out.numberOfChannels; c++) {
+    const d = out.getChannelData(c);
+    for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+    n += d.length;
+  }
+  return 10 * Math.log10(Math.max(1e-18, n > 0 ? sum / n : 0));
 }

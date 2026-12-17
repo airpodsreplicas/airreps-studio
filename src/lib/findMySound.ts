@@ -200,6 +200,47 @@ export function loudnessMatchDb(bands: EqBand[], sampleRate = 48000): number {
   return -loudnessOffsetDb(computeFrequencyResponse(bands, GRID, sampleRate), GRID);
 }
 
+// ---------------------------------------------------------------------------
+// File size guard
+// ---------------------------------------------------------------------------
+
+/** Compressed files above this would decode into far too much PCM for a short test. */
+export const MAX_COMPRESSED_AUDIO_BYTES = 15 * 1024 * 1024;
+/** Longest uncompressed WAV accepted (a little over 2 minutes). */
+export const MAX_WAV_SECONDS = 130;
+
+/** Duration of a PCM WAV in seconds from its header, or null when it is not one. */
+export function wavDurationSec(size: number, header: Uint8Array): number | null {
+  const ascii = (o: number) => String.fromCharCode(...header.subarray(o, o + 4));
+  if (header.length < 36 || ascii(0) !== "RIFF" || ascii(8) !== "WAVE") return null;
+  const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+  let off = 12;
+  while (off + 8 <= header.length) {
+    const id = ascii(off);
+    const chunkSize = view.getUint32(off + 4, true);
+    if (id === "fmt ") {
+      if (off + 20 > header.length) return null;
+      const format = view.getUint16(off + 8, true);
+      const byteRate = view.getUint32(off + 16, true);
+      // 1 = integer PCM, 3 = float, 0xFFFE = extensible (PCM in practice).
+      if (![1, 3, 0xfffe].includes(format) || byteRate <= 0) return null;
+      return size / byteRate;
+    }
+    off += 8 + chunkSize + (chunkSize % 2);
+  }
+  return null;
+}
+
+/**
+ * Cheap pre-decode guard: compressed files up to MAX_COMPRESSED_AUDIO_BYTES; larger
+ * files only when they are uncompressed WAV of at most MAX_WAV_SECONDS.
+ */
+export function audioFileFitsBudget(size: number, header: Uint8Array): boolean {
+  if (size <= MAX_COMPRESSED_AUDIO_BYTES) return true;
+  const dur = wavDurationSec(size, header);
+  return dur !== null && dur <= MAX_WAV_SECONDS;
+}
+
 /** RMS level (dBFS) of an audio block, for checks and meters. */
 export function rmsDb(samples: ArrayLike<number>): number {
   let sum = 0;

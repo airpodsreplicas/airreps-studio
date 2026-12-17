@@ -7,6 +7,7 @@ import {
   MAX_BOOST_DB,
   createStaircase,
   emptyThresholds,
+  hasUsableMeasurements,
   parseStoredTuning,
   recordThreshold,
   stepStaircase,
@@ -21,26 +22,33 @@ import { TonePlayer, audioSupported } from "../lib/listeningAudio";
 import { cx, formatDb, formatHz, readStore, writeStore } from "../util";
 import { useI18n } from "../i18n";
 
-/** The stored Personal Tuning result for one device, persisted in localStorage. */
-export function usePersonalTuning(deviceId: string) {
-  const key = tuningStorageKey(deviceId);
-  const [state, setState] = useState(() => ({ key, value: parseStoredTuning(readStore(key)) }));
-  const value = state.key === key ? state.value : parseStoredTuning(readStore(key));
+/**
+ * The Personal Tuning result for the connected earbuds. With a stable device id it is
+ * persisted in localStorage; without one (`deviceId` null) it lives for `scope` only.
+ */
+export function usePersonalTuning(deviceId: string | null, scope: string) {
+  const key = deviceId ? tuningStorageKey(deviceId) : null;
+  const id = key ?? `session:${scope}`;
+  const load = useCallback(() => (key ? parseStoredTuning(readStore(key)) : null), [key]);
+  const [state, setState] = useState(() => ({ id, value: load() }));
+  const value = state.id === id ? state.value : load();
   useEffect(() => {
-    setState((s) => (s.key === key ? s : { key, value: parseStoredTuning(readStore(key)) }));
-  }, [key]);
+    setState((s) => (s.id === id ? s : { id, value: load() }));
+  }, [id, load]);
   const update = useCallback(
     (next: StoredTuning) => {
-      setState({ key, value: next });
-      writeStore(key, JSON.stringify(next));
+      setState({ id, value: next });
+      if (key) writeStore(key, JSON.stringify(next));
     },
-    [key],
+    [id, key],
   );
-  return [value, update] as const;
+  return [value, update, key !== null] as const;
 }
 
 const TRACKS = tuningTracks();
 const SAMPLE_LEVEL_DB = -25;
+/** The answer buttons unlock once the first pulse of a tone has played. */
+const ANSWER_UNLOCK_MS = 400;
 
 type Phase = "idle" | "volume" | "test";
 
@@ -48,11 +56,17 @@ export function PersonalTuningCard({
   tuning,
   onChange,
   canTest,
+  persisted,
+  scope,
 }: {
   tuning: StoredTuning | null;
   onChange: (next: StoredTuning) => void;
-  /** Earbuds are connected, so the result can be stored for them. */
+  /** Earbuds are connected. */
   canTest: boolean;
+  /** The result is saved for this pair (false: session only). */
+  persisted: boolean;
+  /** Changes when the device session changes; a running test is cancelled then. */
+  scope: string;
 }) {
   const { t } = useI18n();
   const supported = useMemo(() => audioSupported(), []);
@@ -62,40 +76,81 @@ export function PersonalTuningCard({
   const [stair, setStair] = useState<Staircase>(() => createStaircase());
   const [thr, setThr] = useState<TuningThresholds>(emptyThresholds);
   const [toneOn, setToneOn] = useState(false);
-  const toneTimer = useRef<number | null>(null);
+  /** The current presentation has actually played, so an answer refers to a real tone. */
+  const [presented, setPresented] = useState(false);
+  const [noResult, setNoResult] = useState(false);
+  const timers = useRef(new Set<number>());
 
   const getPlayer = () => (player.current ??= new TonePlayer());
 
+  const later = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timers.current.delete(id);
+      fn();
+    }, ms);
+    timers.current.add(id);
+  };
+  const clearTimers = () => {
+    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current.clear();
+  };
+
+  /** Stop sound and timers and invalidate the current presentation. */
+  const halt = () => {
+    clearTimers();
+    player.current?.stop();
+    setToneOn(false);
+    setPresented(false);
+  };
+
   useEffect(
     () => () => {
-      if (toneTimer.current !== null) window.clearTimeout(toneTimer.current);
+      timers.current.forEach((id) => window.clearTimeout(id));
       player.current?.dispose();
     },
     [],
   );
 
+  const cancel = () => {
+    halt();
+    setPhase("idle");
+  };
+
+  // A different (or no) device mid-test: abandon the test.
+  const scopeRef = useRef(scope);
+  useEffect(() => {
+    if (scopeRef.current === scope && canTest) return;
+    scopeRef.current = scope;
+    if (phase !== "idle") cancel();
+  }, [scope, canTest]);
+
   const track = TRACKS[trackIndex];
 
-  const playTrial = useCallback(() => {
+  const playTrial = () => {
     if (!track) return;
-    const p = player.current ?? (player.current = new TonePlayer());
-    const secs = p.play(track.freq, stair.level, track.ear === "left" ? -1 : 1);
+    halt();
+    const secs = getPlayer().play(track.freq, stair.level, track.ear === "left" ? -1 : 1);
     setToneOn(true);
-    if (toneTimer.current !== null) window.clearTimeout(toneTimer.current);
-    toneTimer.current = window.setTimeout(() => setToneOn(false), secs * 1000);
-  }, [track, stair.level]);
+    later(() => setPresented(true), ANSWER_UNLOCK_MS);
+    later(() => setToneOn(false), secs * 1000);
+  };
 
   // Each new presentation plays automatically after a short, slightly random pause so
   // the timing does not give the answer away.
   useEffect(() => {
     if (phase !== "test") return;
-    const id = window.setTimeout(playTrial, 450 + Math.random() * 500);
-    return () => window.clearTimeout(id);
+    halt();
+    later(playTrial, 450 + Math.random() * 500);
   }, [phase, trackIndex, stair.trials]);
 
   const finish = (final: TuningThresholds) => {
-    player.current?.stop();
+    halt();
     setPhase("idle");
+    // Nothing heard at all: keep any earlier result rather than saving a flat guess.
+    if (!hasUsableMeasurements(final)) {
+      setNoResult(true);
+      return;
+    }
     onChange({
       v: 1,
       measuredAt: Date.now(),
@@ -107,15 +162,14 @@ export function PersonalTuningCard({
   };
 
   const answer = (heard: boolean) => {
-    if (!track) return;
-    player.current?.stop();
-    setToneOn(false);
+    if (!track || !presented) return;
+    halt();
     const next = stepStaircase(stair, heard);
     if (!next.done) {
       setStair(next);
       return;
     }
-    const nextThr = recordThreshold(thr, track, next.threshold ?? next.level);
+    const nextThr = recordThreshold(thr, track, next.threshold);
     setThr(nextThr);
     if (trackIndex + 1 >= TRACKS.length) {
       finish(nextThr);
@@ -126,16 +180,12 @@ export function PersonalTuningCard({
   };
 
   const begin = () => {
+    halt();
+    setNoResult(false);
     setThr(emptyThresholds());
     setTrackIndex(0);
     setStair(createStaircase());
     setPhase("test");
-  };
-
-  const cancel = () => {
-    player.current?.stop();
-    setToneOn(false);
-    setPhase("idle");
   };
 
   const amount = tuning?.amount ?? 1;
@@ -144,6 +194,7 @@ export function PersonalTuningCard({
     [tuning, amount],
   );
   const peak = tuning ? Math.max(0, ...tuning.curve) * amount : 0;
+
 
   return (
     <Card
@@ -161,6 +212,16 @@ export function PersonalTuningCard({
       {!supported && (
         <div className="notice notice-warn mb-4">
           <span>{t("tuning.noAudio")}</span>
+        </div>
+      )}
+      {phase === "idle" && noResult && (
+        <div className="notice notice-warn mb-4" role="status">
+          <span>{t("tuning.noResult")}</span>
+        </div>
+      )}
+      {canTest && !persisted && (
+        <div className="notice notice-info mb-4" role="status">
+          <span>{t("tuning.sessionOnly")}</span>
         </div>
       )}
 
@@ -278,10 +339,10 @@ export function PersonalTuningCard({
             <p className="text-[12.5px] text-ink-3">{t("tuning.question")}</p>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <Button variant="primary" size="lg" onClick={() => answer(true)}>
+            <Button variant="primary" size="lg" disabled={!presented} onClick={() => answer(true)}>
               {t("tuning.heard")}
             </Button>
-            <Button size="lg" onClick={() => answer(false)}>
+            <Button size="lg" disabled={!presented} onClick={() => answer(false)}>
               {t("tuning.notHeard")}
             </Button>
           </div>

@@ -67,7 +67,10 @@ export interface Staircase {
   floorHits: number;
   ceilingMisses: number;
   done: boolean;
-  /** Final threshold in dBFS once done (LEVEL_MAX_DB when nothing was heard). */
+  /**
+   * Final threshold in dBFS once done. Null means "not measured": the tone was never
+   * heard, even at LEVEL_MAX_DB, so there is no threshold to use.
+   */
   threshold: number | null;
 }
 
@@ -85,7 +88,7 @@ export function createStaircase(start = START_LEVEL_DB): Staircase {
   };
 }
 
-function finish(s: Staircase, threshold: number): Staircase {
+function finish(s: Staircase, threshold: number | null): Staircase {
   return { ...s, done: true, threshold };
 }
 
@@ -111,7 +114,9 @@ export function stepStaircase(prev: Staircase, heard: boolean): Staircase {
   } else {
     if (level >= LEVEL_MAX_DB) {
       s.ceilingMisses = prev.ceilingMisses + 1;
-      if (s.ceilingMisses >= 2) return finish(s, LEVEL_MAX_DB);
+      // Never heard even at the top level: not a measurement. A tone that *was* heard at
+      // the top level keeps that level as its threshold.
+      if (s.ceilingMisses >= 2) return finish(s, s.lowestHeard);
     }
     s.level = Math.min(LEVEL_MAX_DB, level + STEP_UP_DB);
   }
@@ -119,7 +124,7 @@ export function stepStaircase(prev: Staircase, heard: boolean): Staircase {
   if (s.trials >= MAX_TRIALS) {
     s = finish(
       s,
-      s.ascendingHits.length > 0 ? mean(s.ascendingHits) : (s.lowestHeard ?? LEVEL_MAX_DB),
+      s.ascendingHits.length > 0 ? mean(s.ascendingHits) : s.lowestHeard,
     );
   }
   return s;
@@ -140,6 +145,14 @@ export function emptyThresholds(): TuningThresholds {
     left: TUNING_TEST_FREQS.map(() => null),
     right: TUNING_TEST_FREQS.map(() => null),
   };
+}
+
+const isMeasured = (v: number | null | undefined): v is number =>
+  typeof v === "number" && Number.isFinite(v);
+
+/** True when at least one tone produced a threshold, so a curve is worth saving. */
+export function hasUsableMeasurements(thr: TuningThresholds): boolean {
+  return [...thr.left, ...thr.right].some(isMeasured);
 }
 
 /** Linear interpolation over log2(frequency), holding the end values. */
@@ -165,20 +178,19 @@ function interpLog(xs: readonly number[], ys: readonly number[], f: number): num
  * 4. Mapped onto the EQ bands (fading out below 250 Hz, halving at 16 kHz) and smoothed.
  */
 export function thresholdsToCurve(thr: TuningThresholds, maxBoost = MAX_BOOST_DB): number[] {
-  const xs: number[] = [];
-  const devs: number[] = [];
-  TUNING_TEST_FREQS.forEach((f, i) => {
-    const vals = [thr.left[i], thr.right[i]].filter(
-      (v): v is number => typeof v === "number" && Number.isFinite(v),
-    );
-    if (vals.length === 0) return;
-    xs.push(f);
-    devs.push(mean(vals) - TYPICAL_THRESHOLD_DB[f]);
+  // Unmeasured frequencies (never heard in either ear) get no boost.
+  const xs: number[] = [...TUNING_TEST_FREQS];
+  const devs: (number | null)[] = TUNING_TEST_FREQS.map((f, i) => {
+    const vals = [thr.left[i], thr.right[i]].filter(isMeasured);
+    return vals.length === 0 ? null : mean(vals) - TYPICAL_THRESHOLD_DB[f];
   });
-  if (xs.length === 0) return DEFAULT_FREQUENCIES.map(() => 0);
+  const measured = devs.filter(isMeasured);
+  if (measured.length === 0) return DEFAULT_FREQUENCIES.map(() => 0);
 
-  const best = Math.min(...devs);
-  const boosts = devs.map((d) => Math.min(maxBoost, Math.max(0, (d - best) * 0.5)));
+  const best = Math.min(...measured);
+  const boosts = devs.map((d) =>
+    d === null ? 0 : Math.min(maxBoost, Math.max(0, (d - best) * 0.5)),
+  );
 
   const lowAnchor = TUNING_TEST_FREQS[0];
   const highAnchor = TUNING_TEST_FREQS[TUNING_TEST_FREQS.length - 1];
@@ -210,16 +222,29 @@ export function layerGainAt(layer: readonly number[], freq: number): number {
   return interpLog(DEFAULT_FREQUENCIES, layer, freq);
 }
 
+/** Bands closer than this (in octaves) overlap and share the layer's boost. */
+export const LAYER_OVERLAP_OCTAVES = 1 / 3;
+
 /**
  * Add the personal layer (scaled by `amount`, 0..1) to each band at the band's own
  * frequency, clamped to the EQ gain limits. A disabled band that would carry a boost is
  * switched on with only the layer's gain, so the compensation is never lost.
+ *
+ * Bands within LAYER_OVERLAP_OCTAVES of each other stack their filters, so the boost is
+ * divided among them instead of being added once per band.
  */
 export function applyTuningLayer(bands: EqBand[], layer: readonly number[], amount: number): EqBand[] {
   const k = Math.max(0, Math.min(1, Number.isFinite(amount) ? amount : 0));
   if (k === 0) return bands;
-  return bands.map((b) => {
-    const add = layerGainAt(layer, b.freq) * k;
+  const share = bands.map(
+    (b) =>
+      bands.filter(
+        (o) =>
+          o.freq > 0 && b.freq > 0 && Math.abs(Math.log2(o.freq / b.freq)) < LAYER_OVERLAP_OCTAVES,
+      ).length || 1,
+  );
+  return bands.map((b, i) => {
+    const add = (layerGainAt(layer, b.freq) * k) / share[i];
     if (Math.abs(add) < 0.05) return b;
     const base = b.enabled ? b.gain : 0;
     return {
@@ -247,7 +272,8 @@ export function tuningTracks(): TuningTrack[] {
 export function recordThreshold(
   thr: TuningThresholds,
   track: TuningTrack,
-  value: number,
+  /** null = not measured (never heard). */
+  value: number | null,
 ): TuningThresholds {
   const idx = TUNING_TEST_FREQS.indexOf(track.freq);
   const next = { left: [...thr.left], right: [...thr.right] };
@@ -265,42 +291,9 @@ export interface StoredTuning {
   amount: number;
 }
 
-export interface DeviceIdentityParts {
-  chipset: string;
-  serial?: string | null;
-  address?: string | null;
-  model?: string | null;
-}
-
-/** FNV-1a 32-bit, hex. Keeps raw serials and addresses out of storage key names. */
-export function fnv1a(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
-/**
- * Stable per-device id: the serial when the earbuds report a real one, else the Bluetooth
- * address, else the model (shared by identical models). Always prefixed by chipset.
- */
-export function deviceStorageId(parts: DeviceIdentityParts | null): string {
-  if (!parts) return "none";
-  const clean = (v: string | null | undefined) => {
-    const t = (v ?? "").trim();
-    return t && !/^(.)\1+$/.test(t) ? t : "";
-  };
-  const serial = clean(parts.serial);
-  const address = clean(parts.address);
-  const model = clean(parts.model);
-  const basis = serial ? `s:${serial}` : address ? `a:${address.toLowerCase()}` : `m:${model}`;
-  return `${parts.chipset}-${fnv1a(`${parts.chipset}|${basis}`)}`;
-}
-
 export const TUNING_STORE_PREFIX = "airreps.tuning.v1.";
 
+/** `deviceId` comes from `stableDeviceKey` (lib/deviceKey.ts): already hashed. */
 export function tuningStorageKey(deviceId: string): string {
   return `${TUNING_STORE_PREFIX}${deviceId}`;
 }
