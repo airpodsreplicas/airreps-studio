@@ -6,6 +6,7 @@ import {
   checkFlyccOfficialOta,
   checkStarfunOfficialOta,
   downloadOtaBinary,
+  sameFlyccReleaseVersion,
 } from "./otaClient";
 
 describe("otaClient", () => {
@@ -103,6 +104,46 @@ describe("otaClient", () => {
     expect(calledUrl.searchParams.get("project")).toBe("S505");
     expect(calledUrl.searchParams.get("company")).toBe("S505_cc ultra");
     expect(calledUrl.searchParams.get("module")).toBe("AB1562AE_ENC+_L");
+  });
+
+  it("normalizes H25 31/310 version representations for reinstall checks", () => {
+    expect(sameFlyccReleaseVersion("31.6.25.13", "310.6.25.13")).toBe(true);
+    expect(sameFlyccReleaseVersion("V31.6.25.13", "V310.6.25.13")).toBe(true);
+    expect(sameFlyccReleaseVersion("31.6.25.12", "310.6.25.13")).toBe(false);
+  });
+
+  it("requests a forced same-version reinstall package", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          vendor: "flycc",
+          project: "H25",
+          chip: "AB1562AE",
+          currentVersion: "V310.6.25.13",
+          latestVersion: "V310.6.25.13",
+          isUpdateAvailable: false,
+          reinstallAvailable: true,
+          mode: "dual-lr",
+          files: [
+            { role: "left", filename: "L.bin", proxyPath: "/download?vendor=flycc&path=L.bin" },
+            { role: "right", filename: "R.bin", proxyPath: "/download?vendor=flycc&path=R.bin" },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const res = await checkFlyccOfficialOta("V310.6.25.13", "AB1562AE", {
+      project: "H25",
+      force: true,
+    });
+    expect(res.reinstallAvailable).toBe(true);
+    expect(res.files).toHaveLength(2);
+    const calledUrl = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(calledUrl.searchParams.get("force")).toBe("1");
+    expect(calledUrl.searchParams.get("project")).toBe("H25");
   });
 
   it("queries StarFun and BullSuper endpoints and throws on worker error", async () => {

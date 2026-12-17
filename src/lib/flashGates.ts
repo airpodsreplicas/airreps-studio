@@ -16,7 +16,9 @@
 
 import type { HostOs } from "./connectGuidance";
 import {
+  checkFotaProjectMatch,
   detectFotaSideHint,
+  extractProjectCode,
   isDualCupProject,
   type AirohaChipFamily,
   type FotaPackageInfo,
@@ -244,4 +246,180 @@ export function assignLeftRightImages<T>(
   return agentSide === "right"
     ? { agent: pair.right, partner: pair.left, agentSide, partnerSide: "left" }
     : { agent: pair.left, partner: pair.right, agentSide, partnerSide: "right" };
+}
+
+export interface ValidateLeftRightPairInput {
+  leftPkg: Pick<
+    FotaPackageInfo,
+    | "sha256Valid"
+    | "headerSha256"
+    | "computedSha256"
+    | "version"
+    | "targetChip"
+    | "chipFamily"
+    | "isAirohaFotaCompatible"
+    | "isAB1571Compatible"
+  >;
+  rightPkg: Pick<
+    FotaPackageInfo,
+    | "sha256Valid"
+    | "headerSha256"
+    | "computedSha256"
+    | "version"
+    | "targetChip"
+    | "chipFamily"
+    | "isAirohaFotaCompatible"
+    | "isAB1571Compatible"
+  >;
+  leftName: string;
+  rightName: string;
+  /** Connected device context; omit when inspecting a pair offline before connecting. */
+  device?: {
+    deviceFamily: AirohaChipFamily;
+    deviceChipIds?: string | null;
+    deviceVersion?: string | null;
+    deviceCompany?: string | null;
+    isMaxHeadset: boolean;
+    recoveryConfirmation?: string | null;
+  } | null;
+  isWithheld?: (headerSha256: string) => boolean;
+}
+
+export type LeftRightPairValidation =
+  | { ok: true }
+  | { ok: false; reason: string };
+
+/**
+ * Validate both halves of a dual L+R firmware pair before pairing or flashing.
+ *
+ * Works both offline (when inspecting local files before connecting) and live
+ * against a connected device. Rejects explicit incompatible chip families
+ * (e.g. AB1571 or single-unit AB1561M) on either half even when the connected
+ * headset cannot report its own chip ID during recovery, while preserving
+ * valid H25/AB1562 pairs and legacy images whose chip tags are missing.
+ */
+export function validateLeftRightPair(
+  input: ValidateLeftRightPairInput,
+): LeftRightPairValidation {
+  const { leftPkg, rightPkg, leftName, rightName, device, isWithheld } = input;
+  if (!leftPkg.sha256Valid) {
+    return { ok: false, reason: `Left image failed SHA-256 verification (${leftName}).` };
+  }
+  if (!rightPkg.sha256Valid) {
+    return { ok: false, reason: `Right image failed SHA-256 verification (${rightName}).` };
+  }
+  if (isWithheld?.(leftPkg.headerSha256) || isWithheld?.(rightPkg.headerSha256)) {
+    return {
+      ok: false,
+      reason:
+        "This build has not been confirmed on real hardware yet and is not available to flash from this app.",
+    };
+  }
+  if (leftPkg.computedSha256 === rightPkg.computedSha256) {
+    return {
+      ok: false,
+      reason:
+        "Left and right files are identical. Select distinct left and right images from the same build.",
+    };
+  }
+
+  // Tagged builds must agree on the base build and name opposite sides; stock
+  // images can both carry the same version string (or "version_string").
+  const splitSideVersion = (v: string | null) =>
+    /^(.*?)[_. -](LEFT|RIGHT|L|R)$/i.exec(v?.trim() ?? "");
+  const leftSplit = splitSideVersion(leftPkg.version);
+  const rightSplit = splitSideVersion(rightPkg.version);
+  const versionsMatch =
+    leftSplit && rightSplit
+      ? leftSplit[1] === rightSplit[1] &&
+        leftSplit[2][0].toUpperCase() !== rightSplit[2][0].toUpperCase()
+      : !leftSplit && !rightSplit && leftPkg.version === rightPkg.version;
+  if (!versionsMatch) {
+    return {
+      ok: false,
+      reason: `Left (${leftPkg.version ?? "unknown"}) and right (${rightPkg.version ?? "unknown"}) images are not from the same build.`,
+    };
+  }
+
+  // Dual L+R flashing targets AB1562/AB1563 hardware only. Reject any explicit
+  // non-AB1562/AB1563 chip tag (such as AB1571 or single-unit AB1561M) on
+  // either half, while still accepting legacy images with missing chip tags.
+  const checkDualChipTag = (
+    pkg: ValidateLeftRightPairInput["leftPkg"],
+    name: string,
+  ): string | null => {
+    if (!pkg.isAirohaFotaCompatible) {
+      return `${name} is not a compatible Airoha FOTA package.`;
+    }
+    const chip = pkg.targetChip ?? "";
+    if (/AB1561/i.test(chip)) {
+      return `Incompatible chip in pair: ${name} targets single-unit ${chip}, not dual-chip AB1562/AB1563.`;
+    }
+    if (/AB15\d{2}/i.test(chip) && !/AB1562|AB1563/i.test(chip)) {
+      return `Incompatible chip family in pair: ${name} targets ${chip}, not dual-chip AB1562/AB1563.`;
+    }
+    if (pkg.chipFamily !== "AB1562" && pkg.chipFamily !== "unknown") {
+      return `Incompatible chip family in pair: ${name} targets ${pkg.targetChip ?? pkg.chipFamily}, not dual-chip AB1562/AB1563.`;
+    }
+    return null;
+  };
+  const leftChipErr = checkDualChipTag(leftPkg, leftName);
+  if (leftChipErr) return { ok: false, reason: leftChipErr };
+  const rightChipErr = checkDualChipTag(rightPkg, rightName);
+  if (rightChipErr) return { ok: false, reason: rightChipErr };
+
+  const leftProject =
+    extractProjectCode(leftPkg.version) ?? extractProjectCode(leftName);
+  const rightProject =
+    extractProjectCode(rightPkg.version) ?? extractProjectCode(rightName);
+  if (leftProject && rightProject && leftProject !== rightProject) {
+    return {
+      ok: false,
+      reason: `Left (${leftProject}) and right (${rightProject}) images target different models.`,
+    };
+  }
+
+  if (device) {
+    if (/AB1561/i.test(device.deviceChipIds ?? "")) {
+      return {
+        ok: false,
+        reason:
+          "Connected headset uses single-unit AB1561M and cannot be flashed with a dual L+R pair.",
+      };
+    }
+    for (const [side, pkg, name] of [
+      ["Left", leftPkg, leftName],
+      ["Right", rightPkg, rightName],
+    ] as const) {
+      if (
+        !isPackageChipAccepted({
+          deviceFamily: device.deviceFamily,
+          isMaxHeadset: device.isMaxHeadset,
+          pkg,
+        })
+      ) {
+        return {
+          ok: false,
+          reason: `${side} image (${name}) does not match the connected device chipset.`,
+        };
+      }
+      const match = checkFotaProjectMatch(
+        device.deviceVersion,
+        pkg.version,
+        name,
+        device.deviceCompany,
+        device.recoveryConfirmation,
+      );
+      if (!match.ok) {
+        return {
+          ok: false,
+          reason:
+            match.reason ??
+            `${side} image (${name}) does not match the connected model.`,
+        };
+      }
+    }
+  }
+
+  return { ok: true };
 }

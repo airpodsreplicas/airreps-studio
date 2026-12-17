@@ -35,10 +35,12 @@ import { useSession, errorMessage } from "../session";
 import {
   asFotaFrame,
   checkFotaProjectMatch,
+  detectFotaSideHint,
   flashSingleFota,
   flashTwsFota,
   getFlyccFotaUrls,
   isCatalogEntryCompatible,
+  isDualCupProject,
   parseFotaPackage,
   isRofsOnlyFotaPackage,
   resolveDeviceChipFamily,
@@ -52,6 +54,7 @@ import {
   isBleFlashOnIos,
   isPackageChipAccepted,
   planYfyFlash,
+  validateLeftRightPair,
 } from "../lib/flashGates";
 import { flashYfy1562TwsFota, getBullSuperOtaLookup } from "../lib/hrFota";
 import {
@@ -61,6 +64,7 @@ import {
 import {
   checkFlyccOfficialOta,
   downloadOtaBinary,
+  sameFlyccReleaseVersion,
   type FlyccOtaCheckResult,
 } from "../lib/otaClient";
 import { rememberIdentity } from "../lib/identityGuard";
@@ -94,7 +98,12 @@ import {
   type CommunityFirmwareEntry,
   type FirmwareAdvisory,
 } from "../lib/models";
-import { RACE_CMD, buildRaceFrame } from "../lib/race";
+import {
+  RACE_CMD,
+  RACE_TYPE_INDICATION,
+  buildRaceFrame,
+  parseFotaVersion1562Payload,
+} from "../lib/race";
 import type { FirmwareVerificationResult } from "../lib/yfy";
 import { Button, Card, CheckItem, ProgressBar } from "../components/ui";
 import { ChipBadge, ModelIcon } from "../components/Chipset";
@@ -505,7 +514,10 @@ export function FirmwareTab() {
     right: Uint8Array;
     leftName: string;
     rightName: string;
+    leftPkg: FotaPackageInfo;
+    rightPkg: FotaPackageInfo;
   } | null>(null);
+  const [reinstallVersion, setReinstallVersion] = useState<string | null>(null);
   const [pkg, setPkg] = useState<FotaPackageInfo | null>(null);
   const [catalogEntry, setCatalogEntry] =
     useState<CommunityFirmwareEntry | null>(null);
@@ -553,10 +565,27 @@ export function FirmwareTab() {
   const [verifyResult, setVerifyResult] =
     useState<FirmwareVerificationResult | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [cupVersions, setCupVersions] = useState<{
+    side: "left" | "right" | null;
+    left: string | null;
+    right: string | null;
+    connected: string | null;
+    other: string | null;
+    otherLinked: boolean;
+  } | null>(null);
+  const [cupVersionError, setCupVersionError] = useState<string | null>(null);
+  const [checkingCupVersions, setCheckingCupVersions] = useState(false);
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const settingsSavedRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pairInputRef = useRef<HTMLInputElement>(null);
+  const loadSeqRef = useRef(0);
+  const otaCheckSeqRef = useRef(0);
+  const cupProbeSeqRef = useRef(0);
+  const otaLoadedSessionRef = useRef<number | null>(null);
+  const prevSessionIdRef = useRef<number | null>(null);
+  const flashActiveRef = useRef(false);
   const flashRef = useRef<HTMLDivElement>(null);
   const onChimeError = useCallback(
     (msg: string) =>
@@ -623,6 +652,7 @@ export function FirmwareTab() {
     (fw) => !fw.recommended && fw.channel !== "official",
   );
   const busy = flash.phase === "flashing" || flash.phase === "committing";
+  flashActiveRef.current = busy;
   const locked = busy || flash.phase === "staged";
   // HR, Huilian and Bluetrum own their transfer state and publish it through the session.
   const catalogLocked = locked || fotaLock;
@@ -634,15 +664,40 @@ export function FirmwareTab() {
   const sessionId = session?.id ?? null;
   const flashSessionRef = useRef<number | null>(null);
   useEffect(() => {
+    const prev = prevSessionIdRef.current;
+    prevSessionIdRef.current = sessionId;
+    otaCheckSeqRef.current++;
+    cupProbeSeqRef.current++;
     setVerifyResult(null);
     setVerifyError(null);
     setVerifying(false);
+    setCupVersions(null);
+    setCupVersionError(null);
+    setCheckingCupVersions(false);
     setOtaResult(null);
     setOtaError(null);
     setOtaChecking(false);
     setOtaDownloading(null);
     setHrCatalogPkg(null);
     setHuilianCatalogPkg(null);
+    setReinstallVersion(null);
+    // Switching away from an active connected session invalidates pending async
+    // loads from that session (and clears any OTA download bound to it), while
+    // keeping offline-loaded packages intact when connecting from null -> session.
+    if (prev !== null && prev !== sessionId) {
+      loadSeqRef.current++;
+      setParsing(false);
+      if (otaLoadedSessionRef.current === prev && !flashActiveRef.current) {
+        otaLoadedSessionRef.current = null;
+        setFile(null);
+        setPkg(null);
+        setData(null);
+        setDualSideData(null);
+        setCatalogEntry(null);
+        setParseError(null);
+        setAck(false);
+      }
+    }
     // A recovery confirmation is for one device and one package, never carried over.
     setRecoveryText("");
     // So is a layout check and the tester opt-in that rests on it.
@@ -729,6 +784,7 @@ export function FirmwareTab() {
 
   const runFlyccOtaCheck = async () => {
     if (!yfy || !info?.firmwareVersion || locked || otaChecking) return;
+    const seq = ++otaCheckSeqRef.current;
     setOtaChecking(true);
     setOtaError(null);
     try {
@@ -742,25 +798,50 @@ export function FirmwareTab() {
         moduleChip && /^AB15\d{2}[A-Z0-9]*$/i.test(moduleChip)
           ? moduleChip
           : urls?.chip ?? undefined;
-      const res = await checkFlyccOfficialOta(
+      const checkOpts = {
+        project: companyProject ?? urls?.project ?? undefined,
+        company: info.fotaCompany ?? undefined,
+        module: info.fotaModule ?? undefined,
+      };
+      let res = await checkFlyccOfficialOta(
         info.firmwareVersion,
         resolvedChip,
-        {
-          project: companyProject ?? urls?.project ?? undefined,
-          company: info.fotaCompany ?? undefined,
-          module: info.fotaModule ?? undefined,
-        },
+        checkOpts,
       );
+      if (seq !== otaCheckSeqRef.current) return;
+      // Only advertise "Reflash same version" when the OTA proxy itself
+      // confirms a forced same-version package is available for this branch.
+      if (!res.isUpdateAvailable && !res.reinstallAvailable) {
+        try {
+          const forced = await checkFlyccOfficialOta(
+            info.firmwareVersion,
+            resolvedChip,
+            { ...checkOpts, force: true },
+          );
+          if (seq !== otaCheckSeqRef.current) return;
+          if (forced.reinstallAvailable && forced.files.length > 0) {
+            res = forced;
+          }
+        } catch {
+          // Worker may not support force=1 yet; keep the up-to-date result.
+        }
+      }
+      if (seq !== otaCheckSeqRef.current) return;
       setOtaResult(res);
     } catch (e) {
+      if (seq !== otaCheckSeqRef.current) return;
       setOtaError(errorMessage(e));
     } finally {
-      setOtaChecking(false);
+      if (seq === otaCheckSeqRef.current) {
+        setOtaChecking(false);
+      }
     }
   };
 
   const downloadOfficialFlycc = async (res: FlyccOtaCheckResult) => {
     if (busy || fetching || otaDownloading || res.files.length === 0) return;
+    const requestSessionId = sessionId;
+    const seq = ++loadSeqRef.current;
     try {
       if (res.mode === "dual-lr") {
         const leftFile = res.files.find((f) => f.role === "left");
@@ -772,25 +853,58 @@ export function FirmwareTab() {
         const leftBytes = await downloadOtaBinary(leftFile.proxyPath, (loaded, total) =>
           setOtaDownloading({ label: t("firmware.dlLeftBud"), loaded, total }),
         );
+        if (seq !== loadSeqRef.current || flashActiveRef.current) return;
         setOtaDownloading({ label: t("firmware.dlRightBud"), loaded: 0, total: 0 });
         const rightBytes = await downloadOtaBinary(rightFile.proxyPath, (loaded, total) =>
           setOtaDownloading({ label: t("firmware.dlRightBud"), loaded, total }),
         );
-        const rightParsed = await parseFotaPackage(rightBytes);
+        if (seq !== loadSeqRef.current || flashActiveRef.current) return;
+        const [leftParsed, rightParsed] = await Promise.all([
+          parseFotaPackage(leftBytes),
+          parseFotaPackage(rightBytes),
+        ]);
+        if (seq !== loadSeqRef.current || flashActiveRef.current) return;
         if (!rightParsed.sha256Valid) {
           throw new Error(t("firmware.errOfficialRightSha"));
+        }
+        const pairCheck = validateLeftRightPair({
+          leftPkg: leftParsed,
+          rightPkg: rightParsed,
+          leftName: leftFile.filename,
+          rightName: rightFile.filename,
+          device: yfy
+            ? {
+                deviceFamily: deviceChipFamily,
+                deviceChipIds: [info?.fotaModule, info?.sdkVersion].filter(Boolean).join(" "),
+                deviceVersion: info?.firmwareVersion,
+                deviceCompany: info?.fotaCompany,
+                isMaxHeadset,
+                recoveryConfirmation: recoveryText,
+              }
+            : null,
+          isWithheld: isWithheldFirmwareSha,
+        });
+        if (!pairCheck.ok) {
+          throw new Error(pairCheck.reason);
         }
         const parsed = await loadBytes(
           new File([leftBytes], leftFile.filename, { type: "application/octet-stream" }),
           leftBytes,
           null,
+          seq,
         );
-        if (parsed) {
+        if (parsed && seq === loadSeqRef.current && !flashActiveRef.current) {
+          otaLoadedSessionRef.current = requestSessionId;
+          setReinstallVersion(
+            res.reinstallAvailable ? (res.latestVersion ?? res.currentVersion) : null,
+          );
           setDualSideData({
             left: leftBytes,
             right: rightBytes,
             leftName: leftFile.filename,
             rightName: rightFile.filename,
+            leftPkg: parsed,
+            rightPkg: rightParsed,
           });
           toast({
             tone: parsed.sha256Valid ? "success" : "error",
@@ -810,12 +924,18 @@ export function FirmwareTab() {
         const bytes = await downloadOtaBinary(primary.proxyPath, (loaded, total) =>
           setOtaDownloading({ label: primary.filename, loaded, total }),
         );
+        if (seq !== loadSeqRef.current || flashActiveRef.current) return;
         const parsed = await loadBytes(
           new File([bytes], primary.filename, { type: "application/octet-stream" }),
           bytes,
           null,
+          seq,
         );
-        if (parsed) {
+        if (parsed && seq === loadSeqRef.current && !flashActiveRef.current) {
+          otaLoadedSessionRef.current = requestSessionId;
+          setReinstallVersion(
+            res.reinstallAvailable ? (res.latestVersion ?? res.currentVersion) : null,
+          );
           toast({
             tone: parsed.sha256Valid ? "success" : "error",
             title: parsed.sha256Valid
@@ -840,11 +960,13 @@ export function FirmwareTab() {
         60,
       );
     } catch (e) {
-      toast({
-        tone: "error",
-        title: t("firmware.toastOfficialDownloadFailed"),
-        body: errorMessage(e),
-      });
+      if (seq === loadSeqRef.current) {
+        toast({
+          tone: "error",
+          title: t("firmware.toastOfficialDownloadFailed"),
+          body: errorMessage(e),
+        });
+      }
     } finally {
       setOtaDownloading(null);
     }
@@ -861,6 +983,51 @@ export function FirmwareTab() {
       setVerifyError(errorMessage(e));
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const runCheckH25CupVersions = async () => {
+    if (!yfy || locked || checkingCupVersions) return;
+    const seq = ++cupProbeSeqRef.current;
+    setCheckingCupVersions(true);
+    setCupVersionError(null);
+    try {
+      const side = await yfy.race.getAudioChannel(1500).catch(() => null);
+      if (seq !== cupProbeSeqRef.current) return;
+      const connected = await yfy.race.getFotaVersion1562(2500);
+      if (seq !== cupProbeSeqRef.current) return;
+      const peer = yfy.info.peer;
+      let other: string | null = null;
+      if (peer) {
+        try {
+          const resp = await yfy.race.relayRaceFrame(
+            buildRaceFrame(RACE_CMD.FOTA_GET_VERSION, new Uint8Array([0x01, 0xff])),
+            peer,
+            RACE_CMD.FOTA_GET_VERSION,
+            RACE_TYPE_INDICATION,
+            4000,
+          );
+          other = parseFotaVersion1562Payload(resp.payload);
+        } catch {
+          other = null;
+        }
+      }
+      if (seq !== cupProbeSeqRef.current) return;
+      setCupVersions({
+        side,
+        left: side === "left" ? connected : side === "right" ? other : null,
+        right: side === "right" ? connected : side === "left" ? other : null,
+        connected,
+        other,
+        otherLinked: Boolean(peer),
+      });
+    } catch (e) {
+      if (seq !== cupProbeSeqRef.current) return;
+      setCupVersionError(errorMessage(e));
+    } finally {
+      if (seq === cupProbeSeqRef.current) {
+        setCheckingCupVersions(false);
+      }
     }
   };
 
@@ -887,7 +1054,13 @@ export function FirmwareTab() {
     f: File,
     bytes: Uint8Array,
     entry: CommunityFirmwareEntry | null,
+    expectedSeq?: number,
   ) => {
+    if (flashActiveRef.current) return null;
+    const seq = expectedSeq ?? ++loadSeqRef.current;
+    if (seq !== loadSeqRef.current) return null;
+    otaLoadedSessionRef.current = null;
+    setReinstallVersion(null);
     setFile(f);
     setCatalogEntry(entry);
     setDualSideData(null);
@@ -900,20 +1073,133 @@ export function FirmwareTab() {
     setParsing(true);
     try {
       const parsed = await parseFotaPackage(bytes);
+      if (seq !== loadSeqRef.current || flashActiveRef.current) return null;
       setData(bytes);
       setPkg(parsed);
       return parsed;
     } catch (e) {
+      if (seq !== loadSeqRef.current || flashActiveRef.current) return null;
       setParseError(errorMessage(e));
       return null;
     } finally {
-      setParsing(false);
+      if (seq === loadSeqRef.current) {
+        setParsing(false);
+      }
     }
   };
 
   const loadFile = async (f: File) => {
     if (busy) return;
-    await loadBytes(f, new Uint8Array(await f.arrayBuffer()), null);
+    const seq = ++loadSeqRef.current;
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (seq !== loadSeqRef.current || flashActiveRef.current) return;
+    await loadBytes(f, bytes, null, seq);
+  };
+
+  const loadPairFiles = async (files: File[]) => {
+    if (busy) return;
+    if (files.length !== 2) {
+      toast({
+        tone: "error",
+        title: t("firmware.pairBlockedTitle"),
+        body: t("firmware.pairNeedsTwo"),
+      });
+      return;
+    }
+    const seq = ++loadSeqRef.current;
+    setParsing(true);
+    try {
+      const [bytesA, bytesB] = await Promise.all([
+        files[0].arrayBuffer().then((b) => new Uint8Array(b)),
+        files[1].arrayBuffer().then((b) => new Uint8Array(b)),
+      ]);
+      if (seq !== loadSeqRef.current || flashActiveRef.current) return;
+      const [pkgA, pkgB] = await Promise.all([
+        parseFotaPackage(bytesA),
+        parseFotaPackage(bytesB),
+      ]);
+      if (seq !== loadSeqRef.current || flashActiveRef.current) return;
+      const sideA = detectFotaSideHint(files[0].name, pkgA);
+      const sideB = detectFotaSideHint(files[1].name, pkgB);
+      if (!sideA || !sideB || sideA === sideB) {
+        toast({
+          tone: "error",
+          title: t("firmware.pairBlockedTitle"),
+          body: t("firmware.pairSidesAmbiguous"),
+        });
+        return;
+      }
+      const left =
+        sideA === "left"
+          ? { file: files[0], bytes: bytesA, pkg: pkgA }
+          : { file: files[1], bytes: bytesB, pkg: pkgB };
+      const right =
+        sideA === "right"
+          ? { file: files[0], bytes: bytesA, pkg: pkgA }
+          : { file: files[1], bytes: bytesB, pkg: pkgB };
+      const validation = validateLeftRightPair({
+        leftPkg: left.pkg,
+        rightPkg: right.pkg,
+        leftName: left.file.name,
+        rightName: right.file.name,
+        device: yfy
+          ? {
+              deviceFamily: deviceChipFamily,
+              deviceChipIds: [info?.fotaModule, info?.sdkVersion].filter(Boolean).join(" "),
+              deviceVersion: info?.firmwareVersion,
+              deviceCompany: info?.fotaCompany,
+              isMaxHeadset,
+              recoveryConfirmation: recoveryText,
+            }
+          : null,
+        isWithheld: isWithheldFirmwareSha,
+      });
+      if (!validation.ok) {
+        toast({
+          tone: "error",
+          title: t("firmware.pairBlockedTitle"),
+          body: validation.reason,
+        });
+        return;
+      }
+      otaLoadedSessionRef.current = null;
+      setReinstallVersion(null);
+      setFile(left.file);
+      setCatalogEntry(null);
+      setData(left.bytes);
+      setPkg(left.pkg);
+      setDualSideData({
+        left: left.bytes,
+        right: right.bytes,
+        leftName: left.file.name,
+        rightName: right.file.name,
+        leftPkg: left.pkg,
+        rightPkg: right.pkg,
+      });
+      setParseError(null);
+      setFlash({ phase: "idle" });
+      setAck(false);
+      toast({
+        tone: "success",
+        title: t("firmware.pairLoadedTitle"),
+        body: t("firmware.pairLoadedBody", {
+          left: left.file.name,
+          right: right.file.name,
+        }),
+      });
+    } catch (e) {
+      if (seq === loadSeqRef.current) {
+        toast({
+          tone: "error",
+          title: t("firmware.pairBlockedTitle"),
+          body: errorMessage(e),
+        });
+      }
+    } finally {
+      if (seq === loadSeqRef.current) {
+        setParsing(false);
+      }
+    }
   };
 
   const hasBundledBinary = (entry: CommunityFirmwareEntry): boolean =>
@@ -984,6 +1270,8 @@ export function FirmwareTab() {
               right: rightBytes,
               leftName,
               rightName,
+              leftPkg: parsed,
+              rightPkg: rightParsed,
             });
           }
           toast(
@@ -1128,11 +1416,18 @@ export function FirmwareTab() {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragOver(false);
-    const f = e.dataTransfer.files?.[0];
-    if (f) void loadFile(f);
+    const dropped = Array.from(e.dataTransfer.files ?? []);
+    if (dropped.length === 2) {
+      void loadPairFiles(dropped);
+    } else if (dropped[0]) {
+      void loadFile(dropped[0]);
+    }
   };
 
   const clearFile = () => {
+    loadSeqRef.current++;
+    otaLoadedSessionRef.current = null;
+    setReinstallVersion(null);
     setFile(null);
     setPkg(null);
     setData(null);
@@ -1148,6 +1443,7 @@ export function FirmwareTab() {
   const isMaxHeadset = Boolean(
     yfy?.settings.isAirPodsMax || view?.model?.category === "max",
   );
+  const isH25 = isDualCupProject(connectedProject);
   const linked = Boolean(info?.peer);
   // Both buds need a real reading at the threshold: a missing partner is unknown, never a pass.
   const batteryRead =
@@ -1159,7 +1455,15 @@ export function FirmwareTab() {
   const batteryBuds: Array<{ label: string; value: number | null }> = !info
     ? []
     : isMaxHeadset
-      ? [{ label: t("common.headset"), value: info.batteryAgent ?? info.batteryLeft }]
+      ? [
+          {
+            label: t("common.headset"),
+            value:
+              info.batteryAgent ??
+              info.batteryLeft ??
+              (isH25 ? info.batteryRight : null),
+          },
+        ]
       : batteryLR
         ? [
             { label: t("common.left"), value: info.batteryLeft },
@@ -1337,6 +1641,26 @@ export function FirmwareTab() {
     (pkg
       ? pkg.headerSha256.toLowerCase() === catalogEntry.sha256.toLowerCase()
       : false);
+  const pairValidation = dualSideData
+    ? validateLeftRightPair({
+        leftPkg: dualSideData.leftPkg,
+        rightPkg: dualSideData.rightPkg,
+        leftName: dualSideData.leftName,
+        rightName: dualSideData.rightName,
+        device: yfy
+          ? {
+              deviceFamily: deviceChipFamily,
+              deviceChipIds: [info?.fotaModule, info?.sdkVersion].filter(Boolean).join(" "),
+              deviceVersion: info?.firmwareVersion,
+              deviceCompany: info?.fotaCompany,
+              isMaxHeadset,
+              recoveryConfirmation: recoveryText,
+            }
+          : null,
+        isWithheld: isWithheldFirmwareSha,
+      })
+    : null;
+  const pairOk = !dualSideData || Boolean(pairValidation?.ok);
   const packageLoading = Boolean(fetching || otaDownloading || parsing);
   const allOk =
     !packageLoading &&
@@ -1348,7 +1672,8 @@ export function FirmwareTab() {
     flashPlan.ok &&
     layoutGuardOk &&
     shaOk &&
-    catalogOk;
+    catalogOk &&
+    pairOk;
 
   /**
    * Cancel active FOTA transaction so the next attempt starts clean:
@@ -1381,6 +1706,18 @@ export function FirmwareTab() {
 
   const startFlash = async () => {
     if (!yfy || !data || !allOk || !ack) return;
+    if (
+      reinstallVersion &&
+      (!yfy.info.firmwareVersion ||
+        !sameFlyccReleaseVersion(yfy.info.firmwareVersion, reinstallVersion))
+    ) {
+      toast({
+        tone: "error",
+        title: t("firmware.pairBlockedTitle"),
+        body: t("firmware.reinstallVersionChanged"),
+      });
+      return;
+    }
     if (identityCheckRunning()) {
       // The iPhone identity check is still reading from the buds. It stops by itself
       // once the lock is on, but the update should not start while it holds the link.
@@ -1391,6 +1728,7 @@ export function FirmwareTab() {
       });
       return;
     }
+    loadSeqRef.current++;
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     flashSessionRef.current = yfy.id;
@@ -1450,6 +1788,7 @@ export function FirmwareTab() {
                 await yfy.race.getAudioChannel(1500),
                 dualSideData,
               );
+              const unit = flashPlan.dualCup ? "cup" : "bud";
               return flashYfy1562TwsFota(
                 yfy.race,
                 sides.agent,
@@ -1458,8 +1797,8 @@ export function FirmwareTab() {
                 pairBatteries,
                 {
                   ...flashOpts,
-                  agentLabel: `${sides.agentSide} bud`,
-                  partnerLabel: `${sides.partnerSide} bud`,
+                  agentLabel: `${sides.agentSide} ${unit}`,
+                  partnerLabel: `${sides.partnerSide} ${unit}`,
                 },
               );
             })()
@@ -1888,9 +2227,11 @@ export function FirmwareTab() {
                                       ? ` ${Math.round((otaDownloading.loaded / otaDownloading.total) * 100)}%`
                                       : "…",
                                 })
-                              : otaResult.mode === "dual-lr"
-                                ? t("firmware.downloadOfficialLr")
-                                : t("firmware.downloadOfficialSingle")}
+                              : otaResult.reinstallAvailable
+                                ? t("firmware.reflashSameVersion")
+                                : otaResult.mode === "dual-lr"
+                                  ? t("firmware.downloadOfficialLr")
+                                  : t("firmware.downloadOfficialSingle")}
                           </Button>
                         </div>
                       )}
@@ -1927,7 +2268,98 @@ export function FirmwareTab() {
                 </div>
               )}
 
-              {yfy && (
+              {yfy && isH25 && (
+                <div className="mt-5 border-t border-line pt-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="eyebrow flex items-center gap-1.5">
+                      <ShieldCheck size={12} /> {t("firmware.h25CupVersionsTitle")}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={cupVersions ? RefreshCw : ShieldCheck}
+                      loading={checkingCupVersions}
+                      disabled={locked || checkingCupVersions}
+                      onClick={() => void runCheckH25CupVersions()}
+                    >
+                      {checkingCupVersions
+                        ? t("firmware.checkingCupVersions")
+                        : cupVersions
+                          ? t("firmware.reverify")
+                          : t("firmware.checkCupVersions")}
+                    </Button>
+                  </div>
+
+                  {!cupVersions && !cupVersionError && (
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-ink-3">
+                      {t("firmware.h25CupVersionsHint")}
+                    </p>
+                  )}
+
+                  {cupVersionError && (
+                    <div className="notice notice-bad mt-3 text-[12.5px]">
+                      <TriangleAlert size={15} className="mt-0.5 flex-none" />
+                      <span>{cupVersionError}</span>
+                    </div>
+                  )}
+
+                  {cupVersions && (
+                    <div className="mt-3 rounded-xl border border-line bg-well px-3 py-2.5 text-[12.5px]">
+                      <dl className="kv !text-[12px]">
+                        {cupVersions.side ? (
+                          <>
+                            <dt>{t("firmware.cupLeftVersion")}</dt>
+                            <dd className="font-mono">
+                              {cupVersions.side === "left" || cupVersions.otherLinked
+                                ? (cupVersions.left ?? "—")
+                                : t("firmware.cupUnlinked")}
+                            </dd>
+                            <dt>{t("firmware.cupRightVersion")}</dt>
+                            <dd className="font-mono">
+                              {cupVersions.side === "right" || cupVersions.otherLinked
+                                ? (cupVersions.right ?? "—")
+                                : t("firmware.cupUnlinked")}
+                            </dd>
+                          </>
+                        ) : (
+                          <>
+                            <dt>{t("firmware.cupConnectedVersion")}</dt>
+                            <dd className="font-mono">{cupVersions.connected ?? "—"}</dd>
+                            <dt>{t("firmware.cupOtherVersion")}</dt>
+                            <dd className="font-mono">
+                              {cupVersions.otherLinked
+                                ? (cupVersions.other ?? "—")
+                                : t("firmware.cupUnlinked")}
+                            </dd>
+                          </>
+                        )}
+                      </dl>
+                      {cupVersions.connected && cupVersions.other && (
+                        <div
+                          className={cx(
+                            "mt-2 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                            sameFlyccReleaseVersion(cupVersions.connected, cupVersions.other)
+                              ? "border-ok/35 bg-ok/10 text-ok"
+                              : "border-warn/40 bg-warn/15 text-warn",
+                          )}
+                        >
+                          {sameFlyccReleaseVersion(cupVersions.connected, cupVersions.other) ? (
+                            <>
+                              <Check size={11} /> {t("firmware.cupsMatch")}
+                            </>
+                          ) : (
+                            <>
+                              <TriangleAlert size={11} /> {t("firmware.cupsMismatch")}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {yfy && !isH25 && (
                 <div className="mt-5 border-t border-line pt-4">
                   <div className="flex items-center justify-between gap-3">
                     <div className="eyebrow flex items-center gap-1.5">
@@ -2547,6 +2979,19 @@ export function FirmwareTab() {
                       >
                         {t("firmware.chooseFile")}
                       </Button>
+                      {(isH25 ||
+                        isDeviceAb1562 ||
+                        (isMaxHeadset && !connectedProject) ||
+                        !session) && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={Layers}
+                          onClick={() => pairInputRef.current?.click()}
+                        >
+                          {t("firmware.choosePair")}
+                        </Button>
+                      )}
                       {session?.kind === "demo" && yfy && (
                         <Button
                           size="sm"
@@ -2569,6 +3014,18 @@ export function FirmwareTab() {
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (f) void loadFile(f);
+                        e.target.value = "";
+                      }}
+                    />
+                    <input
+                      ref={pairInputRef}
+                      type="file"
+                      multiple
+                      accept=".bin,application/octet-stream"
+                      className="hidden"
+                      onChange={(e) => {
+                        const picked = Array.from(e.target.files ?? []);
+                        if (picked.length > 0) void loadPairFiles(picked);
                         e.target.value = "";
                       }}
                     />
@@ -2630,6 +3087,12 @@ export function FirmwareTab() {
                   )}
                   {parseError && (
                     <div className="notice notice-bad mt-4">{parseError}</div>
+                  )}
+                  {dualSideData && pairValidation && !pairValidation.ok && (
+                    <div className="notice notice-bad mt-4">
+                      <TriangleAlert size={15} className="mt-0.5 flex-none" />
+                      <span>{pairValidation.reason}</span>
+                    </div>
                   )}
 
                   {pkg && (
