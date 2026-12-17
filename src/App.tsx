@@ -21,6 +21,7 @@ import {
 } from "./session";
 import { ConnectPanel } from "./components/ConnectPanel";
 import { DeviceHero } from "./components/DeviceHero";
+import { SetupGuide } from "./components/SetupGuide";
 import { ModelsDrawer } from "./components/ModelsDrawer";
 import { QcCardModal } from "./components/QcCard";
 import { EmptyState, type IconType } from "./components/ui";
@@ -442,6 +443,7 @@ function Shell() {
           )}
         >
           {session ? <DeviceHero /> : <ConnectPanel />}
+          {session && <SetupGuide />}
           {home ? (
             <div className="sm:hidden">
               <OfflineTools />
