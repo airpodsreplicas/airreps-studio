@@ -353,12 +353,26 @@ export class LocalBridgeTransport implements ByteTransport {
 
       const openPromise = waitForControlMessage(
         ws,
-        (m) => m.type === "opened",
-        opts.openTimeoutMs ?? 12000,
+        (m) => m.type === "opened" || m.type === "closed",
+        // CoreBluetooth has a 12 s native timeout. Leave time for its
+        // stage-specific error to arrive before giving up on the socket.
+        opts.openTimeoutMs ?? 15_000,
         "Timed out opening earbuds through macOS Bridge.",
       );
       ws.send(JSON.stringify({ type: "open", id: targetId }));
       const opened = await openPromise;
+      if (opened.type === "closed") {
+        throw new Error(String(opened.reason || "Bluetooth connection closed during setup."));
+      }
+      if (opened.id !== targetId) {
+        throw new Error("macOS Bridge opened a different Bluetooth endpoint. Reconnect and try again.");
+      }
+      // On affected Huilian Macs the OS can report Handsfree (1) instead
+      // of the selected SL_SPP channel (3). Stop before sending a handshake.
+      const rfcomm = /^rfcomm:.+:(\d+):[^:]+$/.exec(targetId);
+      if (rfcomm && (opened.mode !== "rfcomm" || opened.channel !== Number(rfcomm[1]))) {
+        throw new Error("macOS Bridge opened a different RFCOMM channel than the one selected.");
+      }
 
       const mode =
         opened.mode === "ble" || opened.mode === "rfcomm"

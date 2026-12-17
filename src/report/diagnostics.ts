@@ -433,6 +433,11 @@ export function collectDiagnostics(input: DiagnosticsInput): CollectedDiagnostic
     const snapshot = toJsonSnapshot(session.settings);
     settings =
       snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? snapshot : null;
+    // The YFY parser needs a default mode for the controls. On H23 (#36)
+    // that default looked like a confirmed Smart mode in problem reports.
+    if (session.chipset === "yfy" && settings?.empModeSupported === false) {
+      settings.empMode = null;
+    }
   }
 
   let log = input.log

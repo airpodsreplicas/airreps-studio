@@ -34,6 +34,7 @@ import {
   type FotaPackageInfo,
   type FotaProgress,
   classifyAirohaChipFamily,
+  isDualCupProject,
   crc8Airoha,
   flashTwsFota,
   matchesRecoveryConfirmation,
@@ -587,6 +588,27 @@ function parse1562PartitionResp(payload: Uint8Array): Partition1562Info {
 }
 
 /**
+ * A duplicated download can have two different file names. Compare the
+ * payloads themselves. Tagged builds must agree down to the build suffix
+ * and name opposite sides. Stock images can both say "version_string".
+ */
+export function requireCupPair(
+  a: Pick<FotaPackageInfo, "version" | "computedSha256">,
+  b: Pick<FotaPackageInfo, "version" | "computedSha256">,
+): void {
+  const split = (version: string | null) =>
+    /^(.*?)[_. -](LEFT|RIGHT|L|R)$/i.exec(version?.trim() ?? "");
+  const first = split(a.version);
+  const second = split(b.version);
+  const match = first && second
+    ? first[1] === second[1] && first[2][0].toUpperCase() !== second[2][0].toUpperCase()
+    : !first && !second && a.version === b.version;
+  if (!match || a.computedSha256 === b.computedSha256) {
+    throw new Error("H25 requires distinct left and right images from the same build. Nothing was written.");
+  }
+}
+
+/**
  * TigerBuilder (FlyCC) entry point for a two-bud AB156x flash. `flashHr1562TwsFota` is the
  * raw transfer and has no model or battery gate of its own, so FlyCC callers go through
  * here: both images must match the connected project (an unknown device project is a
@@ -603,8 +625,11 @@ export async function flashYfy1562TwsFota(
   const agentPkg = await parseFotaPackage(agentData);
   const partnerPkg =
     partnerData === agentData ? agentPkg : await parseFotaPackage(partnerData);
-  requireProjectMatch(agentPkg, options);
-  requireProjectMatch(partnerPkg, options);
+  const agentMatch = requireProjectMatch(agentPkg, options);
+  const partnerMatch = requireProjectMatch(partnerPkg, options);
+  if (isDualCupProject(agentMatch.pkgProject) || isDualCupProject(partnerMatch.pkgProject)) {
+    requireCupPair(agentPkg, partnerPkg);
+  }
   if (batteries.length === 0) {
     throw new Error(
       "Battery level could not be read. Nothing was written. Reconnect and try again.",

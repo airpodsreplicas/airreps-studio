@@ -17,20 +17,13 @@
 import type { HostOs } from "./connectGuidance";
 import {
   detectFotaSideHint,
+  isDualCupProject,
   type AirohaChipFamily,
   type FotaPackageInfo,
   type FotaProjectMatch,
 } from "./fota";
 
-/**
- * Projects built from two independent chips, one per ear cup, with different left and
- * right images. They report as an AirPods Max style headset but must be flashed as a pair.
- */
-const DUAL_CUP_PROJECTS = new Set(["H25"]);
-
-export function isDualCupProject(project: string | null | undefined): boolean {
-  return Boolean(project && DUAL_CUP_PROJECTS.has(project.trim().toUpperCase()));
-}
+export { isDualCupProject } from "./fota";
 
 export type YfyFlashRoute =
   /** Left and right images, each written to its own bud or cup (`flashHr1562TwsFota`). */

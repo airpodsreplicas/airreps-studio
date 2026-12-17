@@ -328,6 +328,7 @@ describe("evaluateMaxLayout", () => {
       "header-identity",
     );
     expect(failed(reading({}, { module: "AB1562AE" }))).toContain("header-identity");
+    expect(failed(reading({}, { module: "AB1561MX" }))).toContain("header-identity");
     // The headset must report the same version the header carries.
     expect(failed(reading(), "152.6.23.47")).toContain("header-identity");
     expect(failed(reading(), null)).toContain("header-identity");
@@ -437,6 +438,10 @@ describe("who sees the tester path", () => {
     expect(isOfficialMaxOverrideCandidate({ ...base, project: "H22" })).toBe(false);
     expect(isOfficialMaxOverrideCandidate({ ...base, module: "AB1562AE" })).toBe(false);
     expect(isOfficialMaxOverrideCandidate({ ...base, module: null })).toBe(false);
+    for (const target of [H23_OFFICIAL_50, H23_IOS27_CANDIDATE]) {
+      expect(isOfficialMaxOverrideCandidate({ ...base, module: "AB1561MX" }, target)).toBe(false);
+      expect(isOfficialMaxOverrideCandidate({ ...base, module: "AB1561M_board" }, target)).toBe(true);
+    }
     for (const v of ["152.6.23.45", "152.6.23.49", "152.6.23.50", "152.6.23.4", null]) {
       expect(isOfficialMaxOverrideCandidate({ ...base, firmwareVersion: v })).toBe(false);
     }

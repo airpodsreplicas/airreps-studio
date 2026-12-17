@@ -81,6 +81,44 @@ def verify_nvkey_diff(stock_nv: bytes, built_nv: bytes, expected_new_name: bytes
     return len(built_map), len(diff_keys)
 
 
+def prompt_ids(table: bytes) -> set[int]:
+    """Decode counted (slot, count, little-endian IDs) records, including empty slots."""
+    require(bool(table), "Missing prompt table")
+    ids: set[int] = set()
+    offset = 1
+    for _ in range(table[0]):
+        require(offset + 2 <= len(table), "Truncated prompt slot")
+        count = table[offset + 1]
+        offset += 2
+        require(offset + 2 * count <= len(table), "Truncated prompt IDs")
+        ids.update(struct.unpack_from(f"<{count}H", table, offset))
+        offset += 2 * count
+    require(offset == len(table), "Unexpected trailing prompt data")
+    return ids
+
+
+def verify_prompt_tables(nv: bytes, rofs: bytes) -> tuple[int, int, int]:
+    """Check both language tables against Block 1 without modifying the package."""
+    keys = {k: v for _, records in parse_packed_nvkey_sectors(nv) for k, v in records}
+    block = rofs[0xA000:]
+    require(len(block) >= 16, "Missing prompt block")
+    magic, _, used, count = struct.unpack_from("<4sIII", block)
+    require(magic == b"ROFS" and 16 + 72 * count <= used <= len(block), "Invalid prompt directory")
+    entries: set[int] = set()
+    for i in range(count):
+        pos = 16 + 72 * i
+        fid = struct.unpack_from("<H", block, pos)[0]
+        off, size = struct.unpack_from("<II", block, pos + 40)
+        require(fid not in entries, f"Duplicate prompt ID {fid:#06x}")
+        require(off >= 16 + 72 * count and off + size <= used, f"Prompt {fid:#06x} outside declared block")
+        require(size > 0, f"Empty prompt {fid:#06x}")
+        entries.add(fid)
+    chinese, english = (prompt_ids(keys.get(key, b"")) for key in (0xF292, 0xF293))
+    missing = (chinese | english) - entries
+    require(not missing, f"Missing or empty language prompts: {sorted(missing)}")
+    return len(chinese), len(english), len(block) - used
+
+
 def verify_rofs_diff(
     stock_rofs: bytes,
     built_rofs: bytes,
@@ -204,6 +242,8 @@ def verify_package(
         require(slice_mover(s_pkg, 0) == slice_mover(b_pkg, 0), f"{label}: mover[0] modified!")
         m1_diff = verify_mover1_diff(slice_mover(s_pkg, 1), slice_mover(b_pkg, 1), old_name, new_name, expected_rodata_hits)
         nv_cnt, nv_chg = verify_nvkey_diff(slice_mover(s_pkg, 2), slice_mover(b_pkg, 2), new_name)
+        zh, en, spare = verify_prompt_tables(slice_mover(b_pkg, 2), slice_mover(b_pkg, 3))
+        print(f"  {label}: {zh} Chinese and {en} English prompt IDs, {spare:,} B after declared block")
         ro_cnt, ro_chg, ro_free = verify_rofs_diff(slice_mover(s_pkg, 3), slice_mover(b_pkg, 3), set(CHIME_MAP_48K), 48000)
         print(
             f"PASS [{label:12s}] {built_path.name:46s} ({len(built_bytes):,} B, sha={sha256_hex(built_bytes)[:12]}): "

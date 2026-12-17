@@ -17,7 +17,7 @@ import Network
 //
 // Listens strictly on loopback 127.0.0.1:47321 and checks Origin headers.
 
-let BRIDGE_VERSION = "1.12.3"
+let BRIDGE_VERSION = "1.13.1-dev"
 let DEFAULT_PORT: UInt16 = 47321
 
 let AIROHA_GATT_SERVICE = CBUUID(string: "5052494D-2DAB-0341-6972-6F6861424C45")
@@ -85,36 +85,33 @@ func uuidMatchesShort(_ bytes: [UInt8], _ shortId: UInt16) -> Bool {
     return bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == hi && bytes[3] == lo
   }
   if bytes.count == 16 {
-    return bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == hi && bytes[3] == lo
+    // A vendor UUID can share the same first four bytes.
+    return bytes == [0, 0, hi, lo, 0, 0, 0x10, 0, 0x80, 0, 0, 0x80, 0x5F, 0x9B, 0x34, 0xFB]
   }
   return false
 }
 
+// A present RFCOMM descriptor is authoritative. Never fall back to the
+// macOS channel-1 result for an invalid or ambiguous raw channel (#6).
+func resolveRFCOMMChannel(_ descriptors: [([UInt8], Int?)], fallback: () -> UInt8?) -> UInt8? {
+  let rfcomm = descriptors.filter { uuidMatchesShort($0.0, 0x0003) }
+  guard !rfcomm.isEmpty else { return fallback() }
+  guard rfcomm.count == 1, let ch = rfcomm[0].1, (1...30).contains(ch) else { return nil }
+  return UInt8(ch)
+}
+
 func extractRFCOMMChannelFromRawSDP(_ record: IOBluetoothSDPServiceRecord) -> UInt8? {
-  // Attribute 4 = ProtocolDescriptorList: sequence of protocol descriptors.
-  // Look for { UUID(0x0003 RFCOMM), UINT(channel) } regardless of whether
-  // UUID is uuid16/uuid32 or channel is uint8/uint16/uint32 (fixes macOS bug #6).
-  if let attr4 = record.getAttributeDataElement(4),
-     let outer = attr4.getArrayValue() as? [IOBluetoothSDPDataElement] {
-    for proto in outer {
-      guard let inner = proto.getArrayValue() as? [IOBluetoothSDPDataElement],
-            inner.count >= 2,
-            let bytes = uuidBytes(from: inner[0]),
-            uuidMatchesShort(bytes, 0x0003) else { continue }
-      if let num = inner[1].getNumberValue() {
-        let ch = num.intValue
-        if ch >= 1 && ch <= 30 {
-          return UInt8(ch)
-        }
-      }
-    }
+  let outer = record.getAttributeDataElement(4)?.getArrayValue() as? [IOBluetoothSDPDataElement] ?? []
+  let descriptors = outer.compactMap { proto -> ([UInt8], Int?)? in
+    guard let inner = proto.getArrayValue() as? [IOBluetoothSDPDataElement],
+          let first = inner.first, let bytes = uuidBytes(from: first) else { return nil }
+    return (bytes, inner.count >= 2 ? inner[1].getNumberValue()?.intValue : nil)
   }
-  // Fallback to Apple's accessor if attr 4 wasn't structured as expected.
-  var ch: BluetoothRFCOMMChannelID = 0
-  if record.getRFCOMMChannelID(&ch) == kIOReturnSuccess, ch >= 1 && ch <= 30 {
+  return resolveRFCOMMChannel(descriptors) {
+    var ch: BluetoothRFCOMMChannelID = 0
+    guard record.getRFCOMMChannelID(&ch) == kIOReturnSuccess, (1...30).contains(ch) else { return nil }
     return ch
   }
-  return nil
 }
 
 func collectServiceClassUUIDs(_ record: IOBluetoothSDPServiceRecord) -> [[UInt8]] {
@@ -346,7 +343,7 @@ final class RFCOMMLink: NSObject, IOBluetoothRFCOMMChannelDelegate, ActiveLink {
 final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
   static let shared = BLEManager()
 
-  private var central: CBCentralManager!
+  private lazy var central = CBCentralManager(delegate: self, queue: DispatchQueue.main)
   private var ready = false
   private var readyWaiters: [() -> Void] = []
 
@@ -360,11 +357,6 @@ final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
   private var openTimeout: DispatchWorkItem?
   private var writeQueue: [Data] = []
   private var writing = false
-
-  override init() {
-    super.init()
-    central = CBCentralManager(delegate: self, queue: DispatchQueue.main)
-  }
 
   func ensureReady(_ block: @escaping () -> Void) {
     DispatchQueue.main.async {
@@ -435,8 +427,15 @@ final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     onOpen: @escaping (Result<Int, Error>) -> Void,
     onData: @escaping (Data) -> Void,
     onClose: @escaping (String) -> Void
-  ) -> ActiveLink {
-    closeActive()
+  ) -> ActiveLink? {
+    dispatchPrecondition(condition: .onQueue(.main))
+    // The WebSocket closes its own link before opening. Never displace
+    // another tab's session, including while it is still connecting.
+    guard activePeripheral == nil else {
+      onOpen(.failure(NSError(domain: "AirRepsBridge", code: -17,
+        userInfo: [NSLocalizedDescriptionKey: "Bluetooth LE is in use by another Studio connection."])))
+      return nil
+    }
     guard central.state == .poweredOn,
           let uuid = UUID(uuidString: uuidString) else {
       onOpen(.failure(NSError(
@@ -444,7 +443,7 @@ final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         code: -10,
         userInfo: [NSLocalizedDescriptionKey: "macOS Bluetooth is not powered on or peripheral UUID is invalid."]
       )))
-      return BLELinkHandle(manager: self)
+      return nil
     }
 
     let svc = proto == "huilian" ? HUILIAN_GATT_SERVICE : AIROHA_GATT_SERVICE
@@ -458,7 +457,7 @@ final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         code: -11,
         userInfo: [NSLocalizedDescriptionKey: "Could not find connected BLE peripheral \(uuidString)."]
       )))
-      return BLELinkHandle(manager: self)
+      return nil
     }
 
     self.activePeripheral = target
@@ -516,10 +515,7 @@ final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
       onClose?(error?.localizedDescription ?? "CoreBluetooth peripheral disconnected")
     }
     activePeripheral = nil
-    txChar = nil
-    rxChar = nil
-    writeQueue.removeAll()
-    writing = false
+    closeActive()
   }
 
   func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
@@ -594,19 +590,18 @@ final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
   }
 
   func enqueueWrite(_ data: Data) {
-    DispatchQueue.main.async {
-      guard let p = self.activePeripheral, let tx = self.txChar else { return }
-      let withResp = tx.properties.contains(.write)
-      let writeType: CBCharacteristicWriteType = withResp ? .withResponse : .withoutResponse
-      let chunkSize = max(20, min(240, p.maximumWriteValueLength(for: writeType)))
-      var offset = 0
-      while offset < data.count {
-        let end = min(offset + chunkSize, data.count)
-        self.writeQueue.append(data.subdata(in: offset..<end))
-        offset = end
-      }
-      self.pumpWrites()
+    dispatchPrecondition(condition: .onQueue(.main))
+    guard let p = activePeripheral, let tx = txChar else { return }
+    let withResp = tx.properties.contains(.write)
+    let writeType: CBCharacteristicWriteType = withResp ? .withResponse : .withoutResponse
+    let chunkSize = max(20, min(240, p.maximumWriteValueLength(for: writeType)))
+    var offset = 0
+    while offset < data.count {
+      let end = min(offset + chunkSize, data.count)
+      writeQueue.append(data.subdata(in: offset..<end))
+      offset = end
     }
+    pumpWrites()
   }
 
   private func pumpWrites() {
@@ -624,25 +619,26 @@ final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
   }
 
+  // Network and CoreBluetooth callbacks both run on the main queue.
+  // Deferring teardown one turn can cancel the next GATT open (#1).
   func closeActive() {
-    DispatchQueue.main.async {
-      self.openTimeout?.cancel()
-      self.openTimeout = nil
-      self.onOpen = nil
-      self.onData = nil
-      self.onClose = nil
-      self.writeQueue.removeAll()
-      self.writing = false
-      if let p = self.activePeripheral {
-        if let rx = self.rxChar {
-          p.setNotifyValue(false, for: rx)
-        }
-        p.delegate = nil
-        self.central.cancelPeripheralConnection(p)
-      }
-      self.activePeripheral = nil
-      self.txChar = nil
-      self.rxChar = nil
+    dispatchPrecondition(condition: .onQueue(.main))
+    openTimeout?.cancel()
+    openTimeout = nil
+    onOpen = nil
+    onData = nil
+    onClose = nil
+    writeQueue.removeAll()
+    writing = false
+    let previous = activePeripheral
+    activePeripheral = nil
+    txChar = nil
+    let rx = rxChar
+    rxChar = nil
+    if let p = previous {
+      p.delegate = nil
+      if let rx = rx, rx.isNotifying { p.setNotifyValue(false, for: rx) }
+      central.cancelPeripheralConnection(p)
     }
   }
 }
@@ -676,7 +672,7 @@ func listAllDevices(completion: @escaping ([BridgeDevice]) -> Void) {
         let name = (dev.name ?? addr).trimmingCharacters(in: .whitespacesAndNewlines)
         guard let records = dev.services as? [IOBluetoothSDPServiceRecord] else { continue }
 
-        // Check whether Headset/Handsfree occupies channel 1 on this device so we can annotate collisions.
+        // Collect channels claimed by Headset or Handsfree.
         var voiceChannels = Set<UInt8>()
         for rec in records {
           let uuids = collectServiceClassUUIDs(rec)
@@ -693,8 +689,8 @@ func listAllDevices(completion: @escaping ([BridgeDevice]) -> Void) {
         for rec in records {
           guard let cls = classifySDPRecord(rec) else { continue }
           guard let ch = extractRFCOMMChannelFromRawSDP(rec) else { continue }
-          // Skip RFCOMM channel 1 if Handsfree/Headset holds it (e.g. V5.2 TB AB1562AE) — CoreBluetooth BLE handles those.
-          if ch == 1 && voiceChannels.contains(1) { continue }
+          // Leave shared voice channels to macOS, including channel 1 on V5.2 TB.
+          if voiceChannels.contains(ch) { continue }
           let id = "rfcomm:\(addr):\(ch):\(cls.proto)"
           if seen.insert(id).inserted {
             devices.append(BridgeDevice(
@@ -944,6 +940,37 @@ final class ClientSession {
 
 // MARK: - Main Server Bootstrap
 
+#if BRIDGE_TEST
+// Offline checks. The lazy central is never initialized and no listener starts.
+extension BLEManager {
+  func checkTeardown() {
+    onOpen = { _ in fatalError("stale callback") }
+    writing = true
+    writeQueue = [Data([1])]
+    closeActive()
+    precondition(onOpen == nil && !writing && writeQueue.isEmpty)
+    onOpen = { _ in }
+  }
+  func checkNextOpen() { precondition(onOpen != nil) }
+}
+let manager = BLEManager()
+manager.checkTeardown()
+DispatchQueue.main.async {
+  manager.checkNextOpen()
+  let raw: [UInt8] = [0, 0, 0, 3]
+  precondition(resolveRFCOMMChannel([([1, 0], nil), (raw, 3)]) { 1 } == 3)
+  precondition(resolveRFCOMMChannel([([0, 3], 30)]) { 1 } == 30)
+  precondition(resolveRFCOMMChannel([(raw, 0)]) { 1 } == nil)
+  precondition(resolveRFCOMMChannel([(raw, 31)]) { 1 } == nil)
+  precondition(resolveRFCOMMChannel([(raw, nil)]) { 1 } == nil)
+  precondition(resolveRFCOMMChannel([(raw, 1), (raw, 3)]) { 1 } == nil)
+  precondition(resolveRFCOMMChannel([]) { 3 } == 3)
+  precondition(!uuidMatchesShort(raw + Array(repeating: 0, count: 12), 3))
+  print("Bridge teardown and SDP tests passed")
+  exit(0)
+}
+dispatchMain()
+#else
 let portArg: UInt16 = {
   if let idx = CommandLine.arguments.firstIndex(of: "--port"),
      idx + 1 < CommandLine.arguments.count,
@@ -1019,3 +1046,4 @@ sigIntSource.setEventHandler {
 sigIntSource.resume()
 
 RunLoop.main.run()
+#endif

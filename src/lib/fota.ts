@@ -96,6 +96,16 @@ export function isRofsOnlyFotaPackage(
 }
 
 /**
+ * Projects built from two independent chips, one per ear cup, with different left and
+ * right images. They report as an AirPods Max style headset but must be flashed as a pair.
+ */
+const DUAL_CUP_PROJECTS = new Set(["H25"]);
+
+export function isDualCupProject(project: string | null | undefined): boolean {
+  return Boolean(project && DUAL_CUP_PROJECTS.has(project.trim().toUpperCase()));
+}
+
+/**
  * Detect whether a BullSuper / Airoha FOTA filename or version string hints Left vs Right bud
  * (e.g. `G3P_A17_V204_20220322_L_FotaPackage.bin` / `..._R_FotaPackage.bin`).
  */
@@ -718,7 +728,7 @@ export interface FlashOptions {
 }
 
 /** Shared by every Airoha flasher: an unknown device project is a refusal. */
-export function requireProjectMatch(pkg: FotaPackageInfo, options: FlashOptions): void {
+export function requireProjectMatch(pkg: FotaPackageInfo, options: FlashOptions): FotaProjectMatch {
   const projectMatch = checkFotaProjectMatch(
     options.expectedDeviceVersion,
     pkg.version,
@@ -731,6 +741,15 @@ export function requireProjectMatch(pkg: FotaPackageInfo, options: FlashOptions)
       projectMatch.reason ??
         `Project mismatch: package ${projectMatch.pkgProject ?? "unknown"} != device ${projectMatch.deviceProject ?? "unknown"}.`,
     );
+  }
+  return projectMatch;
+}
+
+// Keep the two-cup rule at the transfer boundary as well as in the UI.
+// Older stock packages may identify the project only through the file hint.
+function requireSingleImageProject(pkg: FotaPackageInfo, options: FlashOptions): void {
+  if (isDualCupProject(requireProjectMatch(pkg, options).pkgProject)) {
+    throw new Error("H25 requires a matching left and right pair. Nothing was written.");
   }
 }
 
@@ -1017,7 +1036,7 @@ export async function flashTwsFota(
       `Target chip mismatch: package is for "${pkg.targetChip ?? "unknown"}", expected AB1571*.`,
     );
   }
-  if (options.modelGate !== "hr-board") requireProjectMatch(pkg, options);
+  if (options.modelGate !== "hr-board") requireSingleImageProject(pkg, options);
   requireBatteryLevels(
     [
       { label: "Agent", value: batteryAgent },
@@ -1853,7 +1872,7 @@ async function runSingle1562Fota(
         "FOTA package failed SHA-256 integrity check — file may be corrupt.",
       );
     }
-    requireProjectMatch(pkg, options);
+    requireSingleImageProject(pkg, options);
     requireBatteryLevels(
       [{ label: "Headset", value: battery }],
       minBatteryPercent,
@@ -2358,7 +2377,7 @@ export async function flashSingleFota(
       `Target chip mismatch: package is for "${pkg.targetChip ?? "unknown"}", expected AB1571*.`,
     );
   }
-  requireProjectMatch(pkg, options);
+  requireSingleImageProject(pkg, options);
   requireBatteryLevels(
     [{ label: "Headset", value: battery }],
     minBatteryPercent,

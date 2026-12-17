@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
-import { flashHr1562TwsFota, flashYfy1562TwsFota } from "./hrFota";
+import { flashHr1562TwsFota, flashYfy1562TwsFota, requireCupPair } from "./hrFota";
 import {
   AWS_PEER_TYPE,
   RACE_CMD,
@@ -908,6 +908,33 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
     await race.close();
   });
 
+  it("rejects single and duplicate H25 cups before talking to the device", async () => {
+    const left = fs.readFileSync("public/firmware/H25_V310.6.25.13_ultra_chimes_L_fota.bin");
+    const right = fs.readFileSync("public/firmware/H25_V310.6.25.13_ultra_chimes_R_fota.bin");
+    const transport = new DemoTransport("865.8");
+    const race = new RaceClient(transport);
+    const write = vi.spyOn(transport, "write");
+    const options = { onProgress: () => {}, expectedDeviceVersion: "V310.6.25.13", allowNonAB1571: true };
+    for (const single of [flashSingle1562Fota, flashSingleFota]) {
+      await expect(single(race, left, 90, options)).rejects.toThrow(/H25 requires/);
+    }
+    await expect(flashTwsFota(race, left, 90, 90, options)).rejects.toThrow(/H25 requires/);
+    await expect(flashYfy1562TwsFota(race, left, new Uint8Array(left), { type: AWS_PEER_TYPE, id: 6 },
+      [{ label: "Headset", value: 90 }], options)).rejects.toThrow(/distinct left and right/);
+    expect(write).not.toHaveBeenCalled();
+    await race.close();
+
+    const a = await parseFotaPackage(left), b = await parseFotaPackage(right);
+    expect(() => requireCupPair(a, b)).not.toThrow();
+    expect(() => requireCupPair(b, a)).not.toThrow();
+    expect(() => requireCupPair(a, { ...b, version: a.version })).toThrow(/same build/);
+    expect(() => requireCupPair(a, { ...b, version: "V310.6.25.14.ULTRA_R" })).toThrow(/same build/);
+    const stock = { version: "version_string", computedSha256: a.computedSha256 };
+    expect(() => requireCupPair(stock, b)).toThrow(/same build/);
+    expect(() => requireCupPair(stock, { ...stock })).toThrow(/distinct/);
+    expect(() => requireCupPair(stock, { ...stock, computedSha256: b.computedSha256 })).not.toThrow();
+  });
+
   it("keeps withdrawn AB1562AE iCloud packages out of the public build and rejects saved copies", async () => {
     const archive = "scripts/magicpairing_xtensa_1562ae/withdrawn";
     for (const model of ["H25_V310.6.25.13", "S505_V310.6.505.190"]) {
@@ -934,6 +961,19 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
       .rejects.toThrow(/withdrawn/i);
     expect(write).not.toHaveBeenCalled();
     await race.close();
+  });
+
+  it.each(["705.59", "865.10"])("keeps the stock %s DSP in both ULTRA releases", async (version) => {
+    const load = (suffix: string) => parseFotaPackage(
+      fs.readFileSync(`public/firmware/V310.1.${version}${suffix}_fota.bin`),
+    );
+    const stock = await load("");
+    expect(stock.regionShas[0]).toMatch(/^[a-f0-9]{64}$/);
+    for (const suffix of ["_ultra", "_ultra_v1.7.0"]) {
+      const ultra = await load(suffix);
+      expect(ultra.regionShas[0]).toBe(stock.regionShas[0]);
+      expect(ultra.movers[0]).toEqual(stock.movers[0]);
+    }
   });
 
   it("verifies all bundled FOTA binaries match their catalog SHA-256, project, and version tag", async () => {

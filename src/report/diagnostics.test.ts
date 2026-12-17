@@ -221,6 +221,18 @@ describe("collectDiagnostics with zero device data", () => {
 });
 
 describe("collectDiagnostics with a connected device", () => {
+  it.each([false, true])("reports Smart only when the device reports its mode (%s)", (supported) => {
+    const session = yfySession();
+    Object.assign(session.settings, {
+      empModeSupported: supported, empMode: "smart", empSwitchSupported: false, empEnabled: null,
+    });
+    const { diagnostics } = collectDiagnostics(input({ session }));
+    expect(diagnostics.settings).toMatchObject({
+      empMode: supported ? "smart" : null, empEnabled: null, popupEnabled: true,
+    });
+    expect(session.settings).toMatchObject({ empMode: "smart" });
+  });
+
   it("describes TigerBuilder earbuds: model, chip, firmware per bud, battery, settings", () => {
     const { diagnostics } = collectDiagnostics(
       input({ session: yfySession(), partnerFirmware: "V310.1.865.7" }),

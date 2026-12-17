@@ -546,6 +546,13 @@ export interface OverrideEligibilityInput {
   firmwareVersion: string | null | undefined;
 }
 
+// The vendor may append an underscore and a board identifier. A different
+// chip with a shared prefix must never qualify for the same layout.
+function matchesModule(module: string | null | undefined, chip: string): boolean {
+  const name = (module ?? "").trim().toUpperCase();
+  return name === chip || (name.startsWith(chip + "_") && name.length > chip.length + 1);
+}
+
 /** True only for a tester session on an H23 AB1561M Max that reports exactly a listed `fromVersion`. */
 export function isOfficialMaxOverrideCandidate(
   input: OverrideEligibilityInput,
@@ -553,7 +560,7 @@ export function isOfficialMaxOverrideCandidate(
 ): boolean {
   if (!input.testerEnabled || !input.isMaxHeadset) return false;
   if ((input.project ?? "").trim().toUpperCase() !== target.project) return false;
-  if (!(input.module ?? "").trim().toUpperCase().startsWith(target.chip)) return false;
+  if (!matchesModule(input.module, target.chip)) return false;
   const v = normalizeMaxVersion(input.firmwareVersion);
   return v !== null && target.fromVersions.includes(v);
 }
@@ -689,7 +696,7 @@ export function evaluateMaxLayout(
     else {
       const shown = `${v.major}.${v.minor}.${v.project}.${v.build}`;
       const expectedProject = Number(target.project.replace(/^H/i, ""));
-      if (v.company !== target.company || !v.module.toUpperCase().startsWith(target.chip)) {
+      if (v.company !== target.company || !matchesModule(v.module, target.chip)) {
         detail = `Header names ${v.company || "?"} / ${v.module || "?"}, expected ${target.company} / ${target.chip}.`;
       } else if (v.major !== 152 || v.project !== expectedProject) {
         detail = `Header version ${shown} is not an ${target.project} build.`;
