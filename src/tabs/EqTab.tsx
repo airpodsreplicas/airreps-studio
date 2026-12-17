@@ -10,7 +10,7 @@ import {
   SlidersVertical,
   Zap,
 } from "lucide-react";
-import { asYfy, useSession, type Session } from "../session";
+import { asYfy, useSession } from "../session";
 import {
   HUILIAN_AUDIO_PRESETS,
   huilianCustomEqSendState,
@@ -33,7 +33,8 @@ import { rankPresetsByMatch } from "../lib/eqMatch";
 import { SoundCheckCard } from "../components/SoundCheckCard";
 import { PersonalTuningCard, usePersonalTuning } from "../components/PersonalTuningCard";
 import { FindMySoundCard } from "../components/FindMySoundCard";
-import { applyTuningLayer, deviceStorageId, type DeviceIdentityParts } from "../lib/personalTuning";
+import { applyTuningLayer } from "../lib/personalTuning";
+import { stableDeviceKey } from "../lib/deviceKey";
 import { RamOnlyNote } from "../components/BluetrumExtras";
 import { clamp, copyText, cx, formatDb, formatHz, readStore, writeStore } from "../util";
 import { errorMessage } from "../session";
@@ -69,21 +70,6 @@ const PRESET_LABEL_KEYS: Record<string, { name: MessageKey; desc: MessageKey }> 
   "v-shape": { name: "eq.preset.v-shape", desc: "eq.preset.v-shapeDesc" },
   "treble-smooth": { name: "eq.preset.treble-smooth", desc: "eq.preset.treble-smoothDesc" },
 };
-
-/** Identity parts used to key per-device data (hashed before use in storage keys). */
-function deviceParts(s: Session | null): DeviceIdentityParts | null {
-  if (!s) return null;
-  switch (s.chipset) {
-    case "yfy":
-      return { chipset: s.chipset, serial: s.info.serial, model: s.info.modelNumber };
-    case "huilian":
-      return { chipset: s.chipset, serial: s.info.serial, address: s.info.btAddress, model: s.info.productModel };
-    case "hr":
-      return { chipset: s.chipset, serial: s.info.serial, model: s.info.productModel };
-    case "bluetrum":
-      return { chipset: s.chipset, address: s.info.btAddress, model: s.info.chipModel };
-  }
-}
 
 export function EqTab() {
   const { session, act, setSettings, patchHlSettings, pending, toast } = useSession();
@@ -142,7 +128,8 @@ export function EqTab() {
   }, [name, bands]);
 
   // Personal Tuning: a per-device boost layer summed into whatever curve is picked.
-  const deviceId = useMemo(() => deviceStorageId(deviceParts(session)), [session]);
+  // Address, then serial (shared rule); null keeps the tuning for this session only.
+  const deviceId = useMemo(() => (session ? stableDeviceKey(session) : null), [session]);
   const tuningScope = String(session?.id ?? "none");
   const [tuning, setTuning, tuningPersisted] = usePersonalTuning(deviceId, tuningScope);
   const layerActive = Boolean(tuning?.enabled && tuning.amount > 0);

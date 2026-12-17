@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeFrequencyResponse, createDefaultBands, DEFAULT_FREQUENCIES } from "./peq";
+import { stableDeviceKeyFrom } from "./deviceKey";
 import {
   hasUsableMeasurements,
   LEVEL_MAX_DB,
@@ -10,7 +11,6 @@ import {
   TYPICAL_THRESHOLD_DB,
   applyTuningLayer,
   createStaircase,
-  deviceStorageId,
   emptyThresholds,
   layerGainAt,
   parseStoredTuning,
@@ -180,24 +180,24 @@ describe("layer", () => {
 });
 
 describe("storage helpers", () => {
-  it("keys per device without exposing identifiers", () => {
-    const a = deviceStorageId({ chipset: "yfy", serial: "ABC123XYZ", model: "A3047" })!;
-    const b = deviceStorageId({ chipset: "yfy", serial: "ZZZ999QQQ", model: "A3047" });
-    expect(a).not.toBe(b);
-    expect(a).toMatch(/^yfy-[0-9a-f]{8}$/);
+  const key = (mac: string | null, serial: string | null, chipset = "huilian") =>
+    stableDeviceKeyFrom({ chipset, isDemo: false, mac, serial });
+
+  it("keys tuning per pair without exposing identifiers", () => {
+    const a = key(null, "ABC123XYZ", "yfy")!;
+    expect(a).not.toBe(key(null, "ZZZ999QQQ", "yfy"));
     expect(a).not.toContain("ABC123XYZ");
     expect(tuningStorageKey(a)).toBe(`airreps.tuning.v1.${a}`);
+    expect(tuningStorageKey(a)).not.toContain("ABC123XYZ");
   });
 
-  it("prefers the address over a (possibly cloned) serial and never keys on the model", () => {
-    const addrA = deviceStorageId({ chipset: "huilian", address: "12:34:56:78:9A:BC", serial: "CLONED1" });
-    const addrB = deviceStorageId({ chipset: "huilian", address: "12:34:56:78:9A:BD", serial: "CLONED1" });
-    expect(addrA).not.toBe(addrB);
-    // model-only or placeholder identifiers: session only
-    expect(deviceStorageId({ chipset: "yfy", serial: null, model: "A3047" })).toBeNull();
-    expect(deviceStorageId({ chipset: "yfy", serial: "000000", model: "A3047" })).toBeNull();
-    expect(deviceStorageId({ chipset: "bluetrum", address: "00:00:00:00:00:00" })).toBeNull();
-    expect(deviceStorageId(null)).toBeNull();
+  it("prefers the address over a cloned serial, and has no model-only key", () => {
+    // Two units with a cloned serial stay apart by address.
+    expect(key("12:34:56:78:9A:BC", "CLONED1")).not.toBe(key("12:34:56:78:9A:BD", "CLONED1"));
+    // No address and no usable serial: no key, so tuning is kept for the session only.
+    expect(key(null, null, "yfy")).toBeNull();
+    expect(key(null, "000000", "yfy")).toBeNull();
+    expect(key("00:00:00:00:00:00", null, "bluetrum")).toBeNull();
   });
 
   it("round-trips and validates stored results", () => {

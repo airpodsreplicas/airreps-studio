@@ -291,46 +291,9 @@ export interface StoredTuning {
   amount: number;
 }
 
-export interface DeviceIdentityParts {
-  chipset: string;
-  serial?: string | null;
-  address?: string | null;
-  model?: string | null;
-}
-
-/** FNV-1a 32-bit, hex. Keeps raw serials and addresses out of storage key names. */
-export function fnv1a(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
-/**
- * Stable per-device id: the Bluetooth address when known, else a real-looking serial
- * (replica serials are often cloned, so the address goes first). Returns null when
- * neither exists: a model alone would make two units of one model share a result, so
- * the caller keeps the tuning for the session only. Hashed, prefixed by chipset.
- */
-export function deviceStorageId(parts: DeviceIdentityParts | null): string | null {
-  if (!parts) return null;
-  const clean = (v: string | null | undefined) => {
-    const t = (v ?? "").trim();
-    // Placeholders such as "000000" or "00:00:00:00:00:00" identify nothing.
-    const bare = t.replace(/[:\-\s]/g, "");
-    return bare && !/^(.)\1*$/.test(bare) ? t : "";
-  };
-  const address = clean(parts.address);
-  const serial = clean(parts.serial);
-  const basis = address ? `a:${address.toLowerCase()}` : serial ? `s:${serial}` : null;
-  if (!basis) return null;
-  return `${parts.chipset}-${fnv1a(`${parts.chipset}|${basis}`)}`;
-}
-
 export const TUNING_STORE_PREFIX = "airreps.tuning.v1.";
 
+/** `deviceId` comes from `stableDeviceKey` (lib/deviceKey.ts): already hashed. */
 export function tuningStorageKey(deviceId: string): string {
   return `${TUNING_STORE_PREFIX}${deviceId}`;
 }
