@@ -29,6 +29,7 @@ import {
 } from "../lib/peq";
 import { Button, Card, Modal, RangeSlider, Segmented, Switch, type SegOption } from "../components/ui";
 import { EqGraph, MiniCurve, VerticalFader } from "../components/EqGraph";
+import { rankPresetsByMatch } from "../lib/eqMatch";
 import { SoundCheckCard } from "../components/SoundCheckCard";
 import { PersonalTuningCard, usePersonalTuning } from "../components/PersonalTuningCard";
 import { FindMySoundCard } from "../components/FindMySoundCard";
@@ -227,6 +228,16 @@ export function EqTab() {
     []
   );
 
+  // Best match: presets ranked by shape similarity to the current curve (level offset ignored).
+  const bestMatches = useMemo(
+    () => rankPresetsByMatch(bands, CURATED_PRESETS, { exclude: (p) => p.name === name }).slice(0, 3),
+    [bands, name]
+  );
+  const matchById = useMemo(
+    () => new Map(bestMatches.map((m) => [m.preset.id, m.percent])),
+    [bestMatches]
+  );
+
   const shareCode = useMemo(() => encodeEqShareCode(bands, name.replace(/ \(edited\)$/, "")), [bands, name]);
   const peak = Math.max(...appliedBands.filter((b) => b.enabled).map((b) => b.gain), 0);
   const band = bands[selected];
@@ -395,8 +406,33 @@ export function EqTab() {
             {t("eq.resetAll")}
           </Button>
         </div>
+        <div className="mb-3 flex flex-wrap items-center gap-2" title={t("eq.bestMatchHint")}>
+          <span className="text-[12px] font-medium text-ink-2">{t("eq.bestMatch")}</span>
+          {bestMatches.map((m, i) => {
+            const keys = PRESET_LABEL_KEYS[m.preset.id];
+            return (
+              <button
+                key={m.preset.id}
+                type="button"
+                onClick={() => loadPreset(m.preset.id)}
+                className="chip !font-sans cursor-pointer hover:border-line-strong hover:text-ink"
+                aria-label={t("eq.bestMatchAria", {
+                  rank: i + 1,
+                  name: keys ? t(keys.name) : m.preset.name,
+                  pct: m.percent,
+                })}
+              >
+                <span className="text-ink">{keys ? t(keys.name) : m.preset.name}</span>
+                <span className={cx("font-mono", i === 0 ? "text-ok" : "text-ink-3")}>
+                  {t("eq.matchPct", { pct: m.percent })}
+                </span>
+              </button>
+            );
+          })}
+        </div>
         <div className="scroll-thin -mx-1 flex gap-2.5 overflow-x-auto px-1 pb-2">
           {CURATED_PRESETS.map((p) => {
+            const match = matchById.get(p.id);
             const active = name === p.name;
             const keys = PRESET_LABEL_KEYS[p.id];
             const label = keys ? t(keys.name) : p.name;
@@ -413,7 +449,14 @@ export function EqTab() {
                 title={desc}
               >
                 <MiniCurve bands={presetBands[p.id]} width={148} height={32} />
-                <span className="text-[13px] font-medium">{label}</span>
+                <span className="flex w-full items-center justify-between gap-2">
+                  <span className="text-[13px] font-medium">{label}</span>
+                  {match !== undefined && (
+                    <span className="font-mono text-[10.5px] text-ink-3">
+                      {t("eq.matchPct", { pct: match })}
+                    </span>
+                  )}
+                </span>
                 <span className="line-clamp-2 text-[11.5px] leading-snug text-ink-3">{desc}</span>
               </button>
             );

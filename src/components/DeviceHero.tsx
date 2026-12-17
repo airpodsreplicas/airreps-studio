@@ -3,6 +3,8 @@ import {
   BadgeCheck,
   BatteryLow,
   BellRing,
+  ChevronDown,
+  History,
   Link2,
   Power,
   RefreshCw,
@@ -10,8 +12,17 @@ import {
   Unlink,
 } from "lucide-react";
 import type { BatterySnapshot } from "../lib/battery";
-import { asYfy, useSession } from "../session";
-import { describeSession } from "../deviceView";
+import { asYfy, useSession, type Session } from "../session";
+import { describeSession, type DeviceView } from "../deviceView";
+import { stableDeviceKey } from "../lib/deviceKey";
+import type { BatteryPoint } from "../lib/batteryHistory";
+import {
+  BatteryHistoryPanel,
+  DrainSummary,
+  useBatteryHistory,
+  useDrainEstimate,
+} from "./BatteryHistory";
+import { SetupGuideReopenLink } from "./SetupGuide";
 import { Button } from "./ui";
 import {
   BatteryRing,
@@ -48,6 +59,28 @@ const SOURCE_HINT: Record<BatterySource, string> = {
   race: "Read per role. This path doesn’t say which bud is left or right, or whether anything is charging.",
   unavailable: "The earbuds didn’t answer a battery check.",
 };
+
+/** The battery reading the hero shows, in history form (null when there is none). */
+function historyReading(
+  session: Session,
+  view: DeviceView,
+): Omit<BatteryPoint, "t"> | null {
+  if (session.chipset === "bluetrum") return null;
+  const b = view.battery;
+  if (b.left === null && b.right === null && b.case === null) return null;
+  const ch =
+    session.chipset === "huilian"
+      ? {
+          left: session.info.leftCharging ?? null,
+          right: session.info.rightCharging ?? null,
+          case: session.info.caseCharging ?? null,
+        }
+      : session.info.batteryCharging;
+  return {
+    l: b.left, r: b.right, c: b.case,
+    chL: ch.left, chR: ch.right, chC: ch.case,
+  };
+}
 
 /** Re-render on a slow clock so "4 min ago" stays honest. UI only, no device traffic. */
 function useNow(intervalMs: number, enabled: boolean): number {
@@ -89,6 +122,23 @@ export function DeviceHero() {
       : nonYfyUpdatedAt;
   const now = useNow(30_000, batteryStamp > 0);
 
+  // Battery history: record what the app already received, per device. No extra reads.
+  // Persisted only under an address/serial key; otherwise kept for this session only.
+  const heroView = session ? describeSession(session) : null;
+  const stableKey = session ? stableDeviceKey(session) : null;
+  const histKey =
+    session && heroView && session.chipset !== "bluetrum"
+      ? (stableKey ?? `session-${session.id}`)
+      : null;
+  const [history, clearHistory] = useBatteryHistory(
+    histKey,
+    session && heroView ? historyReading(session, heroView) : null,
+    session?.chipset === "yfy" ? session.info.batteryUpdatedAt : 0,
+    stableKey !== null,
+  );
+  const drain = useDrainEstimate(history);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
   useEffect(() => {
     setChiming(false);
     setNonYfyUpdatedAt(
@@ -107,8 +157,8 @@ export function DeviceHero() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
-  if (!session) return null;
-  const view = describeSession(session);
+  if (!session || !heroView) return null;
+  const view = heroView;
   const theme = CHIP_THEME[view.family];
   const findMe =
     session.chipset === "yfy" && view.model?.capabilities.findMe !== false;
@@ -521,9 +571,43 @@ export function DeviceHero() {
               )}
             </div>
           )}
+          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+            {drain && charging.left !== true && charging.right !== true && (
+              <DrainSummary estimate={drain} />
+            )}
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-md text-[11.5px] font-medium text-ink-2 hover:text-ink"
+              aria-expanded={historyOpen}
+              aria-controls="battery-history"
+              onClick={() => setHistoryOpen((o) => !o)}
+            >
+              <History size={12} />
+              {t("battHist.toggle")}
+              <ChevronDown
+                size={12}
+                className={cx("transition-transform", historyOpen && "rotate-180")}
+              />
+            </button>
+          </div>
         </div>
         )}
       </div>
+
+      {historyOpen && !bluetrum && (
+        <div
+          id="battery-history"
+          className="border-t border-line px-5 py-5 sm:px-8"
+        >
+          <BatteryHistoryPanel
+            points={history}
+            estimate={drain}
+            charging={charging.left === true || charging.right === true}
+            onClear={clearHistory}
+            now={now}
+          />
+        </div>
+      )}
 
       {/* Action bar — wraps instead of clipping at any width */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line bg-white/[0.012] px-5 py-3 sm:px-8">
@@ -553,6 +637,7 @@ export function DeviceHero() {
           <span className="hidden items-center gap-1 text-ink-3 xl:inline-flex">
             · <BadgeCheck size={13} className="text-ok" /> {view.verifiedLabel}
           </span>
+          <SetupGuideReopenLink />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {findMe && (
