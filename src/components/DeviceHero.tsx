@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import type { BatterySnapshot } from "../lib/battery";
 import { asYfy, useSession, type Session } from "../session";
-import { describeSession, sessionDeviceKey, type DeviceView } from "../deviceView";
+import { describeSession, type DeviceView } from "../deviceView";
+import { stableDeviceKey } from "../lib/deviceKey";
 import type { BatteryPoint } from "../lib/batteryHistory";
 import {
   BatteryHistoryPanel,
@@ -122,15 +123,18 @@ export function DeviceHero() {
   const now = useNow(30_000, batteryStamp > 0);
 
   // Battery history: record what the app already received, per device. No extra reads.
+  // Persisted only under an address/serial key; otherwise kept for this session only.
   const heroView = session ? describeSession(session) : null;
+  const stableKey = session ? stableDeviceKey(session) : null;
   const histKey =
     session && heroView && session.chipset !== "bluetrum"
-      ? sessionDeviceKey(session, heroView)
+      ? (stableKey ?? `session-${session.id}`)
       : null;
   const [history, clearHistory] = useBatteryHistory(
     histKey,
     session && heroView ? historyReading(session, heroView) : null,
     session?.chipset === "yfy" ? session.info.batteryUpdatedAt : 0,
+    stableKey !== null,
   );
   const drain = useDrainEstimate(history);
   const [historyOpen, setHistoryOpen] = useState(false);

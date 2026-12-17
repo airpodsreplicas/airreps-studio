@@ -1,6 +1,7 @@
 import { ArrowRight, Check, CircleHelp, Sparkles, X } from "lucide-react";
 import { useSession, type Session } from "../session";
-import { describeSession, sessionDeviceKey } from "../deviceView";
+import { describeSession } from "../deviceView";
+import { uiDeviceKey } from "../lib/deviceKey";
 import { deriveCapabilities, type CapabilityId, type CapabilityItem } from "../lib/capabilities";
 import { useSetupGuide } from "../setupGuideStore";
 import { useI18n, type MessageKey } from "../i18n";
@@ -41,7 +42,7 @@ export function capabilitiesForSession(session: Session): CapabilityItem[] {
 
 function useDeviceGuide() {
   const { session } = useSession();
-  const key = session ? sessionDeviceKey(session) : null;
+  const key = session ? uiDeviceKey(session, describeSession(session)) : null;
   return { session, ...useSetupGuide(key) };
 }
 

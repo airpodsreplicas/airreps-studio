@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
   DRAIN_MAX_GAP_MS,
+  appendBatteryPoint,
   estimateBudsDrain,
   loadBatteryHistory,
   recordBatteryReading,
@@ -25,31 +26,33 @@ type SeriesKey = (typeof SERIES)[number]["key"];
 /**
  * Record each battery reading the app already has, per device, and return the history.
  * Readings only change when the earbuds report something, so this adds no radio traffic.
+ * With `persist` off (no address or serial to key on) the history lives in memory only.
  */
 export function useBatteryHistory(
   deviceKey: string | null,
   reading: Omit<BatteryPoint, "t"> | null,
   readAt: number,
+  persist: boolean,
 ): [BatteryPoint[], () => void] {
   const [points, setPoints] = useState<BatteryPoint[]>([]);
   useEffect(() => {
-    setPoints(deviceKey ? loadBatteryHistory(deviceKey) : []);
-  }, [deviceKey]);
+    setPoints(deviceKey && persist ? loadBatteryHistory(deviceKey) : []);
+  }, [deviceKey, persist]);
 
   const sig = reading
     ? [reading.l, reading.r, reading.c, reading.chL, reading.chR, reading.chC].join(",")
     : "";
   useEffect(() => {
     if (!deviceKey || !reading) return;
-    const t = readAt > 0 ? readAt : Date.now();
-    setPoints(recordBatteryReading(deviceKey, { t, ...reading }));
+    const point = { t: readAt > 0 ? readAt : Date.now(), ...reading };
+    if (persist) setPoints(recordBatteryReading(deviceKey, point));
+    else setPoints((prev) => appendBatteryPoint(prev, point));
     // `sig` captures every field of `reading`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deviceKey, sig, readAt]);
+  }, [deviceKey, sig, readAt, persist]);
 
   const clear = () => {
-    if (!deviceKey) return;
-    saveBatteryHistory(deviceKey, []);
+    if (deviceKey && persist) saveBatteryHistory(deviceKey, []);
     setPoints([]);
   };
   return [points, clear];
