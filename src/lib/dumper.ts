@@ -184,17 +184,17 @@ export async function dumpFlashRegion(
         // A previous page can arrive after its timeout, even across a diagnostic
         // and a later dump. Only copy a page that echoes this exact request.
         // Some errors return just a status byte. Surface those without copying data.
-        if (payload.length < 7) return payload.length > 0 && payload[0] !== 0;
-        return payload[1] === reqPayload[0] &&
-          (payload[0] !== 0 || payload[2] === 1) &&
-          new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(3, true) === addr;
+        if (payload.length < 8) return payload.length > 0 && payload[0] !== 0;
+        // The request and response differ. AB1561M replies carry two metadata
+        // bytes after storage (byte 2 can be zero), then a little-endian address.
+        if (payload[1] !== reqPayload[0]) return false;
+        if (payload[0] === 0 && payload.length !== 8 + 256) return false;
+        return new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(4, true) === addr;
       },
       3000,
     );
 
-    // Response payload: [status(1), storageType(1), pageCount(1), addr(4), reserved(1), data(256)]
-    // Real Airoha hardware sends an 8-byte header (reserved byte 0x00 at offset 7 before the 256-byte page).
-    if (resp.payload.length < 8 + 256 || resp.payload[0] !== 0) {
+    if (resp.payload.length !== 8 + 256 || resp.payload[0] !== 0) {
       const status = resp.payload[0];
       const statusStr =
         status !== undefined ? `0x${status.toString(16).toUpperCase()}` : "?";

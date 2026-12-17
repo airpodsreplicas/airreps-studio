@@ -1555,14 +1555,14 @@ export class DemoTransport implements ByteTransport {
       );
       const storage = payload[0];
       const addr = dv.getUint32(2, true);
-      // Hardware-true 8-byte 0x0403 response header: [status, storage, count, addr(4), reserved(0x00), data(256)]
+      // 0x0403 reply: status, storage, two metadata bytes, address LE32, page.
       const out = new Uint8Array(8 + 256).fill(0xff);
       const odv = new DataView(out.buffer);
       out[0] = 0; // status OK
       out[1] = storage;
-      out[2] = 1;
-      odv.setUint32(3, addr, true);
-      out[7] = 0;
+      out[2] = 0;
+      out[3] = 0xea;
+      odv.setUint32(4, addr, true);
       if (addr === 0x0046f000) {
         out.set(enc.encode("ROFS"), 8);
       }

@@ -561,8 +561,8 @@ function fakeRace(flash: Map<number, Uint8Array>) {
         const page = new Uint8Array(256).fill(0xff);
         if (region !== undefined) page.set(flash.get(region)!.subarray(addr - region, addr - region + 256));
         const out = new Uint8Array(8 + 256);
-        out.set([0, 0, 1], 0);
-        new DataView(out.buffer).setUint32(3, addr, true);
+        out.set([0, 0, 0, addr === 0 ? 0xc7 : 0xea]);
+        new DataView(out.buffer).setUint32(4, addr, true);
         out.set(page, 8);
         reply = frame(cmd, RACE_TYPE_RESPONSE, out);
       } else if (cmd === RACE_CMD.FOTA_START) {
