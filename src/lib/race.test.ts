@@ -11,6 +11,7 @@ import {
   type RaceFrame,
   RaceStreamParser,
   buildRaceFrame,
+  buildRelayFrame,
 } from "./race";
 
 /** A transport that answers nothing by itself: the test decides what arrives and when. */
@@ -77,6 +78,24 @@ it("keeps flash contents out of logs while preserving bytes for the layout reade
 });
 
 const PEER = { type: 5, id: 6 };
+
+it("masks page data on both links without changing transport bytes", async () => {
+  const transport = new ScriptedTransport();
+  const client = new RaceClient(transport);
+  const logs: string[] = [];
+  client.onLog((entry) => logs.push(entry.hex));
+  const page = new Uint8Array(264).fill(0x55);
+  const reply = buildRelayFrame(buildRaceFrame(RACE_CMD.STORAGE_PAGE_READ, page, RACE_TYPE_RESPONSE), PEER);
+  reply[1] = RACE_TYPE_INDICATION;
+  transport.deliver(reply);
+  const write = buildRaceFrame(RACE_CMD.STORAGE_PAGE_PROGRAM, page);
+  await client.sendRaw(write);
+  await client.sendRaw(buildRelayFrame(write, PEER));
+  expect(logs.map((s, i) => s.slice(i === 1 ? 12 : 28))).toEqual(Array(3).fill("xx".repeat(page.length)));
+  expect(transport.sent[0].payload).toEqual(page);
+  expect(transport.sent[1].payload.slice(8)).toEqual(page);
+  await client.close();
+});
 
 /** Direct NVKEY read reply: `[len LE16][data]`, with no key in it. */
 function nvReply(...data: number[]): Uint8Array {

@@ -315,6 +315,22 @@ describe("collectDiagnostics with a connected device", () => {
     expect(ab1562.flags.fotaProtocol).toBe("ab1562");
   });
 
+  it.each([
+    ["130.6.52.128", "A2698", "AB1562F_R", "AB1562F"],
+    ["130.6.52.128", "A2698", "AB1562F_L", "AB1562F"],
+    ["152.6.22.131", "A2096", "AB1561M", "AB1561M"],
+    ["31.6.505.109", "A2698", "AB1562AE_ENC+_L", "AB1562AE"],
+    ["31.6.505.109", "A2698", "not-a-chip", "AB1562AE"],
+    ["31.6.505.109", "A2698", null, "AB1562AE"],
+  ])("reports the device chip for %s on %s with module %s", (firmwareVersion, modelNumber, fotaModule, chip) => {
+    const session = yfySession();
+    if (session.chipset !== "yfy") throw new Error("expected YFY fixture");
+    Object.assign(session.info, { firmwareVersion, modelNumber, fotaModule, buildInfo: ["AB1562_SDK_V1.3.0"] });
+    const { diagnostics } = collectDiagnostics(input({ session }));
+    expect(diagnostics.device?.chip).toBe(`Airoha ${chip} · YFY`);
+    expect(diagnostics.device?.model).toMatch(/AirPods/);
+  });
+
   it("keeps the raw Bluefy code of an iOS connect failure", () => {
     const { diagnostics } = collectDiagnostics(
       input({

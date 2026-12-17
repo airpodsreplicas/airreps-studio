@@ -202,6 +202,19 @@ describe("SessionLog identity-frame classification", () => {
     expect(latency.maskFrom).toBeUndefined();
   });
 
+  it("masks flash data even when the packet source passed raw bytes", () => {
+    const log = new SessionLog();
+    const page = new Uint8Array(264).fill(0x42);
+    const response = buildRaceFrame(RACE_CMD.STORAGE_PAGE_READ, page, RACE_TYPE_RESPONSE);
+    const write = buildRaceFrame(RACE_CMD.STORAGE_PAGE_PROGRAM, page);
+    for (const packet of [response, write]) {
+      const dir = packet === response ? "rx" : "tx";
+      log.packet(race(dir, packet));
+      log.packet(race(dir, buildRelayFrame(packet, { type: 5, id: 6 })));
+    }
+    expect(log.snapshot().map((entry) => entry.maskFrom)).toEqual([6, 14, 6, 14]);
+  });
+
   it("follows frames relayed to the partner bud", () => {
     const log = new SessionLog();
     const peer = { type: 5, id: 6 };

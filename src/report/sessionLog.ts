@@ -73,6 +73,8 @@ export interface PacketInput {
 const RACE_NVKEY_READ = 0x0a00;
 const RACE_NVKEY_WRITE = 0x0a01;
 const RACE_RELAY = 0x0d01;
+const RACE_PAGE_PROGRAM = 0x0402;
+const RACE_PAGE_READ = 0x0403;
 const RACE_TYPE_REQUEST = 0x5a;
 /**
  * RACE 0x0Cxx is Airoha's Bluetooth module: besides battery and channel queries it
@@ -245,6 +247,9 @@ export class SessionLog {
       }
       return undefined;
     }
+    // Cover packet sources outside RaceClient as well as relayed frames.
+    if ((cmd === RACE_PAGE_READ && type !== RACE_TYPE_REQUEST) ||
+        (cmd === RACE_PAGE_PROGRAM && type === RACE_TYPE_REQUEST)) return payload;
     if ((cmd & 0xff00) === 0x0c00 && !RACE_BLUETOOTH_SAFE.has(cmd)) {
       return total > payload ? payload : undefined;
     }

@@ -433,6 +433,21 @@ export const H22_LAYOUT_ONLY: MaxLayoutProfile = {
   extTable: H23_OFFICIAL_50.extTable,
 };
 
+// Older H22 builds were reported with the same project and chip but are not
+// .131 upgrade sources in the vendor manifest. Compare the partition boundaries
+// only. A matching layout is never permission to install another build.
+function h22LayoutProfile(version: string | null): MaxLayoutProfile | null {
+  const v = normalizeMaxVersion(version);
+  if (v === H22_LAYOUT_ONLY.fromVersions[0]) return H22_LAYOUT_ONLY;
+  if (v !== "152.6.22.31" && v !== "152.6.22.33") return null;
+  return {
+    ...H22_LAYOUT_ONLY,
+    id: `h22-${v}-layout`,
+    fromVersions: [v],
+    headerRecords: H23_OFFICIAL_50.headerRecords, // variable CM4 size
+  };
+}
+
 export function wantsH22Layout(
   search: string,
   info: { firmwareVersion: string | null; fotaCompany?: string | null; fotaModule?: string | null },
@@ -440,7 +455,7 @@ export function wantsH22Layout(
   const values = new URLSearchParams(search).getAll("tester");
   return values.length === 1 && values[0] === "h22-layout" &&
     info.fotaCompany === H22_LAYOUT_ONLY.company && info.fotaModule === H22_LAYOUT_ONLY.chip &&
-    normalizeMaxVersion(info.firmwareVersion) === H22_LAYOUT_ONLY.fromVersions[0];
+    h22LayoutProfile(info.firmwareVersion) !== null;
 }
 
 /** Bound the entire pre-session check, including writes that never settle.
@@ -455,10 +470,12 @@ export async function inspectH22Layout(race: RaceClient, version: string | null)
     timer = setTimeout(() => reject(new Error("H22 layout check timed out. Please reconnect.")), 30_000);
   });
   try {
+    const profile = h22LayoutProfile(version);
+    if (!profile) throw new Error("Unsupported H22 diagnostic version.");
     const reading = await Promise.race([readMaxLayout(race, { signal }), deadline]);
     reading.bootHead = null;
-    const verdict = evaluateMaxLayout(reading, version, H22_LAYOUT_ONLY);
-    return summarizeMaxLayout(reading, verdict, H22_LAYOUT_ONLY);
+    const verdict = evaluateMaxLayout(reading, version, profile);
+    return summarizeMaxLayout(reading, verdict, profile);
   } catch (error) {
     controller.abort();
     void race.close().catch(() => {});
@@ -716,6 +733,9 @@ export function evaluateMaxLayout(
       const cm4 = header.records.find((r) => r.id === 2);
       const cm4Mover = target.movers.find((m) => m.dstAddress === flashOffset(cm4?.address ?? -1));
       if (cm4 && !cm4Mover) problems.push("no package mover writes the CM4 address");
+      if (cm4 && cm4Mover && target.project === "H22" && (cm4.size === 0 || cm4.size > cm4Mover.length)) {
+        problems.push("CM4 size is outside the H22 image area");
+      }
       ok = problems.length === 0;
       detail = ok
         ? `${header.records.length} partition records match (CM4 ${hex(flashOffset(cm4?.address ?? 0))}, ROFS 0x1EA000, NVDM 0x1E0000).`

@@ -298,6 +298,10 @@ export function describeSession(s: Session): DeviceView {
     fotaCompany: i.fotaCompany,
     fotaModule: i.fotaModule,
   });
+  // One model card can cover several chips. Prefer an explicit module ID
+  // from the connected hardware and strip board details such as _ENC+_L.
+  // This is descriptive only and never feeds firmware compatibility gates.
+  const chip = /^(AB15[5678]\d[A-Z0-9]{0,3})(?:_|$)/i.exec(i.fotaModule?.trim() ?? "")?.[1].toUpperCase();
   const build = i.buildInfo.find((x) => /\d{4}\/\d{2}\/\d{2}/.test(x)) ?? null;
   const singleUnit = Boolean(
     (s.settings.isAirPodsMax || model?.category === "max") &&
@@ -311,7 +315,7 @@ export function describeSession(s: Session): DeviceView {
     image: model?.image ?? "./buds/airpods-pro-3.png",
     iconSvg: model?.iconSvg ?? "./buds/airpods-pro.svg",
     chipIcon: model?.chipIcon ?? "./chips/flycc.png",
-    chipLabel: model?.chipLabel ?? "Airoha · YFY",
+    chipLabel: chip ? `Airoha ${chip} · YFY` : model?.chipLabel ?? "Airoha · YFY",
     firmware: i.firmwareVersion,
     sdk: i.sdkVersion?.replace("IoT_SDK_for_BT_Audio_", "") ?? null,
     buildDate: build ? build.slice(0, 10) : null,

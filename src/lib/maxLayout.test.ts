@@ -607,6 +607,27 @@ describe("H22 read-only diagnostic", () => {
     ]) expect(wantsH22Layout(search, { ...info, ...delta })).toBe(false);
   });
 
+  it.each([31, 33])("checks H22 build %i without adding an install target", async (build) => {
+    const version = `152.6.22.${build}`;
+    expect(wantsH22Layout(search, { ...info, firmwareVersion: version })).toBe(true);
+    expect(maxTesterTargetFromUrl(search)).toBeNull();
+    const check = async (size: number, headerBuild = build) => {
+      const { race, sent } = fakeRace(new Map([
+        [0, bootPage()], [MAX_IMAGE_HEADER_ADDR, imageHeader({
+          company: info.fotaCompany, version: [152, 6, 22, headerBuild],
+          records: DEFAULT_RECORDS.map((r) => r.id === 2 ? { ...r, size } : r),
+        })],
+      ]));
+      const summary = await inspectH22Layout(race, version);
+      expect(sent).toEqual([...Array(32).fill(RACE_CMD.STORAGE_PAGE_READ), RACE_CMD.FOTA_PARTITION_INFO]);
+      return summary;
+    };
+    expect(await check(0x11d300)).toMatchObject({ ok: true, target: `h22-${version}-layout` });
+    expect((await check(0)).ok).toBe(false);
+    expect((await check(0x11e001)).ok).toBe(false);
+    expect((await check(0x11d608, 131)).ok).toBe(false);
+  });
+
   it("only reads two pages of metadata and the live staging partition, then validates the report", async () => {
     const { race, sent } = fakeRace(new Map([
       [0, bootPage()], [MAX_IMAGE_HEADER_ADDR, imageHeader(header)],

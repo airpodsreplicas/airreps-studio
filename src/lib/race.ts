@@ -509,6 +509,15 @@ export class RaceClient {
     raw: Uint8Array,
     maskFrom?: number,
   ): void {
+    // A reply from the other bud carries its own RACE header after the
+    // destination. Mask flash contents on both links, retaining the command.
+    const inner = cmd === RACE_CMD.RELAY_PASS_TO_DST && raw.length >= 14 &&
+      (raw[8] === RACE_HEAD || raw[8] === RACE_HEAD_FOTA);
+    const pageCmd = inner ? raw[12] | (raw[13] << 8) : cmd;
+    if ((dir === "rx" && pageCmd === RACE_CMD.STORAGE_PAGE_READ) ||
+        (dir === "tx" && pageCmd === RACE_CMD.STORAGE_PAGE_PROGRAM)) {
+      maskFrom = inner ? 14 : 6;
+    }
     const entry: PacketLogEntry = {
       ts: Date.now(),
       dir,
@@ -523,16 +532,13 @@ export class RaceClient {
   }
 
   /**
-   * Where to mask an incoming storage or NVKEY reply, or undefined for other frames.
+   * Where to mask an incoming NVKEY reply, or undefined for other frames.
    * An NVKEY reply does not name its key, so it is
    * treated as private while any private read is still owed a reply on its channel, and
    * for the rest of the connection once a private read has gone unanswered: its reply
    * can arrive at any time after the read gave up.
    */
   private privateValueOffset(frame: RaceFrame): number | undefined {
-    // A storage read can contain arbitrary user data. Keep the command in logs,
-    // without changing the payload delivered to frame listeners.
-    if (frame.cmd === RACE_CMD.STORAGE_PAGE_READ) return 6;
     const key = nvkeyReplyChannel(frame);
     if (!key) return undefined;
     const ch = this.nvkeyChannels.get(key);
