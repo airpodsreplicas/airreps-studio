@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createDefaultBands, DEFAULT_FREQUENCIES } from "./peq";
+import { computeFrequencyResponse, createDefaultBands, DEFAULT_FREQUENCIES } from "./peq";
 import {
+  hasUsableMeasurements,
   LEVEL_MAX_DB,
   LEVEL_MIN_DB,
   MAX_BOOST_DB,
@@ -50,9 +51,17 @@ describe("staircase", () => {
     }
   });
 
-  it("stops at the ceiling for an inaudible tone and at the floor for a very quiet one", () => {
-    expect(runListener(0).threshold).toBe(LEVEL_MAX_DB);
+  it("reports 'not measured' for a tone never heard, and the floor for a very quiet one", () => {
+    const never = runListener(0);
+    expect(never.done).toBe(true);
+    expect(never.threshold).toBeNull();
     expect(runListener(-200).threshold).toBe(LEVEL_MIN_DB);
+  });
+
+  it("keeps a tone actually heard at the top level as a valid threshold", () => {
+    const s = runListener(LEVEL_MAX_DB, LEVEL_MAX_DB);
+    expect(s.done).toBe(true);
+    expect(s.threshold).toBe(LEVEL_MAX_DB);
   });
 
   it("ignores answers once done", () => {
@@ -106,6 +115,19 @@ describe("thresholds → curve", () => {
     const thr = recordThreshold(emptyThresholds(), { ear: "right", freq: 1000 }, -50);
     expect(thr.right[2]).toBe(-50);
     expect(thresholdsToCurve(thr).every((g) => g === 0)).toBe(true);
+    expect(hasUsableMeasurements(emptyThresholds())).toBe(false);
+    expect(hasUsableMeasurements(thr)).toBe(true);
+  });
+
+  it("gives unmeasured bands no boost instead of treating them as a loss", () => {
+    const left = typical();
+    const right = typical();
+    left[6] = null; // 6 kHz never heard in either ear
+    right[6] = null;
+    left[7] = null; // 8 kHz never heard in either ear
+    right[7] = null;
+    const curve = thresholdsToCurve({ left, right });
+    expect(curve.every((g) => g === 0)).toBe(true);
   });
 });
 
@@ -131,25 +153,51 @@ describe("layer", () => {
 
   it("uses the band's own frequency and enables a disabled band", () => {
     const base = createDefaultBands();
-    base[4] = { ...base[4], freq: 1000, gain: -4, enabled: false };
+    base[4] = { ...base[4], freq: 700, gain: -4, enabled: false };
     const out = applyTuningLayer(base, layer, 1);
     expect(out[4].enabled).toBe(true);
-    expect(out[4].gain).toBe(3);
+    expect(out[4].gain).toBe(2.5);
+  });
+
+  it("divides the boost among overlapping bands so it does not stack", () => {
+    const flatLayer = DEFAULT_FREQUENCIES.map(() => 5);
+    const base = createDefaultBands();
+    base[6] = { ...base[6], freq: 1000 }; // band 7 moved onto band 6's 1 kHz
+    const out = applyTuningLayer(base, flatLayer, 1);
+    expect(out[5].gain + out[6].gain).toBeCloseTo(5, 6);
+    // combined response at 1 kHz stays near the layer, not doubled
+    const stacked = base.map((b) => ({ ...b, gain: 5 }));
+    const at1k = computeFrequencyResponse(out, [1000])[0];
+    const reference = computeFrequencyResponse(
+      createDefaultBands().map((b) => ({ ...b, gain: 5 })),
+      [1000],
+    )[0];
+    expect(at1k).toBeLessThanOrEqual(reference + 0.5);
+    expect(computeFrequencyResponse(stacked, [1000])[0]).toBeGreaterThan(at1k + 3);
+    // spread-out bands keep the full layer each
+    expect(applyTuningLayer(createDefaultBands(), flatLayer, 1).every((b) => b.gain === 5)).toBe(true);
   });
 });
 
 describe("storage helpers", () => {
   it("keys per device without exposing identifiers", () => {
-    const a = deviceStorageId({ chipset: "yfy", serial: "ABC123XYZ", model: "A3047" });
+    const a = deviceStorageId({ chipset: "yfy", serial: "ABC123XYZ", model: "A3047" })!;
     const b = deviceStorageId({ chipset: "yfy", serial: "ZZZ999QQQ", model: "A3047" });
     expect(a).not.toBe(b);
     expect(a).toMatch(/^yfy-[0-9a-f]{8}$/);
     expect(a).not.toContain("ABC123XYZ");
-    expect(deviceStorageId({ chipset: "yfy", serial: "000000", model: "A3047" })).toBe(
-      deviceStorageId({ chipset: "yfy", serial: null, model: "A3047" }),
-    );
-    expect(deviceStorageId(null)).toBe("none");
     expect(tuningStorageKey(a)).toBe(`airreps.tuning.v1.${a}`);
+  });
+
+  it("prefers the address over a (possibly cloned) serial and never keys on the model", () => {
+    const addrA = deviceStorageId({ chipset: "huilian", address: "12:34:56:78:9A:BC", serial: "CLONED1" });
+    const addrB = deviceStorageId({ chipset: "huilian", address: "12:34:56:78:9A:BD", serial: "CLONED1" });
+    expect(addrA).not.toBe(addrB);
+    // model-only or placeholder identifiers: session only
+    expect(deviceStorageId({ chipset: "yfy", serial: null, model: "A3047" })).toBeNull();
+    expect(deviceStorageId({ chipset: "yfy", serial: "000000", model: "A3047" })).toBeNull();
+    expect(deviceStorageId({ chipset: "bluetrum", address: "00:00:00:00:00:00" })).toBeNull();
+    expect(deviceStorageId(null)).toBeNull();
   });
 
   it("round-trips and validates stored results", () => {

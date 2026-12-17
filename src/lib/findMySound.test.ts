@@ -5,6 +5,8 @@ import {
   SEARCH_RANGE_DB,
   SOUND_DIMS,
   answerRound,
+  audioFileFitsBudget,
+  wavDurationSec,
   createSearch,
   estimate,
   finalBands,
@@ -118,6 +120,28 @@ describe("loudness match", () => {
     const sub = loudnessOffsetDb(grid.map((f) => (f < 60 ? 6 : 0)), grid);
     const air = loudnessOffsetDb(grid.map((f) => (f > 6000 ? 6 : 0)), grid);
     expect(air).toBeGreaterThan(sub);
+  });
+
+  it("guards against files that would decode into too much PCM", () => {
+    const wav = (byteRate: number, format = 1) => {
+      const h = new Uint8Array(44);
+      const v = new DataView(h.buffer);
+      h.set([..."RIFF"].map((c) => c.charCodeAt(0)), 0);
+      h.set([..."WAVE"].map((c) => c.charCodeAt(0)), 8);
+      h.set([..."fmt "].map((c) => c.charCodeAt(0)), 12);
+      v.setUint32(16, 16, true);
+      v.setUint16(20, format, true);
+      v.setUint32(28, byteRate, true);
+      return h;
+    };
+    const cd = 44100 * 2 * 2;
+    const mb = 1024 * 1024;
+    expect(audioFileFitsBudget(5 * mb, new Uint8Array(16))).toBe(true);
+    expect(audioFileFitsBudget(40 * mb, new Uint8Array(16))).toBe(false); // big MP3/FLAC
+    expect(wavDurationSec(cd * 100, wav(cd))).toBeCloseTo(100, 6);
+    expect(audioFileFitsBudget(cd * 100, wav(cd))).toBe(true); // 100 s CD WAV (~17 MB)
+    expect(audioFileFitsBudget(cd * 600, wav(cd))).toBe(false); // 10 min WAV
+    expect(audioFileFitsBudget(cd * 100, wav(cd, 2))).toBe(false); // compressed WAV (ADPCM)
   });
 
   it("measures RMS", () => {

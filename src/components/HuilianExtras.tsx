@@ -495,8 +495,11 @@ export function HuilianEqCapsRetry({
  */
 export function HuilianCustomEqFlashPanel({
   onSelectCustom,
+  bands: curve,
 }: {
   onSelectCustom?: () => void;
+  /** The curve to save, as sent to the earbuds (e.g. with the Personal Tuning layer). Defaults to the stored EQ. */
+  bands?: HuilianCustomEqBand[];
 }) {
   const { act, pending, toast } = useSession();
   const { t } = useI18n();
@@ -571,7 +574,7 @@ export function HuilianCustomEqFlashPanel({
       "hlEqSaveFlash",
       async (s) => {
         if (s.chipset !== "huilian") throw new Error(t("extras.hlNeedsConnection"));
-        const bands = readStoredEqBands();
+        const bands = curve ?? readStoredEqBands();
         const res = await s.hl.saveCustomEq(
           { preGain, bands },
           { paramTypes: caps?.paramTypes },
@@ -691,8 +694,11 @@ export function HuilianCustomEqFlashPanel({
  */
 export function HuilianEqPresetPicker({
   allowCustom = true,
+  bands,
 }: {
   allowCustom?: boolean;
+  /** Curve for "Save to Flash"; defaults to the stored EQ. */
+  bands?: HuilianCustomEqBand[];
 }) {
   const { act, pending } = useSession();
   const { t } = useI18n();
@@ -737,6 +743,7 @@ export function HuilianEqPresetPicker({
               : t("hlEq.pickCustom")}
           </p>
           <HuilianCustomEqFlashPanel
+            bands={bands}
             onSelectCustom={() =>
               setPresets((p) =>
                 p ? { ...p, current: HUILIAN_EQ_CUSTOM_ID } : p,

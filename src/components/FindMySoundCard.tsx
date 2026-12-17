@@ -15,7 +15,13 @@ import {
   type SoundDim,
   type SoundSearch,
 } from "../lib/findMySound";
-import { AbPlayer, audioSupported, type AbSide } from "../lib/listeningAudio";
+import {
+  AbPlayer,
+  AudioFileTooLongError,
+  audioSupported,
+  measureLoudnessDb,
+  type AbSide,
+} from "../lib/listeningAudio";
 import { renderReferenceLoop } from "../lib/audioBench";
 import { cx, formatDb, formatHz } from "../util";
 import { errorMessage } from "../session";
@@ -24,7 +30,6 @@ import { useI18n, type MessageKey } from "../i18n";
 type SourceKind = "reference" | "file";
 type Phase = "setup" | "rounds" | "result";
 
-const MAX_FILE_BYTES = 60 * 1024 * 1024;
 const FLAT = createDefaultBands();
 
 const DIM_KEYS: Record<SoundDim, MessageKey> = {
@@ -40,6 +45,9 @@ export function FindMySoundCard({ onSave }: { onSave: (bands: EqBand[]) => void 
   const player = useRef<AbPlayer | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const refBuffer = useRef<AudioBuffer | null>(null);
+  /** The clip the current session plays. */
+  const activeBuffer = useRef<AudioBuffer | null>(null);
+  const flatLoudness = useRef(new WeakMap<AudioBuffer, Promise<number | null>>());
 
   const [kind, setKind] = useState<SourceKind>("reference");
   const [fileBuffer, setFileBuffer] = useState<AudioBuffer | null>(null);
@@ -59,19 +67,42 @@ export function FindMySoundCard({ onSave }: { onSave: (bands: EqBand[]) => void 
   const result = useMemo(() => finalBands(search), [search]);
 
   // Load the current round's variants (or the result vs. flat) into the two chains.
+  // Loudness: start from the spectral estimate, then refine by rendering a few seconds
+  // of the actual clip through each variant offline and matching K-weighted RMS.
   useEffect(() => {
     const p = player.current;
     if (!p) return;
+    let pair: [EqBand[], EqBand[]] | null = null;
     if (phase === "rounds" && plan) {
       const low = createDefaultBands(plan.lowGains);
       const high = createDefaultBands(plan.highGains);
-      const [a, b] = plan.aIsLow ? [low, high] : [high, low];
-      p.setVariant("a", a, loudnessMatchDb(a));
-      p.setVariant("b", b, loudnessMatchDb(b));
+      pair = plan.aIsLow ? [low, high] : [high, low];
     } else if (phase === "result") {
-      p.setVariant("a", result, loudnessMatchDb(result));
-      p.setVariant("b", FLAT, 0);
+      pair = [result, FLAT];
     }
+    if (!pair) return;
+    const [a, b] = pair;
+    p.setVariant("a", a, loudnessMatchDb(a));
+    p.setVariant("b", b, loudnessMatchDb(b));
+    const buf = activeBuffer.current;
+    if (!buf) return;
+    let live = true;
+    let flat = flatLoudness.current.get(buf);
+    if (!flat) {
+      flat = measureLoudnessDb(buf, FLAT);
+      flatLoudness.current.set(buf, flat);
+    }
+    void Promise.all([flat, measureLoudnessDb(buf, a), measureLoudnessDb(buf, b)])
+      .then(([ref, la, lb]) => {
+        if (!live || ref === null || la === null || lb === null) return;
+        const trim = (l: number) => Math.max(-12, Math.min(12, ref - l));
+        p.setVariant("a", a, trim(la));
+        p.setVariant("b", b, trim(lb));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
   }, [phase, plan, result]);
 
   const sourceOptions: SegOption<SourceKind>[] = [
@@ -115,6 +146,7 @@ export function FindMySoundCard({ onSave }: { onSave: (bands: EqBand[]) => void 
       if (!buf) throw new Error(t("fms.noSource"));
       const p = getPlayer();
       p.setBuffer(buf);
+      activeBuffer.current = buf;
       const s = createSearch(DEFAULT_ROUNDS);
       setSearch(s);
       setPlan(planRound(s));
@@ -207,19 +239,17 @@ export function FindMySoundCard({ onSave }: { onSave: (bands: EqBand[]) => void 
                   const file = e.target.files?.[0];
                   e.target.value = "";
                   if (!file) return;
-                  if (file.size > MAX_FILE_BYTES) {
-                    setError(t("fms.fileTooLarge"));
-                    return;
-                  }
                   setError(null);
                   setLoading(true);
                   try {
                     setFileBuffer(await getPlayer().decodeFile(file));
                     setFileName(file.name);
-                  } catch {
+                  } catch (err) {
                     setFileBuffer(null);
                     setFileName(null);
-                    setError(t("fms.decodeFailed"));
+                    setError(
+                      err instanceof AudioFileTooLongError ? t("fms.fileTooLarge") : t("fms.decodeFailed"),
+                    );
                   } finally {
                     setLoading(false);
                   }

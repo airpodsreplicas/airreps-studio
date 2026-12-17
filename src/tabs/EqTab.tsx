@@ -142,7 +142,8 @@ export function EqTab() {
 
   // Personal Tuning: a per-device boost layer summed into whatever curve is picked.
   const deviceId = useMemo(() => deviceStorageId(deviceParts(session)), [session]);
-  const [tuning, setTuning] = usePersonalTuning(deviceId);
+  const tuningScope = String(session?.id ?? "none");
+  const [tuning, setTuning, tuningPersisted] = usePersonalTuning(deviceId, tuningScope);
   const layerActive = Boolean(tuning?.enabled && tuning.amount > 0);
   /** What actually goes to the earbuds: the picked curve plus the personal layer. */
   const appliedBands = useMemo(
@@ -423,7 +424,13 @@ export function EqTab() {
       {/* Acoustic Sound Check & Audition Lab */}
       {/* Personal listening: hearing-based layer and A/B search for a personal curve */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <PersonalTuningCard tuning={tuning} onChange={setTuning} canTest={Boolean(session)} />
+        <PersonalTuningCard
+          tuning={tuning}
+          onChange={setTuning}
+          canTest={Boolean(session)}
+          persisted={tuningPersisted}
+          scope={tuningScope}
+        />
         <FindMySoundCard
           onSave={(b) => {
             const n = t("fms.presetName");
@@ -501,7 +508,7 @@ export function EqTab() {
             <>
               <div className="divider my-5" />
               {/* Custom and Save to Flash stay hidden until the capability read says yes. */}
-              <HuilianEqPresetPicker allowCustom={hlEq === "ready"} />
+              <HuilianEqPresetPicker allowCustom={hlEq === "ready"} bands={appliedBands} />
               <div className="eyebrow mb-2.5">{t("eq.builtInSoundPreset")}</div>
               <Segmented
                 label={t("eq.builtInSoundPreset")}
