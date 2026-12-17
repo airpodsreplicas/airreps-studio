@@ -459,7 +459,9 @@ export function EqTab() {
           onChange={setTuning}
           canTest={Boolean(session)}
           persisted={tuningPersisted}
-          scope={tuningScope}
+          // A storage-key change on the same connection (e.g. a serial write) also
+          // cancels a running test, so a result is never saved under a new scope.
+          scope={`${tuningScope}:${deviceId ?? "session"}`}
         />
         <FindMySoundCard
           onSave={(b) => {

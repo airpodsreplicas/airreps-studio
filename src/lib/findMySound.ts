@@ -205,7 +205,8 @@ export function loudnessMatchDb(bands: EqBand[], sampleRate = 48000): number {
 // ---------------------------------------------------------------------------
 
 /** Compressed files above this would decode into far too much PCM for a short test. */
-export const MAX_COMPRESSED_AUDIO_BYTES = 15 * 1024 * 1024;
+// ~6 min at 128 kbps: bounds decoded PCM to roughly 150 MB at 48 kHz stereo.
+export const MAX_COMPRESSED_AUDIO_BYTES = 6 * 1024 * 1024;
 /** Longest uncompressed WAV accepted (a little over 2 minutes). */
 export const MAX_WAV_SECONDS = 130;
 

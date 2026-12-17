@@ -26,10 +26,24 @@ import { useI18n } from "../i18n";
  * The Personal Tuning result for the connected earbuds. With a stable device id it is
  * persisted in localStorage; without one (`deviceId` null) it lives for `scope` only.
  */
+/**
+ * Session-only result for a pair without a stable id. Lives above the EQ tab's
+ * lifecycle so a tab change keeps it; replaced as soon as the connection changes.
+ */
+let sessionTuning: { scope: string; value: StoredTuning } | null = null;
+
 export function usePersonalTuning(deviceId: string | null, scope: string) {
   const key = deviceId ? tuningStorageKey(deviceId) : null;
   const id = key ?? `session:${scope}`;
-  const load = useCallback(() => (key ? parseStoredTuning(readStore(key)) : null), [key]);
+  const load = useCallback(
+    () =>
+      key
+        ? parseStoredTuning(readStore(key))
+        : sessionTuning?.scope === scope
+          ? sessionTuning.value
+          : null,
+    [key, scope],
+  );
   const [state, setState] = useState(() => ({ id, value: load() }));
   const value = state.id === id ? state.value : load();
   useEffect(() => {
@@ -39,8 +53,9 @@ export function usePersonalTuning(deviceId: string | null, scope: string) {
     (next: StoredTuning) => {
       setState({ id, value: next });
       if (key) writeStore(key, JSON.stringify(next));
+      else sessionTuning = { scope, value: next };
     },
-    [id, key],
+    [id, key, scope],
   );
   return [value, update, key !== null] as const;
 }

@@ -264,14 +264,14 @@ function offlineCtor(): OfflineCtor | null {
 }
 
 /**
- * K-weighted loudness (dB, mean square over all channels) of a few seconds from the
- * middle of `buffer`, played through `bands`. Rendered offline, so it reflects the
+ * K-weighted loudness (dB, mean square over all channels) of up to `seconds` from the
+ * middle of `buffer` (the whole cropped clip by default), played through `bands`. Rendered offline, so it reflects the
  * actual clip rather than an assumed spectrum. Null without OfflineAudioContext.
  */
 export async function measureLoudnessDb(
   buffer: AudioBuffer,
   bands: EqBand[],
-  seconds = 4,
+  seconds = 20,
 ): Promise<number | null> {
   const Ctor = offlineCtor();
   if (!Ctor) return null;
@@ -316,5 +316,8 @@ export async function measureLoudnessDb(
     for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
     n += d.length;
   }
-  return 10 * Math.log10(Math.max(1e-18, n > 0 ? sum / n : 0));
+  const ms = n > 0 ? sum / n : 0;
+  // Essentially silent (below about -80 dBFS): not a usable loudness reference.
+  if (!(ms > 1e-8)) return null;
+  return 10 * Math.log10(ms);
 }
