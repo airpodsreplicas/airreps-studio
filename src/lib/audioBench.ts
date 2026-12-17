@@ -280,6 +280,211 @@ const REF_PLUCK_HZ: ReadonlyArray<number | null> = [
   null, null, 880.0, null, 1046.5, null, 1174.66, null,
 ];
 
+/** Schedule one 16th-note step of the reference loop onto `bus` (works on live and offline contexts). */
+function scheduleReferenceStep(
+  ctx: BaseAudioContext,
+  loopBus: AudioNode,
+  stepIndex: number,
+  time: number,
+  hatNoiseBuffer: AudioBuffer | null,
+): void {
+    // --- 1) Sub & Warm Bass Pulse (32–125 Hz) ---
+    const bassHz = REF_BASS_HZ[stepIndex];
+    if (bassHz !== null) {
+      const subOsc = ctx.createOscillator();
+      const overtoneOsc = ctx.createOscillator();
+      const bassEnv = ctx.createGain();
+      const dur = REF_STEP_SEC * 2.6;
+
+      subOsc.type = "sine";
+      subOsc.frequency.setValueAtTime(bassHz, time);
+
+      overtoneOsc.type = "triangle";
+      overtoneOsc.frequency.setValueAtTime(bassHz * 2, time);
+
+      const overtoneGain = ctx.createGain();
+      overtoneGain.gain.value = 0.22;
+
+      bassEnv.gain.setValueAtTime(0.0001, time);
+      bassEnv.gain.linearRampToValueAtTime(0.36, time + 0.015);
+      bassEnv.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+      subOsc.connect(bassEnv);
+      overtoneOsc.connect(overtoneGain);
+      overtoneGain.connect(bassEnv);
+      bassEnv.connect(loopBus);
+
+      subOsc.start(time);
+      overtoneOsc.start(time);
+      subOsc.stop(time + dur + 0.03);
+      overtoneOsc.stop(time + dur + 0.03);
+    }
+
+    // Soft kick pulse on beats 1 and 3 (steps 0, 8, 16, 24) + subtle syncopation (14, 30)
+    if (stepIndex % 8 === 0 || stepIndex === 14 || stepIndex === 30) {
+      const kick = ctx.createOscillator();
+      const kickEnv = ctx.createGain();
+      const accent = stepIndex % 8 === 0 ? 0.42 : 0.24;
+      kick.type = "sine";
+      kick.frequency.setValueAtTime(118, time);
+      kick.frequency.exponentialRampToValueAtTime(42, time + 0.09);
+
+      kickEnv.gain.setValueAtTime(0.0001, time);
+      kickEnv.gain.linearRampToValueAtTime(accent, time + 0.006);
+      kickEnv.gain.exponentialRampToValueAtTime(0.0008, time + 0.19);
+
+      kick.connect(kickEnv);
+      kickEnv.connect(loopBus);
+      kick.start(time);
+      kick.stop(time + 0.21);
+    }
+
+    // --- 2) Lush Midrange Electric-Piano Chords (200 Hz – 2.5 kHz) ---
+    const chord = REF_CHORDS[stepIndex];
+    if (chord) {
+      const chordDur = REF_STEP_SEC * 7.6;
+      chord.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const env = ctx.createGain();
+        const pan = createPannerNode(ctx, (idx - 2) * 0.24, loopBus);
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, time);
+        osc2.type = "triangle";
+        osc2.frequency.setValueAtTime(freq * 2, time);
+
+        const hGain = ctx.createGain();
+        hGain.gain.value = 0.09;
+
+        env.gain.setValueAtTime(0.0001, time);
+        env.gain.linearRampToValueAtTime(0.085, time + 0.025);
+        env.gain.exponentialRampToValueAtTime(0.022, time + chordDur * 0.6);
+        env.gain.exponentialRampToValueAtTime(0.0006, time + chordDur);
+
+        osc.connect(env);
+        osc2.connect(hGain);
+        hGain.connect(env);
+        env.connect(pan);
+
+        osc.start(time);
+        osc2.start(time);
+        osc.stop(time + chordDur + 0.04);
+        osc2.stop(time + chordDur + 0.04);
+      });
+    }
+
+    // --- 3) Crisp Upper-Mid Bell Accent (1 kHz – 5 kHz) ---
+    const pluckHz = REF_PLUCK_HZ[stepIndex];
+    if (pluckHz !== null) {
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      const pan = createPannerNode(ctx, stepIndex % 4 === 2 ? 0.35 : -0.35, loopBus);
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(pluckHz, time);
+
+      env.gain.setValueAtTime(0.0001, time);
+      env.gain.linearRampToValueAtTime(0.075, time + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0006, time + 0.28);
+
+      osc.connect(env);
+      env.connect(pan);
+      osc.start(time);
+      osc.stop(time + 0.3);
+    }
+
+    // --- 4) Crisp Hi-Hat Shimmer (6 kHz – 16 kHz) ---
+    const isOpenHat = stepIndex % 8 === 6;
+    const isClosedHat = stepIndex % 2 === 0;
+    if ((isClosedHat || isOpenHat) && hatNoiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = hatNoiseBuffer;
+
+      const hatEnv = ctx.createGain();
+      const hatDur = isOpenHat ? 0.11 : 0.036;
+      const level = isOpenHat ? 0.14 : stepIndex % 4 === 2 ? 0.11 : 0.06;
+
+      hatEnv.gain.setValueAtTime(0.0001, time);
+      hatEnv.gain.linearRampToValueAtTime(level, time + 0.003);
+      hatEnv.gain.exponentialRampToValueAtTime(0.0006, time + hatDur);
+
+      const pan = createPannerNode(ctx, isOpenHat ? -0.22 : 0.22, loopBus);
+      if (typeof ctx.createBiquadFilter === "function") {
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = isOpenHat ? 7200 : 8800;
+        hp.Q.value = 0.8;
+        noise.connect(hp);
+        hp.connect(hatEnv);
+      } else {
+        noise.connect(hatEnv);
+      }
+      hatEnv.connect(pan);
+      noise.start(time);
+      noise.stop(time + hatDur + 0.02);
+    }
+
+    // Soft snappy rimshot on beats 2 and 4 (steps 4, 12, 20, 28)
+    if (stepIndex % 8 === 4 && hatNoiseBuffer) {
+      const snap = ctx.createBufferSource();
+      snap.buffer = hatNoiseBuffer;
+      const snapEnv = ctx.createGain();
+      snapEnv.gain.setValueAtTime(0.0001, time);
+      snapEnv.gain.linearRampToValueAtTime(0.11, time + 0.003);
+      snapEnv.gain.exponentialRampToValueAtTime(0.0008, time + 0.055);
+      if (typeof ctx.createBiquadFilter === "function") {
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 2100;
+        bp.Q.value = 1.6;
+        snap.connect(bp);
+        bp.connect(snapEnv);
+      } else {
+        snap.connect(snapEnv);
+      }
+      snapEnv.connect(loopBus);
+      snap.start(time);
+      snap.stop(time + 0.07);
+    }
+}
+
+function createPannerNode(ctx: BaseAudioContext, pan: number, dest: AudioNode): AudioNode {
+  if (typeof ctx.createStereoPanner === "function") {
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    panner.connect(dest);
+    return panner;
+  }
+  return dest;
+}
+
+/** Length in seconds of one pass of the reference loop. */
+export const REFERENCE_LOOP_SEC = REF_STEPS * REF_STEP_SEC;
+
+/**
+ * Render the reference loop into an AudioBuffer (stereo) so it can be replayed through
+ * other Web Audio graphs, e.g. the Find My Sound A/B comparison. Returns null without
+ * OfflineAudioContext support.
+ */
+export async function renderReferenceLoop(passes = 2, sampleRate = 44100): Promise<AudioBuffer | null> {
+  const g = globalThis as unknown as {
+    OfflineAudioContext?: new (channels: number, length: number, sampleRate: number) => OfflineAudioContext;
+  };
+  if (!g.OfflineAudioContext) return null;
+  const length = Math.round(REFERENCE_LOOP_SEC * passes * sampleRate);
+  const ctx = new g.OfflineAudioContext(2, length, sampleRate);
+  const bus = ctx.createGain();
+  bus.gain.value = 0.95;
+  bus.connect(ctx.destination);
+  const hatLen = Math.max(512, Math.floor(sampleRate * 0.14));
+  const hat = ctx.createBuffer(1, hatLen, sampleRate);
+  hat.getChannelData(0).set(generateWhiteNoiseSamples(hatLen, 0x7a75e1d));
+  for (let i = 0; i < REF_STEPS * passes; i++) {
+    scheduleReferenceStep(ctx, bus, i % REF_STEPS, i * REF_STEP_SEC, hat);
+  }
+  return ctx.startRendering();
+}
+
 export class AudioBench {
   private readonly createContextFn: (() => AudioContext) | null;
   private ctx: AudioContext | null = null;
@@ -987,166 +1192,8 @@ export class AudioBench {
     let nextNoteTime = now + 0.03;
     let cleaned = false;
 
-    const scheduleStep = (stepIndex: number, time: number) => {
-      // --- 1) Sub & Warm Bass Pulse (32–125 Hz) ---
-      const bassHz = REF_BASS_HZ[stepIndex];
-      if (bassHz !== null) {
-        const subOsc = ctx.createOscillator();
-        const overtoneOsc = ctx.createOscillator();
-        const bassEnv = ctx.createGain();
-        const dur = REF_STEP_SEC * 2.6;
-
-        subOsc.type = "sine";
-        subOsc.frequency.setValueAtTime(bassHz, time);
-
-        overtoneOsc.type = "triangle";
-        overtoneOsc.frequency.setValueAtTime(bassHz * 2, time);
-
-        const overtoneGain = ctx.createGain();
-        overtoneGain.gain.value = 0.22;
-
-        bassEnv.gain.setValueAtTime(0.0001, time);
-        bassEnv.gain.linearRampToValueAtTime(0.36, time + 0.015);
-        bassEnv.gain.exponentialRampToValueAtTime(0.001, time + dur);
-
-        subOsc.connect(bassEnv);
-        overtoneOsc.connect(overtoneGain);
-        overtoneGain.connect(bassEnv);
-        bassEnv.connect(loopBus);
-
-        subOsc.start(time);
-        overtoneOsc.start(time);
-        subOsc.stop(time + dur + 0.03);
-        overtoneOsc.stop(time + dur + 0.03);
-      }
-
-      // Soft kick pulse on beats 1 and 3 (steps 0, 8, 16, 24) + subtle syncopation (14, 30)
-      if (stepIndex % 8 === 0 || stepIndex === 14 || stepIndex === 30) {
-        const kick = ctx.createOscillator();
-        const kickEnv = ctx.createGain();
-        const accent = stepIndex % 8 === 0 ? 0.42 : 0.24;
-        kick.type = "sine";
-        kick.frequency.setValueAtTime(118, time);
-        kick.frequency.exponentialRampToValueAtTime(42, time + 0.09);
-
-        kickEnv.gain.setValueAtTime(0.0001, time);
-        kickEnv.gain.linearRampToValueAtTime(accent, time + 0.006);
-        kickEnv.gain.exponentialRampToValueAtTime(0.0008, time + 0.19);
-
-        kick.connect(kickEnv);
-        kickEnv.connect(loopBus);
-        kick.start(time);
-        kick.stop(time + 0.21);
-      }
-
-      // --- 2) Lush Midrange Electric-Piano Chords (200 Hz – 2.5 kHz) ---
-      const chord = REF_CHORDS[stepIndex];
-      if (chord) {
-        const chordDur = REF_STEP_SEC * 7.6;
-        chord.forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const osc2 = ctx.createOscillator();
-          const env = ctx.createGain();
-          const pan = this.createPanner(ctx, (idx - 2) * 0.24, loopBus);
-
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(freq, time);
-          osc2.type = "triangle";
-          osc2.frequency.setValueAtTime(freq * 2, time);
-
-          const hGain = ctx.createGain();
-          hGain.gain.value = 0.09;
-
-          env.gain.setValueAtTime(0.0001, time);
-          env.gain.linearRampToValueAtTime(0.085, time + 0.025);
-          env.gain.exponentialRampToValueAtTime(0.022, time + chordDur * 0.6);
-          env.gain.exponentialRampToValueAtTime(0.0006, time + chordDur);
-
-          osc.connect(env);
-          osc2.connect(hGain);
-          hGain.connect(env);
-          env.connect(pan);
-
-          osc.start(time);
-          osc2.start(time);
-          osc.stop(time + chordDur + 0.04);
-          osc2.stop(time + chordDur + 0.04);
-        });
-      }
-
-      // --- 3) Crisp Upper-Mid Bell Accent (1 kHz – 5 kHz) ---
-      const pluckHz = REF_PLUCK_HZ[stepIndex];
-      if (pluckHz !== null) {
-        const osc = ctx.createOscillator();
-        const env = ctx.createGain();
-        const pan = this.createPanner(ctx, stepIndex % 4 === 2 ? 0.35 : -0.35, loopBus);
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(pluckHz, time);
-
-        env.gain.setValueAtTime(0.0001, time);
-        env.gain.linearRampToValueAtTime(0.075, time + 0.008);
-        env.gain.exponentialRampToValueAtTime(0.0006, time + 0.28);
-
-        osc.connect(env);
-        env.connect(pan);
-        osc.start(time);
-        osc.stop(time + 0.3);
-      }
-
-      // --- 4) Crisp Hi-Hat Shimmer (6 kHz – 16 kHz) ---
-      const isOpenHat = stepIndex % 8 === 6;
-      const isClosedHat = stepIndex % 2 === 0;
-      if ((isClosedHat || isOpenHat) && this.hatNoiseBuffer) {
-        const noise = ctx.createBufferSource();
-        noise.buffer = this.hatNoiseBuffer;
-
-        const hatEnv = ctx.createGain();
-        const hatDur = isOpenHat ? 0.11 : 0.036;
-        const level = isOpenHat ? 0.14 : stepIndex % 4 === 2 ? 0.11 : 0.06;
-
-        hatEnv.gain.setValueAtTime(0.0001, time);
-        hatEnv.gain.linearRampToValueAtTime(level, time + 0.003);
-        hatEnv.gain.exponentialRampToValueAtTime(0.0006, time + hatDur);
-
-        const pan = this.createPanner(ctx, isOpenHat ? -0.22 : 0.22, loopBus);
-        if (typeof ctx.createBiquadFilter === "function") {
-          const hp = ctx.createBiquadFilter();
-          hp.type = "highpass";
-          hp.frequency.value = isOpenHat ? 7200 : 8800;
-          hp.Q.value = 0.8;
-          noise.connect(hp);
-          hp.connect(hatEnv);
-        } else {
-          noise.connect(hatEnv);
-        }
-        hatEnv.connect(pan);
-        noise.start(time);
-        noise.stop(time + hatDur + 0.02);
-      }
-
-      // Soft snappy rimshot on beats 2 and 4 (steps 4, 12, 20, 28)
-      if (stepIndex % 8 === 4 && this.hatNoiseBuffer) {
-        const snap = ctx.createBufferSource();
-        snap.buffer = this.hatNoiseBuffer;
-        const snapEnv = ctx.createGain();
-        snapEnv.gain.setValueAtTime(0.0001, time);
-        snapEnv.gain.linearRampToValueAtTime(0.11, time + 0.003);
-        snapEnv.gain.exponentialRampToValueAtTime(0.0008, time + 0.055);
-        if (typeof ctx.createBiquadFilter === "function") {
-          const bp = ctx.createBiquadFilter();
-          bp.type = "bandpass";
-          bp.frequency.value = 2100;
-          bp.Q.value = 1.6;
-          snap.connect(bp);
-          bp.connect(snapEnv);
-        } else {
-          snap.connect(snapEnv);
-        }
-        snapEnv.connect(loopBus);
-        snap.start(time);
-        snap.stop(time + 0.07);
-      }
-    };
+    const scheduleStep = (stepIndex: number, time: number) =>
+      scheduleReferenceStep(ctx, loopBus, stepIndex, time, this.hatNoiseBuffer);
 
     const scheduler = () => {
       if (cleaned) return;
