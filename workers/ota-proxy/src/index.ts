@@ -17,6 +17,12 @@
 
 import { connect } from "cloudflare:sockets";
 import { BULLSUPER_IP, bullSuperRequest, type ConnectFn } from "./bullsuperHttp";
+import {
+  extractLatestVersionFromFolder,
+  flyccKeyModule,
+  pickLatestFlyccTarget,
+  sameFlyccRelease,
+} from "./flyccTarget";
 
 interface WorkerEnv extends Env {
   STARFUN_AUTH_BODY?: string;
@@ -414,14 +420,6 @@ function resolveFlyccSpec(
   };
 }
 
-function extractLatestVersionFromFolder(folderName: string): string {
-  const shortName = folderName.endsWith("_fota")
-    ? folderName.slice(0, -"_fota".length)
-    : folderName;
-  const match = shortName.match(/(V\d+(?:\.\d+){2,3})$/i);
-  return match ? match[1] : shortName;
-}
-
 async function fetchFlyccReleaseNotes(
   relBase: string,
   targetFolder: string,
@@ -466,6 +464,7 @@ async function handleFlyccCheck(
   const companyParam = url.searchParams.get("company")?.trim() ?? "";
   const moduleParam = url.searchParams.get("module")?.trim() ?? "";
   const flashSize = url.searchParams.get("flashSize")?.trim().toUpperCase() ?? "4M";
+  const force = url.searchParams.get("force") === "1";
 
   const companyProjectMatch = companyParam.match(/^([A-Za-z]\d{2,4})(?:[_\s-]|$)/);
   const effectiveProjectParam =
@@ -610,6 +609,35 @@ async function handleFlyccCheck(
     }
   }
 
+  // Forced reinstall: an up-to-date device has no manifest key for its own
+  // version, so resolve the newest target folder for the requested branch.
+  // The same-version gate below is applied to every forced response, including
+  // an ordinary update mapping that appeared between the two checks.
+  let forcedReinstall = false;
+  if (force && matchedKey && companyParam) {
+    // The inherited exact-key lookup also tries a shortened module. For a
+    // forced reinstall, never advertise a row from a broader branch: verify
+    // the matched key's module or fall through to the strict selector.
+    const keyModule = flyccKeyModule(matchedKey, companyParam);
+    const lastUnderscore = moduleParam.lastIndexOf("_");
+    const suffix =
+      lastUnderscore >= 0 ? moduleParam.slice(lastUnderscore + 1) : "";
+    const modShort = /^[LR]\d*$/i.test(suffix)
+      ? moduleParam.slice(0, lastUnderscore)
+      : moduleParam;
+    if (keyModule !== moduleParam && keyModule !== modShort) {
+      matchedKey = null;
+      matchedTarget = null;
+    }
+  }
+  if (!matchedTarget && force) {
+    const latest = pickLatestFlyccTarget(entries, companyParam, moduleParam);
+    if (latest) {
+      matchedKey = latest.key;
+      matchedTarget = latest.value;
+    }
+  }
+
   if (!matchedTarget) {
     return jsonResponse(
       {
@@ -655,6 +683,35 @@ async function handleFlyccCheck(
     ? matchedTarget.slice(0, -"_fota".length)
     : matchedTarget;
   const latestVersion = extractLatestVersionFromFolder(matchedTarget);
+  if (force) {
+    const requestedVersion = extractFlyccVersionNumber(rawVersion);
+    const sameVersion = Boolean(
+      requestedVersion && sameFlyccRelease(latestVersion, requestedVersion),
+    );
+    if (!sameVersion) {
+      // A forced request must never hand back a different build. A non-force
+      // check keeps the normal update behavior.
+      return jsonResponse(
+        {
+          ok: true,
+          vendor: "flycc",
+          project: spec.project,
+          chip: spec.chip,
+          matchedKey,
+          currentVersion: rawVersion,
+          latestVersion,
+          isUpdateAvailable: false,
+          mode: spec.mode,
+          files: [],
+          releaseNotes: null,
+        },
+        200,
+        origin,
+        "public, max-age=120",
+      );
+    }
+    forcedReinstall = true;
+  }
   const folderPath = `${relBase}${matchedTarget}/`;
 
   const files: ProxyFileEntry[] = [];
@@ -723,7 +780,8 @@ async function handleFlyccCheck(
       matchedKey,
       currentVersion: rawVersion,
       latestVersion,
-      isUpdateAvailable: true,
+      isUpdateAvailable: !forcedReinstall,
+      ...(forcedReinstall ? { reinstallAvailable: true } : {}),
       mode: spec.mode,
       files,
       releaseNotes,

@@ -233,3 +233,71 @@ describe("/download?vendor=bullsuper over the socket", () => {
     expect(connectMock).not.toHaveBeenCalled();
   });
 });
+
+describe("/flycc/check force=1 same-version reinstall", () => {
+  const H25_MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
+<properties>
+  <entry key="H25_cc ultra max_AB1562AE_V31.6.25.12">H25_cc ultra max_AB1562AE_V310.6.25.13_fota</entry>
+  <entry key="H25_other_AB1562AE_V31.6.25.12">H25_other_AB1562AE_V310.6.25.15_fota</entry>
+</properties>`;
+
+  function stubManifest(xml: string) {
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.endsWith("/fota")) {
+        return new Response(xml, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    });
+  }
+
+  it("returns the L+R pair for force=1 when the installed H25 build matches (31.6.25.13 and 310.6.25.13)", async () => {
+    stubManifest(H25_MANIFEST);
+    for (const ver of ["31.6.25.13", "V310.6.25.13"]) {
+      const res = await call(
+        `/flycc/check?version=${encodeURIComponent(ver)}&chip=AB1562AE&project=H25&company=${encodeURIComponent("H25_cc ultra max")}&module=AB1562AE&force=1`,
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        ok: boolean;
+        isUpdateAvailable: boolean;
+        reinstallAvailable?: boolean;
+        latestVersion: string;
+        files: Array<{ role: string; filename: string }>;
+      };
+      expect(body.ok).toBe(true);
+      expect(body.isUpdateAvailable).toBe(false);
+      expect(body.reinstallAvailable).toBe(true);
+      expect(body.latestVersion).toBe("V310.6.25.13");
+      expect(body.files.map((f) => f.role)).toEqual(["left", "right"]);
+    }
+  });
+
+  it("returns no files under force=1 when the device runs an older version", async () => {
+    stubManifest(H25_MANIFEST);
+    const res = await call(
+      `/flycc/check?version=31.6.25.12&chip=AB1562AE&project=H25&company=${encodeURIComponent("H25_cc ultra max")}&module=AB1562AE&force=1`,
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      isUpdateAvailable: boolean;
+      reinstallAvailable?: boolean;
+      files: unknown[];
+    };
+    expect(body.isUpdateAvailable).toBe(false);
+    expect(body.reinstallAvailable).toBeUndefined();
+    expect(body.files).toEqual([]);
+  });
+
+  it("refuses force=1 when company is missing or does not match a branch", async () => {
+    stubManifest(H25_MANIFEST);
+    const noCompany = await call(
+      "/flycc/check?version=31.6.25.13&chip=AB1562AE&project=H25&force=1",
+    );
+    expect(((await noCompany.json()) as { files: unknown[] }).files).toEqual([]);
+
+    const wrongBranch = await call(
+      `/flycc/check?version=31.6.25.13&chip=AB1562AE&project=H25&company=${encodeURIComponent("H25_unknown")}&module=AB1562AE&force=1`,
+    );
+    expect(((await wrongBranch.json()) as { files: unknown[] }).files).toEqual([]);
+  });
+});
