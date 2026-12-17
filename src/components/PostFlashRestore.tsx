@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcw, X } from "lucide-react";
-import { asYfy, useSession } from "../session";
+import { asYfy, useSession, type Session } from "../session";
 import { restoreYfySettingsBackup } from "../lib/settingsBackup";
 import {
   clearPreFlashSettings,
@@ -8,6 +8,7 @@ import {
   loadPreFlashSettings,
   preFlashSettingsMatch,
   settingsResetReport,
+  type PreFlashSettings,
   type ResetGroup,
 } from "../lib/postFlashSettings";
 import { Button } from "./ui";
@@ -35,27 +36,45 @@ const GROUP_LABEL: Record<ResetGroup, MessageKey> = {
   multipoint: "postFlashRestore.group.multipoint",
 };
 
+/** Same-window signal: storage events only reach other tabs. */
+const OFFER_CHANGED = "studio:pre-flash-settings-changed";
+const announceOfferChanged = () => window.dispatchEvent(new Event(OFFER_CHANGED));
+
 /**
  * After a firmware update, the next time the same earbuds connect: names the settings
  * the update reset and restores the backup Studio took right before it, in one click.
- * Settings the new firmware does not offer are listed and skipped.
+ * Settings the new firmware does not offer are listed and skipped. Never shown on the
+ * connection that took the backup, nor in the demo, and nothing is written until the
+ * user clicks.
  */
 export function PostFlashRestore({ className }: { className?: string }) {
   const { session, act, pending, setSettings, patchInfo, toast, fotaLock } = useSession();
   const { t } = useI18n();
-  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
-  const yfy = session?.chipset === "yfy" ? session : null;
+  const [offerVersion, setOfferVersion] = useState(0);
+  const yfy = session?.chipset === "yfy" && session.kind !== "demo" ? session : null;
   // The connection as it is now, not as of this render: a restore must not report into
   // a session that replaced the one it ran on.
-  const sessionIdRef = useRef<number | null>(session?.id ?? null);
-  sessionIdRef.current = session?.id ?? null;
+  const sessionRef = useRef<Session | null>(session);
+  sessionRef.current = session;
+
+  // Another tab (storage event) or another offer in this one can save, replace or clear
+  // the backup: read it again whenever that happens.
+  useEffect(() => {
+    const refresh = () => setOfferVersion((v) => v + 1);
+    window.addEventListener("storage", refresh);
+    window.addEventListener(OFFER_CHANGED, refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener(OFFER_CHANGED, refresh);
+    };
+  }, []);
 
   const saved = useMemo(
     () => (yfy ? loadPreFlashSettings() : null),
-    // Read again for every new connection, and after a restore or dismissal.
-    [yfy?.id, dismissedAt],
+    // Read again for every new connection, after an update and when the store changes.
+    [yfy?.id, fotaLock, offerVersion],
   );
-  if (!yfy || fotaLock || !saved || !preFlashSettingsMatch(saved, yfy.info)) return null;
+  if (!yfy || fotaLock || !saved || !preFlashSettingsMatch(saved, yfy.info, yfy.id)) return null;
 
   const report = settingsResetReport(saved.snapshot, yfy.settings, yfy.info.bluetoothName);
   if (!hasResetSettings(report)) return null;
@@ -66,24 +85,51 @@ export function PostFlashRestore({ className }: { className?: string }) {
   ];
   const join = (list: string[]) => list.join(t("postFlashRestore.listSep"));
 
+  const shownSessionId = yfy.id;
+  /**
+   * The stored backup, only if it is still the one this offer shows and still belongs to
+   * the given connection (the one shown, a later one than the backup's, not the demo).
+   */
+  const stillOffered = (s: Session | null): PreFlashSettings | null => {
+    if (!s || s.chipset !== "yfy" || s.kind === "demo" || s.id !== shownSessionId) return null;
+    const current = loadPreFlashSettings();
+    if (!current || current.id !== saved.id) return null;
+    return preFlashSettingsMatch(current, s.info, s.id) ? current : null;
+  };
+  const offerChanged = () => {
+    toast({ tone: "info", title: t("postFlashRestore.offerChanged") });
+    announceOfferChanged();
+  };
+
   const dismiss = () => {
-    clearPreFlashSettings();
-    setDismissedAt(Date.now());
+    const current = stillOffered(sessionRef.current);
+    if (!current) {
+      offerChanged();
+      return;
+    }
+    clearPreFlashSettings(current);
+    announceOfferChanged();
   };
 
   const restore = async () => {
-    const sessionId = yfy.id;
+    if (!stillOffered(sessionRef.current)) {
+      offerChanged();
+      return;
+    }
     const res = await act(
       "postFlashRestore",
       (s) => {
+        // Checked again on the connection that will be written to, right before writing.
+        const current = stillOffered(s);
+        if (!current) throw new Error(t("postFlashRestore.offerChanged"));
         const y = asYfy(s);
-        return restoreYfySettingsBackup(saved.snapshot, y.yfy, y.race, y.peq, {
+        return restoreYfySettingsBackup(current.snapshot, y.yfy, y.race, y.peq, {
           restoreBluetoothName: report.name !== null,
         });
       },
       { errorTitle: t("postFlashRestore.restoreFailed") },
     );
-    if (!res || sessionIdRef.current !== sessionId) return;
+    if (!res || sessionRef.current?.id !== shownSessionId) return;
     setSettings(res.settings);
     if (res.bluetoothNameRestored) {
       patchInfo({ bluetoothName: res.bluetoothNameRestored, nameMismatch: false });
@@ -97,7 +143,9 @@ export function PostFlashRestore({ className }: { className?: string }) {
           ? res.failed.map((f) => `${f.item}: ${f.error}`).join(" · ")
           : undefined,
     });
-    if (res.failed.length === 0) dismiss();
+    // Clears only the backup that was restored, never one saved since.
+    if (res.failed.length === 0) clearPreFlashSettings(saved);
+    announceOfferChanged();
   };
 
   const busy = Boolean(pending.postFlashRestore || pending.backupRestore);

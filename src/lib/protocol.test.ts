@@ -943,7 +943,8 @@ describe("Airoha AB157x FOTA parser & flasher", () => {
     const expectedSuffix: Record<string, RegExp> = {
       "s865-865.10-ultra": /\.ULTRA\.v1\.7\.0$/,
       "s865-865.10-ultra-v150": /\.ULTRA\.v1\.5\.0$/,
-      "s705-705.59-ultra": /\.ULTRA(\.v\d+\.\d+\.\d+)?$/,
+      "s705-705.59-ultra": /\.ULTRA\.v1\.7\.0$/,
+      "s705-705.59-ultra-v150": /\.ULTRA\.v1\.5\.0$/,
       "s605-605.27-ultra": /\.ULTRA(\.v\d+\.\d+\.\d+)?$/,
       "s865-865.10-arcade": /\.ARCADE$/,
       "s865-865.10-patched": /\.PATCH$/,
@@ -1313,9 +1314,10 @@ describe("Browser read-only firmware dumper", () => {
     expect(bytes.length).toBe(512);
     expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("ROFS");
     expect(responses.length).toBe(2);
-    for (const f of responses) {
+    for (const [i, f] of responses.entries()) {
       expect(f.payload.length).toBe(8 + 256);
-      expect(f.payload[7]).toBe(0x00);
+      const view = new DataView(f.payload.buffer, f.payload.byteOffset, f.payload.byteLength);
+      expect(view.getUint32(4, true)).toBe(0x0046f000 + i * 256);
     }
     await race.close();
   });

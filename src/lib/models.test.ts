@@ -8,6 +8,7 @@ import { parseFotaPackage } from "./fota";
 import {
   COMMUNITY_FIRMWARES,
   SUPPORTED_MODELS,
+  S705_ULTRA_V170_BUILD,
   S865_ULTRA_V170_BUILD,
   WITHHELD_FIRMWARES,
   isWithheldFirmwareSha,
@@ -110,6 +111,7 @@ describe("firmware catalog honesty", () => {
       "s865-865.10-ultra",
       "s865-865.10-ultra-v150",
       "s705-705.59-ultra",
+      "s705-705.59-ultra-v150",
       "s605-605.27-ultra",
     ]) {
       expect(entry(id).advisories ?? [], id).not.toEqual(
@@ -202,21 +204,33 @@ describe("firmware catalog honesty", () => {
     }
   });
 
+  it("never recommends a build whose own advisory says it is unconfirmed on hardware", () => {
+    const unconfirmed = new Set(["emulationOnly", "icloudBetaUnconfirmed"]);
+    for (const fw of COMMUNITY_FIRMWARES) {
+      if (fw.advisories?.some((a) => unconfirmed.has(a))) {
+        expect(fw.recommended, fw.id).toBeFalsy();
+      }
+    }
+  });
+
   it("flags S605 ULTRA as emulation-only and lists its directional volume clicks", () => {
     const s605 = entry("s605-605.27-ultra");
     expect(s605.experimental).toBe(true);
     expect(s605.advisories).toContain("emulationOnly");
+    // A build nobody has flashed on hardware must not carry the "Recommended" badge or sit
+    // in the Recommended group above the official stock build.
+    expect(s605.recommended).toBeFalsy();
     expect(s605.notes).toMatch(/directional up\/down volume clicks/i);
     expect(s605.features).toContain("Directional up/down volume clicks");
     expect(s605.chimePreviews?.map((c) => c.label)).toEqual(
       expect.arrayContaining(["Volume click", "Volume max", "Volume min"]),
     );
-    // Same ROFS image as the S865 v1.5.0 and S705 ULTRA builds, so the same previews apply.
+    // Same ROFS image as the S865 v1.5.0 and S705 v1.5.0 ULTRA builds, so the same previews apply.
     expect(s605.activePartitions?.rofs?.sha256).toBe(
       entry("s865-865.10-ultra-v150").activePartitions?.rofs?.sha256,
     );
     expect(s605.activePartitions?.rofs?.sha256).toBe(
-      entry("s705-705.59-ultra").activePartitions?.rofs?.sha256,
+      entry("s705-705.59-ultra-v150").activePartitions?.rofs?.sha256,
     );
   });
 
@@ -234,6 +248,7 @@ describe("firmware catalog honesty", () => {
       "s865-865.10-ultra",
       "s865-865.10-ultra-v150",
       "s705-705.59-ultra",
+      "s705-705.59-ultra-v150",
       "s605-605.27-ultra",
     ]) {
       const text = catalogText(id);
@@ -291,7 +306,7 @@ describe("firmware catalog honesty", () => {
       expect(count("firmware.advisoryChimesAndNameOnly"), locale).toBe(6);
       expect(count("firmware.advisoryChimesOnly"), locale).toBe(7);
       expect(count("firmware.advisoryNameFixOnly"), locale).toBe(3);
-      expect(count("firmware.advisoryPreviousRelease"), locale).toBe(1);
+      expect(count("firmware.advisoryPreviousRelease"), locale).toBe(2);
     }
   });
 });
@@ -398,6 +413,58 @@ describe("ULTRA v1.7.0 for Pro 3 V7 TB, with v1.5.0 kept as the rollback", () =>
     expect(text).toMatch(/showed "unknown"[^\n]*Not confirmed/);
     // Flashing resets name and settings, pairing stays, and the rollback is named.
     expect(text).toMatch(/resets the earbuds' name and settings to defaults\. Pairing and iCloud keys stay/);
+    expect(text).toMatch(/go back to v1\.5\.0/);
+  });
+});
+
+describe("ULTRA v1.7.0 for Pro 2 V5.3 TB (S705), with v1.5.0 kept as the rollback", () => {
+  const fileSha256 = async (url: string) => {
+    const { createHash } = await import("node:crypto");
+    const rel = url.split("?")[0].replace(/^\.\//, "");
+    return createHash("sha256").update(fs.readFileSync(`public/${rel}`)).digest("hex");
+  };
+
+  it("pins S705 v1.7.0 by file, header, CM4 and ROFS hash, sharing the verified v1.7.0 ROFS", async () => {
+    const build = S705_ULTRA_V170_BUILD;
+    const v170 = entry("s705-705.59-ultra");
+    expect(v170.recommended).toBe(true);
+    expect(build.file).toMatch(/^V310\.1\.705\.59_ultra_v1\.7\.0.*_fota\.bin$/);
+    expect(build.file).not.toBe("V310.1.705.59_ultra_fota.bin");
+    expect(v170.bundledUrl).toBe(
+      `./firmware/${build.file}?v=${build.headerSha256.slice(0, 8)}`,
+    );
+    expect(await fileSha256(v170.bundledUrl!)).toBe(build.fileSha256);
+    const pkg = await parseFotaPackage(
+      new Uint8Array(fs.readFileSync(`public/firmware/${build.file}`)),
+    );
+    expect(pkg.sha256Valid).toBe(true);
+    expect(pkg.version).toBe("V310.1.705.59.ULTRA.v1.7.0");
+    expect(pkg.targetProject).toBe("S705");
+    expect(pkg.headerSha256).toBe(build.headerSha256);
+    expect(pkg.regionShas[1]).toBe(build.cm4Sha256);
+    expect(pkg.regionShas[3]).toBe(build.rofsSha256);
+    expect(build.rofsSha256).toBe(S865_ULTRA_V170_BUILD.rofsSha256);
+    expect(v170.sha256).toBe(build.headerSha256);
+    expect(v170.activePartitions?.cm4.sha256).toBe(build.cm4Sha256);
+    expect(v170.activePartitions?.rofs.sha256).toBe(build.rofsSha256);
+  });
+
+  it("keeps shipped S705 v1.5.0 unchanged as rollback and uses v1.7.0 chime previews", async () => {
+    const v150 = entry("s705-705.59-ultra-v150");
+    expect(v150.recommended).toBeFalsy();
+    expect(v150.advisories).toEqual(["previousRelease"]);
+    expect(v150.bundledUrl).toBe("./firmware/V310.1.705.59_ultra_fota.bin?v=bfbd4a7e");
+    expect(v150.sha256).toBe(
+      "bfbd4a7ef6f36d8b154837185b111bd355b777373b8f8baeba1098e98ddf1c18",
+    );
+    const pro2 = COMMUNITY_FIRMWARES.filter((f) => f.modelId === "pro2-v53-tb");
+    expect(pro2.filter((f) => f.recommended).map((f) => f.id)).toEqual([
+      "s705-705.59-ultra",
+    ]);
+    const v170 = entry("s705-705.59-ultra");
+    expect(v170.chimePreviews).toEqual(entry("s865-865.10-ultra").chimePreviews);
+    const text = catalogText("s705-705.59-ultra");
+    expect(text).not.toMatch(/case sound/i);
     expect(text).toMatch(/go back to v1\.5\.0/);
   });
 });

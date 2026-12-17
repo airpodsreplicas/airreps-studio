@@ -263,6 +263,19 @@ export type EndCallMode = 0 | 1;
 export type DigitalCrownDirection = 0 | 1;
 export type AncButtonMode = 0 | 1 | 2 | 3;
 export type FindMeTarget = "left" | "right" | "both";
+
+/** How long to wait for the 0x5B status of one `RACE_FIND_ME` request. */
+const FIND_ME_REPLY_MS = 1500;
+
+/** What `triggerFindMe` learned from the firmware. */
+export interface FindMeOutcome {
+  /** Targets whose reply carried status 0. */
+  acked: FindMeTarget[];
+  /** Every request sent, with the status byte of its reply (`null` = no reply). */
+  attempts: Array<{ target: FindMeTarget; status: number | null }>;
+  /** True when no request was answered at all (firmware that never replies). */
+  unconfirmed: boolean;
+}
 export type GyroCalStatus = "none" | "pass" | "fail" | "disconnected";
 
 /**
@@ -1512,17 +1525,98 @@ export class YfyDevice {
   }
 
   /**
-   * Trigger the Find My Earbuds alert chime (`RACE_FIND_ME = 0x2C01`: [blink, ring, target]).
+   * Send one `RACE_FIND_ME` (0x2C01) request and return the status byte of its 0x5B reply,
+   * or `null` when no reply arrives in time.
+   */
+  private async sendFindMe(
+    enable: boolean,
+    target: FindMeTarget,
+    blink: boolean,
+  ): Promise<number | null> {
+    try {
+      const resp = await this.race.request(
+        buildFindMeFrame(enable, target, blink),
+        (f) => f.cmd === 0x2c01 && f.type === RACE_TYPE_RESPONSE,
+        FIND_ME_REPLY_MS,
+      );
+      return resp.payload.length >= 1 ? resp.payload[0] : null;
+    } catch (err) {
+      // A missing reply is "no answer"; a failed write must still surface.
+      if (err instanceof Error && /timed out/i.test(err.message)) return null;
+      throw err;
+    }
+  }
+
+  /**
+   * Trigger (or stop) the Find My Earbuds alert (`RACE_FIND_ME = 0x2C01`: [blink, ring, target]).
    * Target mapping verified from FlyCC `AB158xDeviceControl.doSetFindMyBuds` & `MmiStageFindMe`:
    *   0 = left, 1 = right, 2 = both.
+   *
+   * The S865 firmware (stock V310.1.865.10 and ULTRA, byte-identical handler at 0x081F7834)
+   * answers every request with a 0x5B status and only rings when that status is 0:
+   *  - A target that is the connected bud's own side is applied locally, always.
+   *  - Any other target, including `both`, is first checked against an internal link state.
+   *    If that check fails the reply is status 1 and nothing rings, not even the connected bud.
+   * The app used to fire the frame and never read the reply, so that refusal was silent. This
+   * now reads the reply and, when `both` is refused, asks each bud on its own (the connected
+   * bud accepts its own side; the partner is reached through the relay when the firmware allows).
+   * `blink` defaults to `enable` so a start is [1, 1, target], what FlyCC's own Find My sends
+   * (behavior 3); the firmware relays [ring, blink] to the partner in swapped order, which is
+   * harmless when both are set. A stop is always best-effort and never throws on a refusal.
+   *
+   * Throws only when a bud explicitly refused every request on a start. A firmware that never
+   * answers is treated as sent, as before.
    */
   async triggerFindMe(
     enable: boolean,
     target: FindMeTarget = "both",
-    blink = false,
-  ): Promise<void> {
+    blink: boolean = enable,
+  ): Promise<FindMeOutcome> {
     this.assertVerified();
-    await this.race.sendRaw(buildFindMeFrame(enable, target, blink));
+    const attempts: FindMeOutcome["attempts"] = [];
+    const acked: FindMeTarget[] = [];
+    const ask = async (t: FindMeTarget): Promise<number | null> => {
+      const status = await this.sendFindMe(enable, t, blink);
+      attempts.push({ target: t, status });
+      if (status === 0) acked.push(t);
+      return status;
+    };
+
+    const first = await ask(target);
+    if (first === 0) return { acked, attempts, unconfirmed: false };
+    // `both` (or a single side) was refused or unanswered: try each bud on its own.
+    const rest: FindMeTarget[] =
+      target === "both" ? ["left", "right"] : [];
+    for (const t of rest) {
+      try {
+        await ask(t);
+      } catch (err) {
+        // If an earlier bud already accepted, preserve that partial success so callers
+        // still enable Stop and schedule cleanup rather than discarding the live ring.
+        if (acked.length > 0) {
+          attempts.push({ target: t, status: null });
+          break;
+        }
+        throw err;
+      }
+    }
+
+    if (acked.length > 0) return { acked, attempts, unconfirmed: false };
+    const refused = attempts.filter((a) => a.status !== null);
+    if (refused.length === 0) {
+      // No reply at all: an older build that never answers. Keep the fire-and-forget result.
+      return { acked, attempts, unconfirmed: true };
+    }
+    if (!enable) return { acked, attempts, unconfirmed: false };
+    const detail = attempts
+      .map(
+        (a) =>
+          `${a.target}: ${a.status === null ? "no reply" : `status 0x${a.status.toString(16)}`}`,
+      )
+      .join(", ");
+    throw new Error(
+      `The earbuds refused Find My (${detail}). Take both buds out of the case, make sure both are connected, then try again.`,
+    );
   }
 
   /**

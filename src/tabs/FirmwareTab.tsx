@@ -45,9 +45,11 @@ import {
   type FotaPackageInfo,
   type FotaProgress,
 } from "../lib/fota";
+import { detectHostOs } from "../lib/connectGuidance";
 import {
   assignLeftRightImages,
   deviceProjectForChipCheck,
+  isBleFlashOnIos,
   isPackageChipAccepted,
   planYfyFlash,
 } from "../lib/flashGates";
@@ -62,10 +64,26 @@ import {
   type FlyccOtaCheckResult,
 } from "../lib/otaClient";
 import { rememberIdentity } from "../lib/identityGuard";
-import { captureYfySettingsBackup } from "../lib/settingsBackup";
-import { savePreFlashSettings } from "../lib/postFlashSettings";
+import { capturePreFlashSettings, savePreFlashSettings } from "../lib/postFlashSettings";
 import { PostFlashRestore } from "../components/PostFlashRestore";
 import { identityCheckRunning } from "../identityCheckStore";
+import {
+  H23_OFFICIAL_50,
+  evaluateMaxLayout,
+  isOfficialMaxOverrideCandidate,
+  maxTesterTargetFromUrl,
+  officialMaxProxyPath,
+  pinnedMaxTargetFor,
+  readMaxLayout,
+  requiresMaxLayoutGuard,
+  summarizeMaxLayout,
+  verifyPinnedOfficialMaxPackage,
+  type MaxLayoutCheckId,
+  type MaxLayoutVerdict,
+  type OfficialMaxTarget,
+} from "../lib/maxLayout";
+import { rememberMaxLayout } from "../maxLayoutStore";
+import { openReport } from "../report/store";
 import {
   COMMUNITY_FIRMWARES,
   INFO_FIRMWARE_ADVISORIES,
@@ -85,6 +103,7 @@ import {
   type HuilianCatalogPackage,
 } from "../components/HuilianFotaCard";
 import { HrFotaCard, type HrCatalogPackage } from "../components/HrFotaCard";
+import { BluetrumFotaCard } from "../components/BluetrumFotaCard";
 import { SettingsBackupCard } from "../components/SettingsBackupCard";
 import { PostFlashChecklist } from "../components/PostFlashChecklist";
 import { buildDemoFotaPackage } from "../demoFota";
@@ -211,6 +230,200 @@ const ADVISORY_KEYS: Record<FirmwareAdvisory, MessageKey> = {
 };
 
 /** Known limits of a catalog build, always visible and never truncated. */
+const MAX_LAYOUT_CHECK_TITLES: Record<MaxLayoutCheckId, MessageKey> = {
+  "header-identity": "firmware.maxLayoutCheckHeaderIdentity",
+  "header-records": "firmware.maxLayoutCheckHeaderRecords",
+  "header-ext-table": "firmware.maxLayoutCheckExtTable",
+  "boot-config": "firmware.maxLayoutCheckBootConfig",
+  "fota-partition": "firmware.maxLayoutCheckFotaPartition",
+};
+
+/**
+ * Tester-only card. Two flavours, picked by the `?tester=` flag:
+ *  - `h23-50`: the vendor's official H23 152.6.23.50 for a 152.6.23.41 unit its manifest leaves out;
+ *  - `h23-50-ios27`: that same package with the one code byte the vendor changed in its newer
+ *    build (untested on hardware), for a .41 or a .50 unit.
+ * Read-only layout check first, then an explicit opt-in, then the download.
+ */
+export function MaxOverrideCard({
+  target = H23_OFFICIAL_50,
+  current,
+  locked,
+  checking,
+  verdict,
+  error,
+  optIn,
+  onOptIn,
+  downloading,
+  fetching,
+  onCheck,
+  onDownload,
+}: {
+  target?: OfficialMaxTarget;
+  current: string;
+  locked: boolean;
+  checking: boolean;
+  verdict: MaxLayoutVerdict | null;
+  error: string | null;
+  optIn: boolean;
+  onOptIn: (v: boolean) => void;
+  downloading: { label: string; loaded: number; total: number } | null;
+  fetching: boolean;
+  onCheck: () => void;
+  onDownload: () => void;
+}) {
+  const { t } = useI18n();
+  const passed = Boolean(verdict?.ok);
+  const modified = target.variant === "ios27-byte";
+  const titleKey = modified ? "firmware.maxCandidateTitle" : "firmware.maxOverrideTitle";
+  return (
+    <section
+      aria-label={t(titleKey, {
+        project: target.project,
+        version: target.toVersion,
+      })}
+      className="mt-4 rounded-xl border border-warn/35 bg-warn/[0.06] px-3.5 py-3 text-[12.5px]"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <FlaskConical size={14} className="flex-none text-warn" />
+        <div className="font-medium text-ink">
+          {t(titleKey, {
+            project: target.project,
+            version: target.toVersion,
+          })}
+        </div>
+        <span className="badge badge-warn">
+          {t(modified ? "firmware.maxCandidateBadge" : "firmware.maxOverrideBadge")}
+        </span>
+      </div>
+      <p className="mt-1.5 leading-relaxed text-ink-2">
+        {t(modified ? "firmware.maxCandidateIntro" : "firmware.maxOverrideIntro", {
+          current,
+          version: target.toVersion,
+        })}
+      </p>
+
+      <div className="mt-3 border-t border-line pt-3">
+        <div className="font-medium text-ink">{t("firmware.maxOverrideStep1")}</div>
+        <p className="mt-0.5 text-ink-3">{t("firmware.maxOverrideStep1Body")}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={verdict ? RefreshCw : ShieldCheck}
+            loading={checking}
+            disabled={locked || checking || Boolean(downloading)}
+            onClick={onCheck}
+          >
+            {checking ? t("firmware.maxOverrideChecking") : t("firmware.maxOverrideRunCheck")}
+          </Button>
+          {(verdict || error) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={ShieldAlert}
+              disabled={checking}
+              onClick={() =>
+                openReport({
+                  source: "firmware.max-layout",
+                  category: "firmware",
+                  message: verdict
+                    ? `Max layout check for ${target.id}: ${verdict.ok ? "passed" : "failed"}`
+                    : (error ?? undefined),
+                })
+              }
+            >
+              {t("firmware.maxOverrideSendReport")}
+            </Button>
+          )}
+        </div>
+        {error && (
+          <div className="notice notice-bad mt-2.5">
+            <TriangleAlert size={15} className="mt-0.5 flex-none" />
+            <span>{error}</span>
+          </div>
+        )}
+        {verdict && (
+          <>
+            <div
+              className={cx(
+                "mt-2.5 flex items-center gap-1.5 font-medium",
+                passed ? "text-ok" : "text-bad",
+              )}
+            >
+              {passed ? <CircleCheck size={14} /> : <TriangleAlert size={14} />}
+              {passed ? t("firmware.maxOverridePassed") : t("firmware.maxOverrideFailed")}
+            </div>
+            <ul className="mt-1 divide-y divide-line">
+              {verdict.checks.map((c) => (
+                <CheckItem
+                  key={c.id}
+                  ok={c.ok}
+                  title={t(MAX_LAYOUT_CHECK_TITLES[c.id])}
+                  detail={<span className="font-mono text-[11.5px]">{c.detail}</span>}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="mt-2 leading-relaxed text-ink-3">{t("firmware.maxOverrideReportHint")}</p>
+      </div>
+
+      <div className="mt-3 border-t border-line pt-3">
+        <div className="font-medium text-ink">{t("firmware.maxOverrideStep2")}</div>
+        <label
+          className={cx(
+            "mt-1.5 flex items-start gap-2.5 leading-relaxed",
+            passed ? "cursor-pointer text-ink-2" : "cursor-not-allowed text-ink-3",
+          )}
+        >
+          <input
+            type="checkbox"
+            className="mt-1 size-4 flex-none accent-[var(--color-warn)]"
+            checked={optIn}
+            disabled={!passed || locked}
+            onChange={(e) => onOptIn(e.target.checked)}
+          />
+          <span>
+            {t(modified ? "firmware.maxCandidateOptIn" : "firmware.maxOverrideOptIn", {
+              current,
+              version: target.toVersion,
+            })}
+          </span>
+        </label>
+      </div>
+
+      <div className="mt-3 border-t border-line pt-3">
+        <div className="font-medium text-ink">
+          {t(modified ? "firmware.maxCandidateStep3" : "firmware.maxOverrideStep3")}
+        </div>
+        <div className="mt-2">
+          <Button
+            size="sm"
+            variant="primary"
+            icon={CloudDownload}
+            loading={Boolean(downloading)}
+            disabled={!passed || !optIn || locked || fetching || Boolean(downloading)}
+            onClick={onDownload}
+          >
+            {downloading
+              ? t("firmware.downloading", {
+                  label: downloading.label,
+                  pct:
+                    downloading.total > 0
+                      ? ` ${Math.round((downloading.loaded / downloading.total) * 100)}%`
+                      : "…",
+                })
+              : t(modified ? "firmware.maxCandidateDownload" : "firmware.maxOverrideDownload", {
+                  version: target.toVersion,
+                })}
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function FirmwareAdvisories({
   advisories,
   className,
@@ -318,6 +531,15 @@ export function FirmwareTab() {
   } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [ack, setAck] = useState(false);
+  // Tester-only paths for H23 152.6.23.50: the vendor's official file on a .41 unit
+  // (`?tester=h23-50`), or the one-byte iOS 27 candidate on a .41 or .50 unit (`?tester=h23-50-ios27`).
+  const [maxTesterTarget] = useState<OfficialMaxTarget | null>(() =>
+    typeof window !== "undefined" ? maxTesterTargetFromUrl(window.location.search) : null,
+  );
+  const [layoutChecking, setLayoutChecking] = useState(false);
+  const [layoutResult, setLayoutResult] = useState<MaxLayoutVerdict | null>(null);
+  const [layoutError, setLayoutError] = useState<string | null>(null);
+  const [maxOptIn, setMaxOptIn] = useState(false);
   // Typed recovery confirmation for earbuds that cannot report their model.
   const [recoveryText, setRecoveryText] = useState("");
   const [modelFilter, setModelFilter] = useState<string>("all");
@@ -346,6 +568,7 @@ export function FirmwareTab() {
   const yfy = session?.chipset === "yfy" ? session : null;
   const huilian = session?.chipset === "huilian" ? session : null;
   const hr = session?.chipset === "hr" ? session : null;
+  const bluetrum = session?.chipset === "bluetrum" ? session : null;
   const info = yfy?.info ?? null;
   const view = session ? describeSession(session) : null;
   const urls = info?.firmwareVersion
@@ -364,7 +587,9 @@ export function FirmwareTab() {
       ? (connectedHrDeviceType ?? "HR (BullSuper)")
       : huilian
         ? (connectedHuilianProductMode ?? "Huilian")
-        : null);
+        : bluetrum
+          ? "Bluetrum"
+          : null);
   const catalogModels = Array.from(
     new Set(COMMUNITY_FIRMWARES.map((f) => f.modelId)),
   );
@@ -399,11 +624,11 @@ export function FirmwareTab() {
   );
   const busy = flash.phase === "flashing" || flash.phase === "committing";
   const locked = busy || flash.phase === "staged";
-  // HR and Huilian own their transfer state and publish it through the session.
+  // HR, Huilian and Bluetrum own their transfer state and publish it through the session.
   const catalogLocked = locked || fotaLock;
   useEffect(() => {
-    if (!huilian && !hr) setFotaLock(locked);
-  }, [huilian, hr, locked, setFotaLock]);
+    if (!huilian && !hr && !bluetrum) setFotaLock(locked);
+  }, [huilian, hr, bluetrum, locked, setFotaLock]);
   useEffect(() => () => setFotaLock(false), [setFotaLock]);
   // Link dropped while staged: the commit closure is dead, so release the lock with a clear message.
   const sessionId = session?.id ?? null;
@@ -420,7 +645,87 @@ export function FirmwareTab() {
     setHuilianCatalogPkg(null);
     // A recovery confirmation is for one device and one package, never carried over.
     setRecoveryText("");
+    // So is a layout check and the tester opt-in that rests on it.
+    setLayoutResult(null);
+    setLayoutError(null);
+    setLayoutChecking(false);
+    setMaxOptIn(false);
   }, [sessionId]);
+
+  const runMaxLayoutCheck = async () => {
+    if (!yfy || !maxTesterTarget || locked || layoutChecking) return;
+    if (identityCheckRunning()) {
+      toast({ tone: "info", title: t("firmware.maxOverrideCheckRunning") });
+      return;
+    }
+    setLayoutChecking(true);
+    setLayoutError(null);
+    setMaxOptIn(false);
+    try {
+      const reading = await readMaxLayout(yfy.race);
+      const verdict = evaluateMaxLayout(reading, yfy.info.firmwareVersion, maxTesterTarget);
+      rememberMaxLayout(yfy.id, summarizeMaxLayout(reading, verdict, maxTesterTarget));
+      setLayoutResult(verdict);
+    } catch (e) {
+      setLayoutResult(null);
+      setLayoutError(errorMessage(e));
+    } finally {
+      setLayoutChecking(false);
+    }
+  };
+
+  const downloadMaxOverride = async () => {
+    if (!layoutResult?.ok || !maxOptIn || !maxTesterTarget) return;
+    if (busy || fetching || otaDownloading) return;
+    const target = maxTesterTarget;
+    try {
+      setOtaDownloading({ label: target.fileName, loaded: 0, total: 0 });
+      const onProgress = (loaded: number, total: number) =>
+        setOtaDownloading({ label: target.fileName, loaded, total });
+      // The vendor's own file goes through Studio's OTA proxy, the route the official update
+      // uses. The tester build is served by Studio itself, like its other community builds.
+      const bytes =
+        target.variant === "official"
+          ? await downloadOtaBinary(officialMaxProxyPath(target), onProgress)
+          : await fetchWithProgress(target.bundledUrl ?? "", onProgress);
+      // Either way it must be exactly the pinned file before anything else touches it.
+      const problem = verifyPinnedOfficialMaxPackage(await parseFotaPackage(bytes), target);
+      if (problem) throw new Error(problem);
+      const parsed = await loadBytes(
+        new File([bytes], target.fileName, { type: "application/octet-stream" }),
+        bytes,
+        null,
+      );
+      if (parsed) {
+        toast({
+          tone: "success",
+          title: t(
+            target.variant === "official"
+              ? "firmware.maxOverrideLoaded"
+              : "firmware.maxCandidateLoaded",
+            { version: target.toVersion },
+          ),
+          body: t(
+            target.variant === "official"
+              ? "firmware.maxOverrideLoadedBody"
+              : "firmware.maxCandidateLoadedBody",
+          ),
+        });
+        window.setTimeout(
+          () => flashRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+          60,
+        );
+      }
+    } catch (e) {
+      toast({
+        tone: "error",
+        title: t("firmware.toastOfficialDownloadFailed"),
+        body: errorMessage(e),
+      });
+    } finally {
+      setOtaDownloading(null);
+    }
+  };
 
   const runFlyccOtaCheck = async () => {
     if (!yfy || !info?.firmwareVersion || locked || otaChecking) return;
@@ -979,10 +1284,18 @@ export function FirmwareTab() {
     fileName: file?.name ?? null,
     pkg,
     packageWithheld: isWithheldFirmwareSha(pkg?.headerSha256),
+    transport: yfy?.kind ?? null,
+    hostOs: detectHostOs(),
+  });
+  const bleOnIos = isBleFlashOnIos({
+    transport: yfy?.kind ?? null,
+    hostOs: detectHostOs(),
   });
   const flashPlanMessage = flashPlan.ok
     ? null
-    : flashPlan.refusal === "withheld-build"
+    : flashPlan.refusal === "ble-ios"
+      ? t("firmware.gateBleIos")
+      : flashPlan.refusal === "withheld-build"
       ? t("firmware.gateWithheldBuild")
       : flashPlan.refusal === "side-specific-file"
       ? t(
@@ -995,6 +1308,29 @@ export function FirmwareTab() {
         : flashPlan.refusal === "dual-cup-needs-partner"
           ? t("firmware.gateDualCupNeedsPartner")
           : t("firmware.gatePairNeedsPartner");
+  // H23 .50 outside the vendor's manifest (the official file on a .41 unit, or the one-byte
+  // iOS 27 candidate): tester session, layout check passed, explicit opt-in. Versions the
+  // manifest lists never need this. The package loaded must be the one the tester flag is for.
+  const maxOverrideCandidate =
+    maxTesterTarget !== null &&
+    isOfficialMaxOverrideCandidate(
+      {
+        testerEnabled: true,
+        isMaxHeadset,
+        project: connectedProject,
+        module: info?.fotaModule,
+        firmwareVersion: info?.firmwareVersion,
+      },
+      maxTesterTarget,
+    );
+  const guardTarget = pinnedMaxTargetFor(pkg);
+  const layoutGuardRequired = requiresMaxLayoutGuard(pkg, info?.firmwareVersion, guardTarget);
+  const layoutGuardOk =
+    !layoutGuardRequired ||
+    (maxOverrideCandidate &&
+      guardTarget?.id === maxTesterTarget?.id &&
+      maxOptIn &&
+      Boolean(layoutResult?.ok));
   const shaOk = Boolean(pkg?.sha256Valid);
   const catalogOk =
     !catalogEntry?.sha256 ||
@@ -1010,6 +1346,7 @@ export function FirmwareTab() {
     chipOk &&
     projectOk &&
     flashPlan.ok &&
+    layoutGuardOk &&
     shaOk &&
     catalogOk;
 
@@ -1065,28 +1402,12 @@ export function FirmwareTab() {
     // 865.10 installs reset the Bluetooth name (and some builds the serial);
     // remember them so the Identity tab can offer a one-click restore.
     rememberIdentity(yfy.info.bluetoothName ?? null, yfy.info.serial ?? null);
-    // The update also returns every setting to its default (Hey Siri / Voice Control
-    // included). Save them now so the next connection can name and restore what was reset.
-    // A failed read never blocks the update; the checklist then says to set them again.
+    // Snapshot the current session without adding any preflight reads. Publish
+    // the offer only after a successful firmware commit, never for a chime pack.
     settingsSavedRef.current = false;
-    if (!pkg || !isRofsOnlyFotaPackage(pkg)) {
-      setFlash({
-        phase: "flashing",
-        progress: { stage: "preflight", percent: 0, message: t("firmware.statusSavingSettings") },
-      });
-      try {
-        const snapshot = await captureYfySettingsBackup(yfy.yfy, yfy.race, yfy.peq, yfy.info);
-        savePreFlashSettings(snapshot, yfy.info);
-        settingsSavedRef.current = true;
-      } catch {
-        // Settings unreadable right now: carry on without the restore offer.
-      }
-      if (ctrl.signal.aborted) {
-        setFlash({ phase: "error", message: t("firmware.statusCancelled"), progress: null });
-        abortRef.current = null;
-        return;
-      }
-    }
+    const snapshot = yfy.kind !== "demo" && pkg && !isRofsOnlyFotaPackage(pkg)
+      ? capturePreFlashSettings(yfy.info, yfy.settings)
+      : null;
     try {
       const flashOpts = {
         signal: ctrl.signal,
@@ -1107,6 +1428,9 @@ export function FirmwareTab() {
       // The route was fixed by `planYfyFlash`. A refusal never gets here: `allOk` includes
       // `flashPlan.ok`, which is also what lets `flashPlan.route` type-check below.
       const peer = yfy.info.peer;
+      if (layoutGuardRequired && flashPlan.route !== "single-unit") {
+        throw new Error(t("firmware.maxLayoutNeedsTester"));
+      }
       // A two-cup headset reports one battery level; earbuds report one per bud.
       const pairBatteries = isMaxHeadset
         ? batteryBuds
@@ -1147,7 +1471,9 @@ export function FirmwareTab() {
                 {
                   ...flashOpts,
                   allowNonAB1571: true,
-                  singleProtocol: isDeviceAb1562 ? "ab1562" : "auto",
+                  singleProtocol: isDeviceAb1562 || layoutGuardRequired ? "ab1562" : "auto",
+                  // Read again inside the flasher, after the partition query and before any erase.
+                  ...(layoutGuardRequired && guardTarget ? { maxLayoutGuard: guardTarget } : {}),
                 },
               )
             : flashPlan.route === "same-image-both-buds"
@@ -1182,6 +1508,9 @@ export function FirmwareTab() {
         },
       });
       await commit();
+      if (snapshot) {
+        settingsSavedRef.current = savePreFlashSettings(snapshot, yfy.info, Date.now(), yfy.id);
+      }
       const rofsOnly = isRofsOnlyFotaPackage(pkg);
       const rofsSuffix = rofsOnly ? ` ${t("firmware.statusRofsNote")}` : "";
       setFlash({
@@ -1360,6 +1689,12 @@ export function FirmwareTab() {
         </div>
       )}
 
+      {bluetrum && (
+        <div ref={flashRef} className="scroll-mt-24">
+          <BluetrumFotaCard />
+        </div>
+      )}
+
       {huilian && (
         <div ref={flashRef} className="scroll-mt-24">
           <HuilianFotaCard
@@ -1422,6 +1757,27 @@ export function FirmwareTab() {
                     )}
                     <dt>{t("firmware.protocol")}</dt>
                     <dd>BullSuper AT · SPP 0x1101</dd>
+                  </>
+                ) : bluetrum ? (
+                  <>
+                    <dt>{t("firmware.chip")}</dt>
+                    <dd>{bluetrum.info.chipModel}</dd>
+                    {bluetrum.info.fotVersionCode !== null && (
+                      <>
+                        <dt>{t("firmware.otaVersion")}</dt>
+                        <dd>
+                          0x{bluetrum.info.fotVersionCode.toString(16).padStart(4, "0").toUpperCase()}
+                        </dd>
+                      </>
+                    )}
+                    <dt>{t("btFota.dualBudOta")}</dt>
+                    <dd>
+                      {bluetrum.info.fot?.superTws
+                        ? "FOT_SUPER_TWS"
+                        : t("common.notReported")}
+                    </dd>
+                    <dt>{t("firmware.protocol")}</dt>
+                    <dd>Bluetrum FOT · SPP 0x1101</dd>
                   </>
                 ) : (
                   <>
@@ -1550,6 +1906,23 @@ export function FirmwareTab() {
                         />
                       )}
                     </div>
+                  )}
+
+                  {maxOverrideCandidate && (
+                    <MaxOverrideCard
+                      target={maxTesterTarget ?? undefined}
+                      current={info.firmwareVersion}
+                      locked={locked}
+                      checking={layoutChecking}
+                      verdict={layoutResult}
+                      error={layoutError}
+                      optIn={maxOptIn}
+                      onOptIn={setMaxOptIn}
+                      downloading={otaDownloading}
+                      fetching={Boolean(fetching)}
+                      onCheck={() => void runMaxLayoutCheck()}
+                      onDownload={() => void downloadMaxOverride()}
+                    />
                   )}
                 </div>
               )}
@@ -1750,7 +2123,13 @@ export function FirmwareTab() {
                 </div>
               )}
 
-              {yfy?.kind === "webbluetooth" && (
+              {yfy?.kind === "webbluetooth" && bleOnIos && (
+                <div className="notice notice-warn mt-4 text-[12.5px]">
+                  <Bluetooth size={15} className="mt-0.5 flex-none" />
+                  <span>{t("firmware.gateBleIos")}</span>
+                </div>
+              )}
+              {yfy?.kind === "webbluetooth" && !bleOnIos && (
                 <div className="notice notice-warn mt-4 text-[12.5px]">
                   <Bluetooth size={15} className="mt-0.5 flex-none" />
                   <span>
@@ -1786,7 +2165,7 @@ export function FirmwareTab() {
           }
         >
           {catalogModels.length > 1 && (
-            <div className="mb-3.5 flex flex-wrap items-center gap-1.5 border-b border-line pb-3.5">
+            <div className="scroll-row mb-3.5 flex items-center gap-1.5 border-b border-line pb-3.5 sm:flex-wrap">
               <button
                 type="button"
                 onClick={() => setModelFilter("all")}
@@ -2118,7 +2497,7 @@ export function FirmwareTab() {
       )}
 
       {/* Flash workflow (Airoha / TigerBuilder) */}
-      {!huilian && !hr && (
+      {!huilian && !hr && !bluetrum && (
       <div ref={flashRef} className="scroll-mt-24">
         <Card
           icon={HardDriveDownload}
@@ -2443,6 +2822,14 @@ export function FirmwareTab() {
                                 t("firmware.projectMismatch"))
                   }
                 />
+                {bleOnIos && (
+                  <CheckItem
+                    ok={false}
+                    waiting={false}
+                    title={t("firmware.checkTransport")}
+                    detail={t("firmware.transportBleIosDetail")}
+                  />
+                )}
                 {(dualSideData || isDeviceAb1562 || flashPlan.dualCup) && (
                   <CheckItem
                     ok={Boolean(yfy) && Boolean(pkg) && flashPlan.ok}
@@ -2458,6 +2845,24 @@ export function FirmwareTab() {
                               ? t("firmware.sideLayoutPair")
                               : t("firmware.sideLayoutSingle")
                             : flashPlanMessage
+                    }
+                  />
+                )}
+                {layoutGuardRequired && (
+                  <CheckItem
+                    ok={layoutGuardOk}
+                    waiting={!yfy}
+                    title={t("firmware.checkMaxLayout", {
+                      version: (guardTarget ?? H23_OFFICIAL_50).toVersion,
+                    })}
+                    detail={
+                      !maxOverrideCandidate || guardTarget?.id !== maxTesterTarget?.id
+                        ? t("firmware.maxLayoutNeedsTester")
+                        : !layoutResult?.ok
+                          ? t("firmware.maxLayoutNeedsCheck")
+                          : !maxOptIn
+                            ? t("firmware.maxLayoutNeedsOptIn")
+                            : t("firmware.maxLayoutReady")
                     }
                   />
                 )}

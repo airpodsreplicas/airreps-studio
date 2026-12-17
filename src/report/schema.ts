@@ -27,7 +27,7 @@ export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
 export const REPORT_STATUSES = ["new", "triaged", "closed"] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
-export const REPORT_FAMILIES = ["yfy", "huilian", "hr"] as const;
+export const REPORT_FAMILIES = ["yfy", "huilian", "hr", "bluetrum"] as const;
 export type ReportFamily = (typeof REPORT_FAMILIES)[number];
 
 export const REPORT_TRANSPORTS = ["webserial", "webbluetooth", "bridge", "demo"] as const;
@@ -105,7 +105,7 @@ export interface ReportLogEntry {
   ago: number;
   kind: "packet" | "event" | "error";
   /** `packet`: which protocol produced the frame. */
-  proto?: "race" | "huilian" | "hr";
+  proto?: "race" | "huilian" | "hr" | "bluetrum";
   dir?: "tx" | "rx";
   /** Command id, e.g. `0x0A00`. */
   cmd?: string;
@@ -167,6 +167,42 @@ export interface ReportIdentityCheck {
   partner: ReportIdentityBud | null;
 }
 
+/** Result of the read-only AirPods Max flash-layout check, when it was run in this session. */
+export interface ReportMaxLayout {
+  /** Seconds between the check and the report. */
+  ranSecAgo: number;
+  /** Which official build the layout was compared with, e.g. `h23-152.6.23.50`. */
+  target: string;
+  ok: boolean;
+  checks: Array<{ id: string; ok: boolean; detail: string }>;
+  /** Flash offsets and lengths as hex strings. No identifiers. */
+  bootConfig: {
+    bootloader: { offset: string; size: string };
+    imageHeader: { offset: string; size: string };
+    fotaOffset: string;
+    recordIds: number[];
+  } | null;
+  /**
+   * Space-separated hex of the first bytes of flash 0. Present only when the boot
+   * configuration was not recognised; blank-checked and bounded (at most 256 bytes) on the
+   * device side, and run through the redactor like every other field.
+   */
+  bootHead: { hex: string; bytes: number; truncated: boolean } | null;
+  headerRecords: Array<{ id: number; address: string; size: string }> | null;
+  headerVersion: {
+    major: number;
+    minor: number;
+    project: number;
+    build: number;
+    date: string | null;
+    company: string;
+    module: string;
+  } | null;
+  headerExtTable: Array<{ id: number; offset: string; length: string }> | null;
+  fotaPartition: { storage: number; offset: string; length: string } | null;
+  readErrors: string[];
+}
+
 export interface ReportDiagnostics {
   app: {
     version: string;
@@ -201,6 +237,8 @@ export interface ReportDiagnostics {
   device: ReportDevice | null;
   /** Present only when the iPhone identity check was run on this connection. */
   identityCheck?: ReportIdentityCheck;
+  /** Present only when the Max flash-layout check was run on this connection. */
+  maxLayout?: ReportMaxLayout;
   settings: Record<string, JsonValue> | null;
   log: ReportLogEntry[];
   errors: ReportErrorEntry[];

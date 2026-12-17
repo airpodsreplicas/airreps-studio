@@ -21,6 +21,13 @@ import {
   RACE_HEAD_FOTA,
   toHex,
 } from "./race";
+import {
+  type OfficialMaxTarget,
+  evaluateMaxLayout,
+  flashOffset,
+  readMaxLayout,
+  verifyPinnedOfficialMaxPackage,
+} from "./maxLayout";
 
 export const FLYCC_AB157X_BASE_URL =
   "http://twsfota.198509.xyz/tws_fota_bin/AB157x/";
@@ -233,7 +240,7 @@ export function checkFotaProjectMatch(
 }
 
 export interface CatalogCompatibilityInput {
-  sessionChipset: "yfy" | "huilian" | "hr" | null;
+  sessionChipset: "yfy" | "huilian" | "hr" | "bluetrum" | null;
   connectedProject: string | null;
   /** Connected HR BullSuper `deviceType` (first 5 segments of `VER=`, e.g. `A5G_BY_G23_M03_EQ2`). */
   connectedHrDeviceType?: string | null;
@@ -243,6 +250,7 @@ export interface CatalogCompatibilityInput {
     | "airoha-yfy"
     | "airoha-hr"
     | "huilian"
+    | "bluetrum"
     | "unknown"
     | null
     | undefined;
@@ -299,6 +307,9 @@ export function isCatalogEntryCompatible(
       );
     }
     return true;
+  }
+  if (sessionChipset === "bluetrum") {
+    return entryChipset === "bluetrum";
   }
   if (entryChipset && entryChipset !== "airoha-yfy") {
     return false;
@@ -696,6 +707,14 @@ export interface FlashOptions {
    * returns the 2-byte `[0x00, 0x00]` zero-count reply).
    */
   singleProtocol?: "auto" | "ab1562" | "ab1568";
+  /**
+   * Install an official AB1561M Max build on a version the vendor's manifest does not list,
+   * only after the headset's own layout matches the package (see `maxLayout.ts`): the
+   * pinned package, the partition table at flash 0, the image header at 0x12000 and the
+   * FOTA staging partition. Checked after the partition query and before anything is
+   * erased; any mismatch or unreadable value refuses the flash. Single-unit AB1562 route only.
+   */
+  maxLayoutGuard?: OfficialMaxTarget;
 }
 
 /** Shared by every Airoha flasher: an unknown device project is a refusal. */
@@ -1886,6 +1905,31 @@ async function runSingle1562Fota(
     );
   }
 
+  const guard = options.maxLayoutGuard;
+  if (guard) {
+    const pkgProblem = verifyPinnedOfficialMaxPackage(pkg, guard);
+    if (pkgProblem) throw new Error(`${pkgProblem} Nothing was written.`);
+    onProgress({
+      stage: "query-partition",
+      percent: 4,
+      message: "Checking the headset's flash layout against the package (read-only)…",
+    });
+    const reading = await readMaxLayout(race, {
+      signal,
+      fotaPartition: { storage, offset: flashOffset(partStart), length: partLen },
+    });
+    const verdict = evaluateMaxLayout(reading, options.expectedDeviceVersion, guard);
+    if (!verdict.ok) {
+      const failed = verdict.checks
+        .filter((c) => !c.ok)
+        .map((c) => c.detail)
+        .join(" ");
+      throw new Error(
+        `Flash layout check failed, so ${guard.toVersion} was not installed. ${failed} Nothing was written.`,
+      );
+    }
+  }
+
   onProgress({
     stage: "start-transaction",
     percent: 5,
@@ -2330,6 +2374,11 @@ export async function flashSingleFota(
       (pkg.chipFamily === "AB1562" || versionIndicates1561M))
   ) {
     return runSingle1562Fota(race, fotaData, battery, options, pkg);
+  }
+  if (options.maxLayoutGuard) {
+    throw new Error(
+      "The flash-layout check only runs on the AB1561M single-unit route. Nothing was written.",
+    );
   }
 
   onProgress({

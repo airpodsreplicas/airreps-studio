@@ -17,7 +17,7 @@ import Network
 //
 // Listens strictly on loopback 127.0.0.1:47321 and checks Origin headers.
 
-let BRIDGE_VERSION = "1.10.4"
+let BRIDGE_VERSION = "1.12.3"
 let DEFAULT_PORT: UInt16 = 47321
 
 let AIROHA_GATT_SERVICE = CBUUID(string: "5052494D-2DAB-0341-6972-6F6861424C45")
@@ -42,6 +42,8 @@ struct BridgeDevice: Codable {
   let address: String?
   let detail: String
   let connected: Bool
+  let pnpVendorId: Int?
+  let pnpProductId: Int?
 }
 
 func isAllowedOrigin(_ origin: String?) -> Bool {
@@ -128,6 +130,19 @@ func collectServiceClassUUIDs(_ record: IOBluetoothSDPServiceRecord) -> [[UInt8]
   return result
 }
 
+func extractPnPIds(from records: [IOBluetoothSDPServiceRecord]) -> (vendorId: Int?, productId: Int?) {
+  for rec in records {
+    let uuids = collectServiceClassUUIDs(rec)
+    guard uuids.contains(where: { uuidMatchesShort($0, 0x1200) }) else { continue }
+    let vid = rec.getAttributeDataElement(0x0201)?.getNumberValue()?.intValue
+    let pid = rec.getAttributeDataElement(0x0202)?.getNumberValue()?.intValue
+    if vid != nil || pid != nil {
+      return (vid, pid)
+    }
+  }
+  return (nil, nil)
+}
+
 func classifySDPRecord(_ record: IOBluetoothSDPServiceRecord) -> (proto: String, label: String)? {
   let uuids = collectServiceClassUUIDs(record)
   let svcName = record.getServiceName() ?? ""
@@ -178,6 +193,7 @@ final class RFCOMMLink: NSObject, IOBluetoothRFCOMMChannelDelegate, ActiveLink {
   private let onClose: (String) -> Void
   private var opened = false
   private var closed = false
+  private var retriedAfterReset = false
   private var timeoutWork: DispatchWorkItem?
 
   init(
@@ -196,7 +212,12 @@ final class RFCOMMLink: NSObject, IOBluetoothRFCOMMChannelDelegate, ActiveLink {
   }
 
   func start() {
+    attemptOpen(timeoutSec: 4.0)
+  }
+
+  private func attemptOpen(timeoutSec: Double) {
     DispatchQueue.main.async {
+      guard !self.opened && !self.closed else { return }
       var ch: IOBluetoothRFCOMMChannel?
       let status = self.device.openRFCOMMChannelAsync(&ch, withChannelID: self.channelID, delegate: self)
       if status != kIOReturnSuccess || ch == nil {
@@ -210,6 +231,22 @@ final class RFCOMMLink: NSObject, IOBluetoothRFCOMMChannelDelegate, ActiveLink {
       self.channel = ch
       let work = DispatchWorkItem { [weak self] in
         guard let self = self, !self.opened, !self.closed else { return }
+        // Idle ACL links on macOS (e.g. Bluetrum SPP ch 1) can stall RFCOMM SABM until
+        // the ACL is cycled once. Refresh the connection once before giving up.
+        if !self.retriedAfterReset {
+          self.retriedAfterReset = true
+          self.channel?.setDelegate(nil)
+          self.channel?.close()
+          self.channel = nil
+          fputs("[bridge] RFCOMM ch \(self.channelID) stalled; refreshing ACL once and retrying...\n", stderr)
+          _ = self.device.closeConnection()
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self = self, !self.opened, !self.closed else { return }
+            _ = self.device.openConnection()
+            self.attemptOpen(timeoutSec: 6.0)
+          }
+          return
+        }
         self.closed = true
         self.channel?.setDelegate(nil)
         self.channel?.close()
@@ -221,7 +258,7 @@ final class RFCOMMLink: NSObject, IOBluetoothRFCOMMChannelDelegate, ActiveLink {
         )))
       }
       self.timeoutWork = work
-      DispatchQueue.main.asyncAfter(deadline: .now() + 8.0, execute: work)
+      DispatchQueue.main.asyncAfter(deadline: .now() + timeoutSec, execute: work)
     }
   }
 
@@ -368,7 +405,9 @@ final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         channel: nil,
         address: p.identifier.uuidString,
         detail: "CoreBluetooth BLE GATT (Airoha RACE)",
-        connected: true
+        connected: true,
+        pnpVendorId: nil,
+        pnpProductId: nil
       ))
     }
     let huilian = central.retrieveConnectedPeripherals(withServices: [HUILIAN_GATT_SERVICE])
@@ -382,7 +421,9 @@ final class BLEManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         channel: nil,
         address: p.identifier.uuidString,
         detail: "CoreBluetooth BLE GATT (Huilian StarFun)",
-        connected: true
+        connected: true,
+        pnpVendorId: nil,
+        pnpProductId: nil
       ))
     }
     return out
@@ -648,6 +689,7 @@ func listAllDevices(completion: @escaping ([BridgeDevice]) -> Void) {
           }
         }
 
+        let pnp = extractPnPIds(from: records)
         for rec in records {
           guard let cls = classifySDPRecord(rec) else { continue }
           guard let ch = extractRFCOMMChannelFromRawSDP(rec) else { continue }
@@ -663,7 +705,9 @@ func listAllDevices(completion: @escaping ([BridgeDevice]) -> Void) {
               channel: Int(ch),
               address: addr,
               detail: "IOBluetooth RFCOMM ch \(ch) (\(cls.label))",
-              connected: true
+              connected: true,
+              pnpVendorId: pnp.vendorId,
+              pnpProductId: pnp.productId
             ))
           }
         }
@@ -857,7 +901,8 @@ final class ClientSession {
         onOpen: { [weak self] res in
           switch res {
           case .success(let mtu):
-            self?.sendJSON([
+            let pnp = extractPnPIds(from: (dev.services as? [IOBluetoothSDPServiceRecord]) ?? [])
+            var payload: [String: Any] = [
               "type": "opened",
               "id": id,
               "name": dev.name ?? addr,
@@ -865,7 +910,10 @@ final class ClientSession {
               "protocol": proto,
               "channel": Int(chNum),
               "mtu": mtu,
-            ])
+            ]
+            if let vid = pnp.vendorId { payload["pnpVendorId"] = vid }
+            if let pid = pnp.productId { payload["pnpProductId"] = pid }
+            self?.sendJSON(payload)
           case .failure(let err):
             self?.activeLink = nil
             self?.sendJSON(["type": "error", "message": err.localizedDescription])

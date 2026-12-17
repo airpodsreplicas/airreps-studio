@@ -22,6 +22,7 @@ import {
 import {
   DemoTransport,
   WebBluetoothRaceTransport,
+  type BleScanMode,
   WebSerialTransport,
   checkWebBluetoothSupport,
   checkWebSerialSupport,
@@ -47,6 +48,15 @@ import {
   type HrDeviceInfo,
   type HrSettings,
 } from "./lib/hr";
+import {
+  BluetrumClient,
+  BluetrumDemoTransport,
+  tryReadBluetrumBleDeviceInfo,
+  type BluetrumDeviceInfo,
+  type BluetrumSettings,
+} from "./lib/bluetrum";
+import { inspectH22Layout, wantsH22Layout } from "./lib/maxLayout";
+import { rememberMaxLayout } from "./maxLayoutStore";
 import { PeqController, detectPeqChipFamily } from "./lib/peq";
 import {
   ConnectError,
@@ -76,13 +86,14 @@ export const TAB_IDS: TabId[] = [
 /** The four friendly tabs shown in the main tab bar. */
 export const MAIN_TAB_IDS: TabId[] = ["controls", "eq", "identity", "firmware"];
 
-export type Chipset = "yfy" | "huilian" | "hr";
+export type Chipset = "yfy" | "huilian" | "hr" | "bluetrum";
 export type ConnectTarget = "airoha" | "spp" | "ble" | "bridge";
 export type DemoProfile =
   | DemoFirmwareProfile
   | "huilian-377h3"
   | "huilian-presets-only"
-  | "hr-v53";
+  | "hr-v53"
+  | "bluetrum-pro3-se";
 
 /**
  * Parse `?demo=...` from the URL query string for direct QA / recording access
@@ -109,6 +120,15 @@ export function parseDemoQuery(search: string): DemoProfile | null {
   }
   if (v === "hr" || v === "bullsuper" || v === "hr-v53") {
     return "hr-v53";
+  }
+  if (
+    v === "bluetrum" ||
+    v === "pro3-se" ||
+    v === "pro3se" ||
+    v === "xiaobai" ||
+    v === "bluetrum-pro3-se"
+  ) {
+    return "bluetrum-pro3-se";
   }
   if (v === "865.10") return "865.10";
   if (v === "865.10-patched" || v === "patched") return "865.10-patched";
@@ -150,10 +170,23 @@ export interface HrSession extends SessionBase {
   settings: HrSettings;
 }
 
-export type Session = YfySession | HuilianSession | HrSession;
+export interface BluetrumSession extends SessionBase {
+  chipset: "bluetrum";
+  bt: BluetrumClient;
+  info: BluetrumDeviceInfo;
+  settings: BluetrumSettings;
+}
 
-/** Packet log line — RACE, Huilian 0xC0, and HR AT frames share one console. */
-export type LogEntry = PacketLogEntry & { proto: "race" | "huilian" | "hr" };
+export type Session =
+  | YfySession
+  | HuilianSession
+  | HrSession
+  | BluetrumSession;
+
+/** Packet log line — RACE, Huilian 0xC0, HR AT, and Bluetrum SPP frames share one console. */
+export type LogEntry = PacketLogEntry & {
+  proto: "race" | "huilian" | "hr" | "bluetrum";
+};
 
 export type ToastTone = "success" | "error" | "info" | "warning";
 export interface Toast {
@@ -183,6 +216,18 @@ export interface ConnectFailure {
   reason: ConnectFailureReason;
   /** Raw technical error text; empty for a dismissed picker. */
   detail: string;
+  /** Web Bluetooth only: whether the device list was filtered to earbuds. */
+  bleScan?: BleScanMode;
+}
+
+/**
+ * The device list a plain "Connect via BLE" opens. Phones start with the list filtered
+ * to earbuds, because an unfiltered Bluefy or Android list shows every speaker, phone
+ * and genuine AirPods in range; computers keep the full list (Bluetooth there is the
+ * fallback path, and its users already know the earbuds' name).
+ */
+export function defaultBleScan(os: HostEnv["os"]): BleScanMode {
+  return os === "ios" || os === "android" ? "filtered" : "all";
 }
 
 interface SessionContextValue {
@@ -207,6 +252,8 @@ interface SessionContextValue {
       target?: ConnectTarget;
       profile?: DemoProfile;
       bridgeDeviceId?: string;
+      /** Web Bluetooth: filtered or full device list. Defaults to `defaultBleScan()`. */
+      bleScan?: BleScanMode;
     },
   ): Promise<void>;
   disconnect(): Promise<void>;
@@ -216,9 +263,12 @@ interface SessionContextValue {
   patchHlSettings(patch: Partial<HuilianSettings>): void;
   /** Merge HR settings after a confirmed write (no-op on non-HR sessions). */
   patchHrSettings(patch: Partial<HrSettings>): void;
+  /** Merge Bluetrum settings after a confirmed write (no-op on non-Bluetrum sessions). */
+  patchBluetrumSettings(patch: Partial<BluetrumSettings>): void;
   patchInfo(patch: Partial<DeviceInfo>): void;
   patchHlInfo(patch: Partial<HuilianDeviceInfo>): void;
   patchHrInfo(patch: Partial<HrDeviceInfo>): void;
+  patchBluetrumInfo(patch: Partial<BluetrumDeviceInfo>): void;
   refreshBattery(): Promise<void>;
   pending: Record<string, boolean>;
   act<T>(
@@ -353,6 +403,7 @@ const CHIPSET_NAME: Record<Chipset, string> = {
   yfy: "TigerBuilder (Airoha)",
   huilian: "Huilian (StarFun)",
   hr: "HR (BullSuper)",
+  bluetrum: "Bluetrum",
 };
 
 /** Narrow a session to TigerBuilder / Airoha YFY, or throw a friendly error. */
@@ -377,6 +428,14 @@ export function asHl(s: Session): HuilianSession {
 export function asHr(s: Session): HrSession {
   if (s.chipset !== "hr") {
     throw new Error("This control needs an HR (BullSuper) connection.");
+  }
+  return s;
+}
+
+/** Narrow a session to Bluetrum SPP, or throw a friendly error. */
+export function asBluetrum(s: Session): BluetrumSession {
+  if (s.chipset !== "bluetrum") {
+    throw new Error("This control needs a Bluetrum connection.");
   }
   return s;
 }
@@ -438,7 +497,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const isFotaLocked = useCallback(() => fotaLockRef.current, []);
   const [lastChipset, setLastChipset] = useState<Chipset | null>(() => {
     const v = readStore("airreps.chipset");
-    return v === "huilian" || v === "yfy" || v === "hr" ? v : null;
+    return v === "huilian" || v === "yfy" || v === "hr" || v === "bluetrum"
+      ? v
+      : null;
   });
 
   const setTab = useCallback((t: TabId) => {
@@ -498,8 +559,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         target?: ConnectTarget;
         profile?: DemoProfile;
         bridgeDeviceId?: string;
+        bleScan?: BleScanMode;
       } = {},
     ) => {
+      const bleScan = opts.bleScan ?? defaultBleScan(host.os);
       if (sessionRef.current || connecting) return;
       const profile: DemoProfile = opts.profile ?? "865.8";
       const target: ConnectTarget =
@@ -514,7 +577,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setBridgeDevices([]);
       }
       setConnecting(kind === "demo" ? "demo" : target);
-      reportLog.event("connect.start", kind === "demo" ? `demo ${profile}` : `${kind} ${target}`);
+      reportLog.event(
+        "connect.start",
+        kind === "demo"
+          ? `demo ${profile}`
+          : kind === "webbluetooth"
+            ? `${kind} ${target} (${bleScan} list)`
+            : `${kind} ${target}`,
+      );
       let closer: (() => Promise<void>) | null = null;
       // True once a transport is open, so a later failure is a handshake failure.
       let linkOpened = false;
@@ -582,6 +652,50 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           };
         };
 
+        /** Run the Bluetrum SPP (`EQ?#` + `ANC?` + `aec?` + `DR?#`) handshake over `transport`. */
+        const openBluetrum = async (
+          transport: ByteTransport,
+          name: string,
+          pnpHint?: { vendorId?: number | null; productId?: number | null; modelNumber?: string | null },
+        ): Promise<BluetrumSession> => {
+          const bt = new BluetrumClient(transport);
+          bt.onLog((e) =>
+            pushLog({
+              ts: e.ts,
+              dir: e.dir === "TX" ? "tx" : "rx",
+              cmd: 0x4551,
+              type: 0,
+              hex: e.hex,
+              proto: "bluetrum",
+            }),
+          );
+          const { info, settings } = await bt.handshakeAndRead();
+          let appleProductId: number | null =
+            pnpHint && (pnpHint.vendorId === undefined || pnpHint.vendorId === null || pnpHint.vendorId === 0x004c)
+              ? (pnpHint.productId ?? null)
+              : null;
+          let modelNumber: string | null = pnpHint?.modelNumber ?? null;
+          // On Web Serial (no SDP PnP), silently check already-permitted BLE 0x180A devices (zero prompts).
+          if (appleProductId === null && modelNumber === null && kind === "webserial") {
+            const bleInfo = await tryReadBluetrumBleDeviceInfo(700);
+            if (!transport.connected) {
+              throw new Error("Bluetooth SPP disconnected during handshake.");
+            }
+            if (bleInfo) {
+              appleProductId = bleInfo.appleProductId;
+              modelNumber = bleInfo.modelNumber;
+            }
+          }
+          return {
+            ...base,
+            chipset: "bluetrum",
+            transportName: name,
+            bt,
+            info: { ...info, appleProductId, modelNumber },
+            settings,
+          };
+        };
+
         /** Run the YFY 0x2100 handshake + compatibility gate over `transport`. */
         const openYfy = async (
           transport: ByteTransport,
@@ -625,6 +739,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             transport = new HrDemoTransport();
             closer = () => transport.close();
             next = await openHr(transport, transport.name);
+          } else if (profile === "bluetrum-pro3-se") {
+            transport = new BluetrumDemoTransport();
+            closer = () => transport.close();
+            next = await openBluetrum(transport, transport.name, {
+              vendorId: 0x004c,
+              productId: 0x2027,
+              modelNumber: "A3065",
+            });
           } else {
             transport = new DemoTransport(profile as DemoFirmwareProfile);
             closer = () => transport.close();
@@ -669,7 +791,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           } else {
             const failures: string[] = [];
             let found: Session | null = null;
-            for (const chip of ["huilian", "hr", "yfy"] as Chipset[]) {
+            for (const chip of ["huilian", "hr", "bluetrum", "yfy"] as Chipset[]) {
               if (!bridgeTransport.connected) break;
               const lease = new LeasedTransport(bridgeTransport);
               try {
@@ -678,7 +800,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                     ? await openHuilian(lease, bridgeTransport.name)
                     : chip === "hr"
                       ? await openHr(lease, bridgeTransport.name)
-                      : await openYfy(lease, bridgeTransport.name);
+                      : chip === "bluetrum"
+                        ? await openBluetrum(lease, bridgeTransport.name, {
+                            vendorId: bridgeTransport.pnpVendorId,
+                            productId: bridgeTransport.pnpProductId,
+                          })
+                        : await openYfy(lease, bridgeTransport.name);
                 break;
               } catch (e) {
                 lease.release();
@@ -687,14 +814,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             }
             if (!found) {
               throw new Error(
-                "Connected through macOS Bridge, but these earbuds didn’t answer Huilian (StarFun), HR (BullSuper), or TigerBuilder (YFY).\n" +
+                "Connected through macOS Bridge, but these earbuds didn’t answer Huilian (StarFun), HR (BullSuper), Bluetrum, or TigerBuilder (YFY).\n" +
                   failures.join("\n"),
               );
             }
             next = found;
           }
         } else if (kind === "webbluetooth") {
-          const bleTransport = await WebBluetoothRaceTransport.connect();
+          const bleTransport = await WebBluetoothRaceTransport.connect({
+            scan: bleScan,
+          });
           transport = bleTransport;
           closer = () => bleTransport.close();
           linkOpened = true;
@@ -725,8 +854,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           linkOpened = true;
           const order: Chipset[] =
             auto.hint === "spp"
-              ? ["huilian", "hr", "yfy"]
-              : ["yfy", "huilian", "hr"];
+              ? ["huilian", "hr", "bluetrum", "yfy"]
+              : ["yfy", "huilian", "hr", "bluetrum"];
           const failures: string[] = [];
           let found: Session | null = null;
           for (const chip of order) {
@@ -738,7 +867,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                   ? await openHuilian(lease, "Bluetooth SPP · StarFun 0xC0")
                   : chip === "hr"
                     ? await openHr(lease, "Bluetooth SPP · BullSuper AT")
-                    : await openYfy(lease, "Bluetooth RFCOMM · Airoha RACE");
+                    : chip === "bluetrum"
+                      ? await openBluetrum(lease, "Bluetooth SPP · Bluetrum")
+                      : await openYfy(lease, "Bluetooth RFCOMM · Airoha RACE");
               break;
             } catch (e) {
               lease.release();
@@ -749,6 +880,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             throw new Error(formatAutoHandshakeError(auto.hint, failures));
           }
           next = found;
+        }
+
+        // A dedicated diagnostic link only. Complete before exposing the session so a
+        // report opened immediately includes this connection's result. No auto-submit.
+        if (kind !== "demo" && next.chipset === "yfy" && wantsH22Layout(window.location.search, next.info)) {
+          // inspectH22Layout owns cleanup on failure. Do not await a stalled
+          // transport close a second time in the connection error handler.
+          const closeAfterCheck = closer;
+          closer = null;
+          const layout = await inspectH22Layout(next.race, next.info.firmwareVersion);
+          closer = closeAfterCheck;
+          if (!transport.connected) throw new Error("Bluetooth disconnected during the layout check.");
+          rememberMaxLayout(id, layout);
         }
 
         manualDisconnect.current = false;
@@ -802,6 +946,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               ? "picker-dismissed"
               : classifyConnectError(e, linkOpened, host.os),
             detail: isUserCancel(e) ? "" : errorMessage(e),
+            ...(kind === "webbluetooth" ? { bleScan } : {}),
           });
           // On a Mac the guidance leads to the Bridge, so find out whether it is running.
           if (isMacOs && (kind === "webserial" || kind === "webbluetooth")) {
@@ -822,7 +967,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setConnecting(null);
       }
     },
-    [commitSession, connecting, isMacOs, pushLog, toast],
+    [commitSession, connecting, host.os, isMacOs, pushLog, toast],
   );
 
   const disconnect = useCallback(async () => {
@@ -843,6 +988,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       if (s.chipset === "huilian") await s.hl.close();
       else if (s.chipset === "hr") await s.hr.close();
+      else if (s.chipset === "bluetrum") await s.bt.close();
       else await s.race.close();
     } catch {
       // ignore
@@ -876,6 +1022,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [commitSession],
   );
 
+  const patchBluetrumSettings = useCallback(
+    (patch: Partial<BluetrumSettings>) => {
+      const s = sessionRef.current;
+      if (!s || s.chipset !== "bluetrum") return;
+      commitSession({ ...s, settings: { ...s.settings, ...patch } });
+    },
+    [commitSession],
+  );
+
   const patchInfo = useCallback(
     (patch: Partial<DeviceInfo>) => {
       const s = sessionRef.current;
@@ -898,6 +1053,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     (patch: Partial<HrDeviceInfo>) => {
       const s = sessionRef.current;
       if (!s || s.chipset !== "hr") return;
+      commitSession({ ...s, info: { ...s.info, ...patch } });
+    },
+    [commitSession],
+  );
+
+  const patchBluetrumInfo = useCallback(
+    (patch: Partial<BluetrumDeviceInfo>) => {
+      const s = sessionRef.current;
+      if (!s || s.chipset !== "bluetrum") return;
       commitSession({ ...s, info: { ...s.info, ...patch } });
     },
     [commitSession],
@@ -1123,9 +1287,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSettings,
       patchHlSettings,
       patchHrSettings,
+      patchBluetrumSettings,
       patchInfo,
       patchHlInfo,
       patchHrInfo,
+      patchBluetrumInfo,
       refreshBattery,
       pending,
       act,
@@ -1163,9 +1329,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSettings,
       patchHlSettings,
       patchHrSettings,
+      patchBluetrumSettings,
       patchInfo,
       patchHlInfo,
       patchHrInfo,
+      patchBluetrumInfo,
       refreshBattery,
       pending,
       act,

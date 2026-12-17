@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, MESSAGES, type Locale } from "../i18n";
-import { IOS_CONNECT_PREP } from "../lib/connectGuidance";
+import { IOS_CHECKLIST, IOS_CHECKLIST_WHY } from "./IosConnectChecklist";
 import { SessionProvider } from "../session";
 import { ConnectPanel } from "./ConnectPanel";
 
@@ -27,7 +27,9 @@ describe("ConnectPanel on Apple devices", () => {
 
   it("offers Bluefy without the macOS Bridge on iPadOS in desktop mode", () => {
     const html = renderPanel(5);
-    expect(html).toContain("Get Bluefy on the App Store");
+    // Without Bluetooth the main action is Bluefy itself, plus the link to open in it.
+    expect(html).toContain("Get Bluefy (free)");
+    expect(html).toContain("https://studio.airpodsreplicas.com");
     expect(html).not.toContain("Connect via macOS Bridge");
   });
 
@@ -35,6 +37,9 @@ describe("ConnectPanel on Apple devices", () => {
     const html = renderPanel(5, true);
     expect(html).toContain("Connect via BLE (Beta)");
     expect(html).not.toContain("macOS");
+    // The main action opens the list filtered to earbuds, with the full list one tap away.
+    expect(html).toContain("Find my earbuds");
+    expect(html).toContain("Show all devices");
   });
 
   it("limits Chinese macOS Bridge guidance to Macs", () => {
@@ -46,20 +51,28 @@ describe("ConnectPanel on Apple devices", () => {
     const html = renderPanel(0, true);
     expect(html).toContain("BLE tip (macOS)");
     expect(html).toContain("Connect via macOS Bridge");
-    expect(html).not.toContain("Get Bluefy on the App Store");
+    expect(html).not.toContain("Get Bluefy (free)");
+    // Computers keep the full device list and no filtered-list hint.
+    expect(html).not.toContain("Show all devices");
   });
 
   it.each(["en", "zh"] as const)(
-    "shows the iPhone prep points in Bluefy and in the no-Bluetooth card (%s)",
+    "shows the iPhone checklist in Bluefy and in the no-Bluetooth card (%s)",
     (locale) => {
       const m = MESSAGES[locale];
       for (const ble of [true, false]) {
         const html = renderPanel(5, ble, locale);
-        for (const key of IOS_CONNECT_PREP) expect(html, `${key} ble=${ble}`).toContain(m[key]);
-        expect(html.includes("data-ios-connect-prep"), `ble=${ble}`).toBe(ble);
+        for (const { titleKey, bodyKey } of IOS_CHECKLIST) {
+          expect(html, `${titleKey} ble=${ble}`).toContain(m[titleKey]);
+          expect(html, `${bodyKey} ble=${ble}`).toContain(m[bodyKey]);
+        }
+        for (const key of IOS_CHECKLIST_WHY) expect(html, `${key} ble=${ble}`).toContain(m[key]);
+        expect(html).toContain("data-ios-connect-prep");
       }
       // Never on a Mac.
-      expect(renderPanel(0, true, locale)).not.toContain(m["guide.iosPickName"]);
+      const mac = renderPanel(0, true, locale);
+      expect(mac).not.toContain("data-ios-connect-prep");
+      expect(mac).not.toContain(m["connect.iosTilePickBody"]);
     },
   );
 });

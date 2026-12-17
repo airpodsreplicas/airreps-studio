@@ -5,6 +5,7 @@ import {
   type ChipsetFamily,
 } from "./lib/models";
 import { normalizeHuilianProductMode } from "./lib/huilianFota";
+import { resolveBluetrumAppleModel } from "./lib/bluetrum";
 import type { HuilianDeviceInfo } from "./lib/huilian";
 import { hrIcForChipCode, type HrDeviceInfo } from "./lib/hr";
 import { hrProfileFamily } from "./lib/hrFota";
@@ -172,6 +173,51 @@ export function resolveHuilianModel(
 }
 
 export function describeSession(s: Session): DeviceView {
+  if (s.chipset === "bluetrum") {
+    const i = s.info;
+    // Identify the AirPods shell ONLY when hardware PnP ProductID (macOS Bridge SDP)
+    // or BLE Device Information (0x180A) reported it. Never guess from EQ?# alone.
+    const shell = resolveBluetrumAppleModel({
+      vendorId: 0x004c,
+      productId: i.appleProductId,
+      modelNumber: i.modelNumber,
+    });
+    return {
+      chipset: "bluetrum",
+      family: "bluetrum",
+      model: null,
+      modelName: shell?.name ?? "Bluetrum earbuds",
+      image: shell?.image ?? "./buds/airpods.svg",
+      iconSvg: shell?.iconSvg ?? "./buds/airpods.svg",
+      chipIcon: "./chips/bluetrum.svg",
+      chipLabel: `${i.chipModel} · SPP`,
+      firmware: i.firmwareVersion || null,
+      sdk:
+        i.eqCaps.protocolVersion === 1
+          ? `EQ1* (Q27 · ${i.eqCaps.maxBands}-band)`
+          : `EQ0* (Q23 · ${i.eqCaps.maxBands}-band)`,
+      buildDate: null,
+      serial: null,
+      btName: null,
+      modelNumber: shell?.modelNumber ?? i.modelNumber ?? null,
+      mac: i.btAddress,
+      battery: {
+        left: null,
+        right: null,
+        case: null,
+        hasLR: false,
+        primary: null,
+        partner: null,
+      },
+      linked: i.twsConnected,
+      singleUnit: false,
+      verifiedLabel: i.fot?.superTws
+        ? "Bluetrum SPP + FOT_SUPER_TWS verified"
+        : "Bluetrum EQ?# SPP handshake verified",
+      isDemo: s.kind === "demo",
+      unrecognizedModelCode: null,
+    };
+  }
   if (s.chipset === "hr") {
     const i = s.info;
     const { model, code } = resolveHrModel(i);

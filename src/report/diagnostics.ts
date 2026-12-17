@@ -9,6 +9,7 @@
 import { describeSession } from "../deviceView";
 import type { BudIdentity, IphoneIdentityResult } from "../lib/iphoneIdentity";
 import type { HrRaceProbeSummary } from "../hrRaceProbeStore";
+import type { MaxLayoutRecord } from "../maxLayoutStore";
 import type { Chipset, Session } from "../session";
 import {
   REDACTION_VERSION,
@@ -24,6 +25,7 @@ import {
   type ReportIdentityBud,
   type ReportIdentityCheck,
   type ReportLogEntry,
+  type ReportMaxLayout,
 } from "./schema";
 import type { RawLogEntry, SessionLog } from "./sessionLog";
 
@@ -56,6 +58,8 @@ export interface DiagnosticsInput {
   identityCheck?: IphoneIdentityResult | null;
   /** HR only: what the card's read-only RACE probe read on this connection, when it ran. */
   hrRace?: HrRaceProbeSummary | null;
+  /** The read-only AirPods Max flash-layout check of this connection, when it was run. */
+  maxLayout?: MaxLayoutRecord | null;
   log: SessionLog;
   now?: number;
 }
@@ -212,6 +216,18 @@ function describeDevice(
     flags.supportsAdaptive = i.supportsAdaptive;
     flags.supportsSpatial = i.supportsSpatial;
     flags.supportsEq = i.supportsEq;
+  } else if (session.chipset === "bluetrum") {
+    const i = session.info;
+    firmware.reported = clip(i.firmwareVersion);
+    if (i.btAddress) put("address", redactor.address(i.btAddress));
+    flags.eqProtocolVersion = i.eqCaps.protocolVersion;
+    flags.eqMaxBands = i.eqCaps.maxBands;
+    flags.ancEqSupported = i.eqCaps.ancEqSupported;
+    flags.supportsAnc = i.ancSupported;
+    flags.supportsAec = i.aecSupported;
+    flags.supportsDrc = i.drcCaps !== null;
+    flags.fotSuperTws = i.fot?.superTws ?? false;
+    flags.twsConnected = i.twsConnected;
   } else {
     const i = session.info;
     firmware.reported = clip(i.firmwareVersion);
@@ -277,6 +293,49 @@ function describeIdentityBud(bud: BudIdentity, redactor: Redactor): ReportIdenti
     // A model number is not personal, but it is device text: mask it like any other.
     modelNumber: bud.model === null ? null : redactor.text(bud.model).slice(0, 40),
     records,
+  };
+}
+
+/**
+ * The Max flash-layout check as it goes into a report. It holds flash offsets, partition
+ * sizes and the image version block (project, chip, version, build date), which name the
+ * firmware and not the unit. Text still goes through the redactor, like every other field.
+ * When the boot configuration was not recognised it also carries the first bytes of flash 0
+ * (bounded and blank-checked by `bootHeadForReport`), so the format can be fixed from them.
+ */
+export function describeMaxLayout(
+  record: MaxLayoutRecord,
+  now: number,
+  redactor: Redactor,
+): ReportMaxLayout {
+  const s = record.summary;
+  const text = (v: string, max: number) => redactor.text(v).slice(0, max);
+  return {
+    ranSecAgo: Math.max(0, Math.round((now - record.checkedAt) / 1000)),
+    target: text(s.target, 40),
+    ok: s.ok,
+    checks: s.checks.slice(0, 8).map((c) => ({ id: c.id, ok: c.ok, detail: text(c.detail, 300) })),
+    bootConfig: s.bootConfig
+      ? { ...s.bootConfig, recordIds: s.bootConfig.recordIds.slice(0, 16) }
+      : null,
+    bootHead: s.bootHead
+      ? {
+          hex: redactor.text(s.bootHead.hex).slice(0, 800),
+          bytes: Math.min(256, s.bootHead.bytes),
+          truncated: s.bootHead.truncated,
+        }
+      : null,
+    headerRecords: s.headerRecords ? s.headerRecords.slice(0, 16) : null,
+    headerVersion: s.headerVersion
+      ? {
+          ...s.headerVersion,
+          company: text(s.headerVersion.company, 40),
+          module: text(s.headerVersion.module, 40),
+        }
+      : null,
+    headerExtTable: s.headerExtTable ? s.headerExtTable.slice(0, 8) : null,
+    fotaPartition: s.fotaPartition,
+    readErrors: s.readErrors.slice(0, 6).map((e) => text(e, 200)),
   };
 }
 
@@ -440,6 +499,9 @@ export function collectDiagnostics(input: DiagnosticsInput): CollectedDiagnostic
     // Only with the connection it was run on: the form passes the current session's result.
     ...(session && input.identityCheck
       ? { identityCheck: describeIdentityCheck(input.identityCheck, now, redactor) }
+      : {}),
+    ...(session && input.maxLayout
+      ? { maxLayout: describeMaxLayout(input.maxLayout, now, redactor) }
       : {}),
     settings,
     log,

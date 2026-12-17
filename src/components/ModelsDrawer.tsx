@@ -28,6 +28,7 @@ const GROUPS: Array<{ family: ChipsetFamily; blurbKey: MessageKey; nameKey: Mess
   { family: "airoha-yfy", blurbKey: "models.groupTbBlurb", nameKey: "chipset.tigerbuilder" },
   { family: "huilian", blurbKey: "models.groupHlBlurb", nameKey: "chipset.huilian" },
   { family: "airoha-hr", blurbKey: "models.groupHrBlurb", nameKey: "chipset.hr" },
+  { family: "bluetrum", blurbKey: "models.groupBtBlurb", nameKey: "chipset.bluetrum" },
 ];
 
 export function ModelsDrawer() {

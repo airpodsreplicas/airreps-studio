@@ -4,12 +4,15 @@ import {
   Check,
   CircleHelp,
   Copy,
+  ListFilter,
   Terminal,
   TriangleAlert,
 } from "lucide-react";
 import { LOCAL_BRIDGE_INSTALL_CMD } from "../lib/bridge";
+import type { BleScanMode } from "../lib/transport";
 import {
   BRAVE_WEB_BLUETOOTH_FLAG,
+  IOS_CONNECT_PREP,
   connectFailureReportText,
   connectGuidance,
   shouldShowBraveBluetoothNotice,
@@ -20,9 +23,10 @@ import { useI18n, type MessageKey } from "../i18n";
 import { cx } from "../util";
 import { Button } from "./ui";
 import { ReportThisButton } from "../report/ReportDialog";
+import { IosConnectChecklist } from "./IosConnectChecklist";
 
 /** A selectable monospace value with a copy button (Bridge command, Brave flag address). */
-function CopyableValue({
+export function CopyableValue({
   value,
   copyLabel,
   copiedLabel,
@@ -111,18 +115,36 @@ function GuidanceSteps({
 function GuidanceActions({
   actions,
   attempted,
+  offerShowAll = false,
+  bleScan,
 }: {
   actions: ConnectAction[];
   attempted: string | null;
+  /** The last Bluetooth list was filtered: lead with the full list. */
+  offerShowAll?: boolean;
+  /** "Try again" over Bluetooth reopens the same kind of list. */
+  bleScan?: BleScanMode;
 }) {
   const { support, bleSupport, connect, connecting } = useSession();
   const { t } = useI18n();
   const busy = connecting !== null;
-  if (actions.length === 0) return null;
+  if (actions.length === 0 && !offerShowAll) return null;
   return (
     <div className="mt-3.5 flex flex-wrap items-center gap-2">
+      {offerShowAll && (
+        <Button
+          size="sm"
+          variant="primary"
+          icon={ListFilter}
+          loading={connecting === "ble"}
+          disabled={busy || !bleSupport.supported}
+          onClick={() => void connect("webbluetooth", { bleScan: "all" })}
+        >
+          {t("connect.showAllDevices")}
+        </Button>
+      )}
       {actions.map((action, i) => {
-        const variant = i === 0 ? "primary" : "secondary";
+        const variant = i === 0 && !offerShowAll ? "primary" : "secondary";
         if (action === "bridge") {
           return (
             <Button
@@ -151,7 +173,9 @@ function GuidanceActions({
               icon={Bluetooth}
               loading={connecting === "ble"}
               disabled={busy || !bleSupport.supported}
-              onClick={() => void connect("webbluetooth")}
+              onClick={() =>
+                void connect("webbluetooth", bleScan ? { bleScan } : {})
+              }
             >
               {connecting === "ble"
                 ? t("connect.connectingBle")
@@ -222,6 +246,18 @@ export function ConnectFailureView({
   });
   const isError = guidance.tone === "error";
   const Icon = isError ? TriangleAlert : CircleHelp;
+  // After a filtered list that didn't lead to earbuds, the full list is the next move.
+  const offerShowAll =
+    connectFailure.transport === "webbluetooth" &&
+    connectFailure.bleScan === "filtered" &&
+    (connectFailure.reason === "picker-dismissed" ||
+      connectFailure.reason === "ble-nothing-found" ||
+      connectFailure.reason === "ble-no-service");
+  // iPhone and iPad: the prep points render as the visual checklist, not as text steps.
+  const iosChecklist = host.os === "ios" && guidance.steps.some((k) => IOS_CONNECT_PREP.includes(k));
+  const steps = iosChecklist
+    ? guidance.steps.filter((k) => !IOS_CONNECT_PREP.includes(k))
+    : guidance.steps;
   return (
     <div
       className={cx("notice mt-4 text-left", isError ? "notice-bad" : "notice-info")}
@@ -231,6 +267,19 @@ export function ConnectFailureView({
       <div className="min-w-0 flex-1">
         <div className="font-medium">{t(guidance.title)}</div>
         <p className="mt-0.5 text-[13px]">{t(guidance.summary)}</p>
+        {offerShowAll && (
+          <>
+            <p className="mt-1.5 text-[12.5px] text-ink-2">{t("connect.filteredMissed")}</p>
+            {/* The likeliest fix comes first, before the checklist and the longer steps. */}
+            <GuidanceActions
+              actions={guidance.actions}
+              attempted={connectFailure.transport}
+              offerShowAll
+              bleScan={connectFailure.bleScan}
+            />
+          </>
+        )}
+        {iosChecklist && <IosConnectChecklist className="mt-3" showWhy={false} />}
 
         {guidance.bridge === "ready" && bridgeDetected && (
           <p className="mt-2 text-[12.5px] text-ink-2">
@@ -245,7 +294,7 @@ export function ConnectFailureView({
               ? "guide.whatToTry"
               : "guide.otherOptions"
           }
-          steps={guidance.steps}
+          steps={steps}
           ordered={guidance.bridge === "hidden"}
         />
         {guidance.braveFlag && (
@@ -256,10 +305,13 @@ export function ConnectFailureView({
           />
         )}
 
-        <GuidanceActions
-          actions={guidance.actions}
-          attempted={connectFailure.transport}
-        />
+        {!offerShowAll && (
+          <GuidanceActions
+            actions={guidance.actions}
+            attempted={connectFailure.transport}
+            bleScan={connectFailure.bleScan}
+          />
+        )}
 
         {connectFailure.detail && (
           <div className="mt-3.5 border-t border-white/10 pt-2.5">

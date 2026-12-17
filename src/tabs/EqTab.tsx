@@ -30,6 +30,7 @@ import {
 import { Button, Card, Modal, RangeSlider, Segmented, Switch, type SegOption } from "../components/ui";
 import { EqGraph, MiniCurve, VerticalFader } from "../components/EqGraph";
 import { SoundCheckCard } from "../components/SoundCheckCard";
+import { RamOnlyNote } from "../components/BluetrumExtras";
 import { clamp, copyText, cx, formatDb, formatHz, readStore, writeStore } from "../util";
 import { errorMessage } from "../session";
 import { useI18n, type MessageKey } from "../i18n";
@@ -89,6 +90,8 @@ export function EqTab() {
   const liveTimer = useRef<number | null>(null);
   const connected = Boolean(session && session.chipset !== "hr");
   const huilian = session?.chipset === "huilian";
+  // Bluetrum: live RAM-only EQ0# frames, TWS-synced to both buds; there are no flash slots.
+  const bluetrum = session?.chipset === "bluetrum";
 
   // Huilian: ask the earbuds (C0 92) whether they have a custom EQ before offering to send
   // one. Models without it never answer C0 A3, which used to fail on every fader move.
@@ -156,6 +159,10 @@ export function EqTab() {
             }
             return true;
           }
+          if (s.chipset === "bluetrum") {
+            await s.bt.applyLiveEq(bands);
+            return true;
+          }
           return asYfy(s).peq.applyRealtime(bands);
         },
         {
@@ -163,21 +170,22 @@ export function EqTab() {
           success: quiet ? undefined : (r) => (r ? t("eq.appliedLive") : null),
         }
       );
-      if (ok) setLastApplied(sig);
+      if (ok) setLastApplied(`${session?.id ?? "none"}:${sig}`);
       else if (ok === false) toast({ tone: "warning", title: t("eq.rejectedCurve") });
     },
-    [act, bands, canApply, hlCaps, signature, toast, t]
+    [act, bands, canApply, hlCaps, session?.id, signature, toast, t]
   );
 
   // Auto-apply while "Live" is on.
+  const appliedKey = `${session?.id ?? "none"}:${signature}`;
   useEffect(() => {
-    if (!live || !canApply || signature === lastApplied) return;
+    if (!live || !canApply || appliedKey === lastApplied) return;
     if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
     liveTimer.current = window.setTimeout(() => void applyLive(true), 260);
     return () => {
       if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
     };
-  }, [live, canApply, signature, lastApplied, applyLive]);
+  }, [live, canApply, appliedKey, lastApplied, applyLive]);
 
   const loadPreset = (id: string) => {
     const p = CURATED_PRESETS.find((x) => x.id === id);
@@ -196,7 +204,7 @@ export function EqTab() {
   const hwCount = session?.chipset === "yfy" ? session.settings.eqPresetCount : 0;
   const hwIndex = session?.chipset === "yfy" ? session.settings.eqPresetIndex : 0;
   const hlPreset = session?.chipset === "huilian" ? session.settings.audioPreset : 1;
-  const inSync = canApply && lastApplied === signature;
+  const inSync = canApply && lastApplied === appliedKey;
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -208,7 +216,9 @@ export function EqTab() {
             ? t("eq.eyebrowHlPresetsOnly")
             : huilian
               ? t("eq.eyebrowHl")
-              : t("eq.eyebrowYfy")
+              : bluetrum
+                ? t("eq.eyebrowBt")
+                : t("eq.eyebrowYfy")
         }
         title={
           <span className="flex items-center gap-2">
@@ -436,10 +446,12 @@ export function EqTab() {
             loading={pending.peqApply && !live}
             onClick={() => void applyLive(false)}
           >
-            {t("eq.previewTemp")}
+            {bluetrum ? t("eq.applyBt") : t("eq.previewTemp")}
           </Button>
 
-          {huilian ? (
+          {bluetrum ? (
+            <RamOnlyNote className="mt-4">{t("eq.btLiveNote")}</RamOnlyNote>
+          ) : huilian ? (
             <>
               <div className="divider my-5" />
               {/* Custom and Save to Flash stay hidden until the capability read says yes. */}

@@ -173,6 +173,7 @@ interface BluetoothDeviceLike {
 interface NavigatorBluetoothLike {
   requestDevice(options: {
     acceptAllDevices?: boolean;
+    filters?: Array<{ services?: string[]; namePrefix?: string }>;
     optionalServices?: string[];
   }): Promise<BluetoothDeviceLike>;
 }
@@ -454,7 +455,33 @@ export interface WebBluetoothConnectOptions {
   discoveryTimeoutMs?: number;
   /** When true (e.g. HR RACE OTA opened alongside HR AT SPP), do not close the primary session transport. */
   secondary?: boolean;
+  /**
+   * `filtered` asks the browser to list only devices that advertise one of Studio's
+   * control services or an AirPods-style name (see `BLE_SCAN_FILTERS`). `all` (the
+   * default) lists every nearby device.
+   */
+  scan?: BleScanMode;
 }
+
+/** Which devices the Bluetooth device list shows. */
+export type BleScanMode = "filtered" | "all";
+
+/**
+ * The filtered device list: earbuds that advertise the Airoha RACE or the Huilian
+ * (StarFun) GATT service, or whose name starts with "AirPods". Untested on real hardware:
+ * nothing guarantees these earbuds put either service UUID in their advertisement, and
+ * the 128-bit Airoha UUID alone takes 18 of the 31 advertising bytes. That is why the
+ * UI always keeps "Show all devices" one tap away. Genuine AirPods can match the name
+ * prefix; picking one ends in the "no control service" guidance, not a hang.
+ */
+export const BLE_SCAN_FILTERS: ReadonlyArray<{
+  services?: string[];
+  namePrefix?: string;
+}> = [
+  { services: [AIROHA_GATT_SERVICE_UUID] },
+  { services: [HUILIAN_GATT_SERVICE_UUID] },
+  { namePrefix: "AirPods" },
+];
 
 class BleStageTimeoutError extends ConnectError {
   constructor(reason: "ble-connect" | "ble-no-service", message: string) {
@@ -599,19 +626,34 @@ export class WebBluetoothRaceTransport implements ByteTransport {
     const os = detectHostOs();
     // Call requestDevice synchronously as the first await to preserve Chrome's user gesture.
     //
-    // Deliberately `acceptAllDevices`, not `filters`. A filter only matches what a device
+    // `all` (the default) uses `acceptAllDevices`: a filter only matches what a device
     // puts in its advertisement, and nothing guarantees these earbuds advertise either
     // field Studio could filter on: the 128-bit Airoha service UUID alone takes 18 of the
     // 31 advertising bytes, the Bluetooth name is user-editable (Studio renames it), and a
-    // connected pair may advertise no name at all. A filtered chooser would then be empty
-    // for supported earbuds with no way out, which is worse than a noisy list. The noise
-    // ("Unknown or unsupported device" rows) is explained by `connectGuidance()` instead.
+    // connected pair may advertise no name at all. `filtered` is offered first on phones,
+    // where the unfiltered list is full of speakers, phones and genuine AirPods; the UI
+    // keeps "Show all devices" one tap away for earbuds the filter misses.
     let device: Awaited<ReturnType<NavigatorBluetoothLike["requestDevice"]>>;
     try {
-      device = await bt.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: [AIROHA_GATT_SERVICE_UUID, HUILIAN_GATT_SERVICE_UUID],
-      });
+      device = await bt.requestDevice(
+        opts.scan === "filtered"
+          ? {
+              filters: BLE_SCAN_FILTERS.map((f) => ({ ...f })),
+              optionalServices: [
+                AIROHA_GATT_SERVICE_UUID,
+                HUILIAN_GATT_SERVICE_UUID,
+                "0000180a-0000-1000-8000-00805f9b34fb",
+              ],
+            }
+          : {
+              acceptAllDevices: true,
+              optionalServices: [
+                AIROHA_GATT_SERVICE_UUID,
+                HUILIAN_GATT_SERVICE_UUID,
+                "0000180a-0000-1000-8000-00805f9b34fb",
+              ],
+            },
+      );
     } catch (e) {
       // Bluefy (iOS) rejects with a bare number, not a NotFoundError, when its list closes
       // without a usable device. Keep the raw code for the report.
@@ -619,7 +661,7 @@ export class WebBluetoothRaceTransport implements ByteTransport {
       if (code !== null) {
         throw new ConnectError(
           "ble-nothing-found",
-          `The Bluetooth device list closed without a usable device (Bluefy code ${code}).`,
+          `The Bluetooth device list${opts.scan === "filtered" ? " (filtered to earbuds)" : ""} closed without a usable device (Bluefy code ${code}).`,
         );
       }
       throw e;
@@ -654,6 +696,13 @@ export class WebBluetoothRaceTransport implements ByteTransport {
     } catch (e) {
       if (e instanceof BleStageTimeoutError) {
         throw e;
+      }
+      const code = os === "ios" ? bareNumericRejectionCode(e) : null;
+      if (code !== null) {
+        throw new ConnectError(
+          "ble-connect",
+          `Could not open a Bluetooth LE connection to that device (Bluefy code ${code}). ${bleRetryHint(os)}`,
+        );
       }
       const msg = e instanceof Error ? e.message : String(e);
       throw new ConnectError(
@@ -912,6 +961,24 @@ export class DemoTransport implements ByteTransport {
   /** Test hook: simulate AWS partner connected (true) or disconnected/in-case (false). */
   peerConnected = true;
   /**
+   * Test hooks for RACE_FIND_ME (0x2C01), modelled on the S865 handler at 0x081F7834
+   * (checked by emulating stock and ULTRA v1.7.0):
+   * - the connected bud's own side (`findMeSide`: 0 left, 1 right) rings locally, always;
+   * - any other target needs `findMeLinkReady`, else the reply is status 1 and nothing rings;
+   * - `findMeSilent` drops the request without a reply (a build that never answers).
+   */
+  findMeSide = 0;
+  findMeLinkReady = true;
+  findMeSilent = false;
+  /** Every accepted RACE_FIND_ME request: [blink, ring, target] and who rang. */
+  readonly findMeRequests: Array<{
+    blink: number;
+    ring: number;
+    target: number;
+    status: number;
+    rang: Array<"agent" | "partner">;
+  }> = [];
+  /**
    * Test hook for RACE 0x0431 behavior:
    * - `"ok"`: normal SHA-256 responses
    * - `"error"`: return non-zero 0x5B status without an indication
@@ -1110,6 +1177,26 @@ export class DemoTransport implements ByteTransport {
           ),
         );
       }
+      return;
+    }
+
+    if (cmd === 0x2c01 && payload.length >= 3) {
+      if (this.findMeSilent) return;
+      const [blink, ring, target] = payload;
+      const rang: Array<"agent" | "partner"> = [];
+      let status = 0;
+      if (target === this.findMeSide) {
+        rang.push("agent");
+      } else if (!this.findMeLinkReady) {
+        status = 1;
+      } else {
+        if (target === 2) rang.push("agent");
+        rang.push("partner");
+      }
+      this.findMeRequests.push({ blink, ring, target, status, rang });
+      this.emit(
+        buildRaceFrame(cmd, new Uint8Array([status]), RACE_TYPE_RESPONSE),
+      );
       return;
     }
 
@@ -1468,14 +1555,14 @@ export class DemoTransport implements ByteTransport {
       );
       const storage = payload[0];
       const addr = dv.getUint32(2, true);
-      // Hardware-true 8-byte 0x0403 response header: [status, storage, count, addr(4), reserved(0x00), data(256)]
+      // 0x0403 reply: status, storage, two metadata bytes, address LE32, page.
       const out = new Uint8Array(8 + 256).fill(0xff);
       const odv = new DataView(out.buffer);
       out[0] = 0; // status OK
       out[1] = storage;
-      out[2] = 1;
-      odv.setUint32(3, addr, true);
-      out[7] = 0;
+      out[2] = 0;
+      out[3] = 0xea;
+      odv.setUint32(4, addr, true);
       if (addr === 0x0046f000) {
         out.set(enc.encode("ROFS"), 8);
       }

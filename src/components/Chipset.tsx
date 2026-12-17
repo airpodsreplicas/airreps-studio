@@ -9,6 +9,7 @@ import { cx } from "../util";
  *   TigerBuilder / Airoha → warm amber-yellow + FlyCC logo
  *   Huilian (StarFun)     → crisp sky-blue + StarFun logo
  *   HR (Airoha)           → neutral teal + BullSuper logo
+ *   Bluetrum (Pro 3 SE)   → violet-indigo + Bluetrum "B" mark
  */
 export interface ChipTheme {
   family: ChipsetFamily;
@@ -74,14 +75,30 @@ export const CHIP_THEME: Record<ChipsetFamily, ChipTheme> = {
     tile: "border-hr/25 bg-hr/[0.07]",
     icon: "./chips/bullsuper.png",
   },
+  bluetrum: {
+    family: "bluetrum",
+    name: "Bluetrum · SPP",
+    short: "Bluetrum",
+    app: "Bluetrum",
+    color: "#8b5cf6",
+    rgb: "139 92 246",
+    text: "#c4b5fd",
+    badge: "badge-bt",
+    dot: "bg-bt",
+    tile: "border-bt/25 bg-bt/[0.08]",
+    icon: "./chips/bluetrum.svg",
+  },
 };
 
-/** Map a live session chipset ("yfy" | "huilian") to its catalog family. */
-export function familyOf(chipset: "yfy" | "huilian"): ChipsetFamily {
-  return chipset === "huilian" ? "huilian" : "airoha-yfy";
+/** Map a live session chipset to its catalog family. */
+export function familyOf(chipset: "yfy" | "huilian" | "hr" | "bluetrum"): ChipsetFamily {
+  if (chipset === "huilian") return "huilian";
+  if (chipset === "hr") return "airoha-hr";
+  if (chipset === "bluetrum") return "bluetrum";
+  return "airoha-yfy";
 }
 
-/** Small rounded chipset app logo (FlyCC / StarFun / BullSuper). */
+/** Small rounded chipset app logo (FlyCC / StarFun / BullSuper / Bluetrum). */
 export function ChipLogo({
   family,
   src,

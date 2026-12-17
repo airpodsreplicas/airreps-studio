@@ -36,7 +36,7 @@ const NVKEY_PENDING_MAX = 16;
 /** Identifiers picked up from identity frames, per kind. Oldest are dropped first. */
 const LEARNED_CAPACITY = 48;
 
-export type PacketProto = "race" | "huilian" | "hr";
+export type PacketProto = "race" | "huilian" | "hr" | "bluetrum";
 
 export interface RawLogEntry {
   ts: number;

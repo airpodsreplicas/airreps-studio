@@ -214,7 +214,12 @@ function NvkeyInspector() {
         <div className="notice notice-info mb-4">
           <span>
             {t("lab.nvkeyAirohaOnly", {
-              chip: session.chipset === "huilian" ? t("chipset.huilian") : t("chipset.hr"),
+              chip:
+                session.chipset === "huilian"
+                  ? t("chipset.huilian")
+                  : session.chipset === "bluetrum"
+                    ? t("chipset.bluetrum")
+                    : t("chipset.hr"),
             })}
           </span>
         </div>
@@ -390,6 +395,7 @@ function formatTs(ts: number): string {
 function cmdName(e: LogEntry): string {
   if (e.proto === "huilian") return "HUILIAN";
   if (e.proto === "hr") return "BULLSUPER";
+  if (e.proto === "bluetrum") return "BLUETRUM";
   return raceCmdName(e.cmd);
 }
 
@@ -494,7 +500,13 @@ function PacketConsole() {
                 {e.dir.toUpperCase()}
               </span>
               <span className="w-8 flex-none text-ink-3">
-                {e.proto === "huilian" ? "C0" : e.proto === "hr" ? "AT" : TYPE_LABEL[e.type] ?? "?"}
+                {e.proto === "huilian"
+                  ? "C0"
+                  : e.proto === "hr"
+                    ? "AT"
+                    : e.proto === "bluetrum"
+                      ? "SPP"
+                      : TYPE_LABEL[e.type] ?? "?"}
               </span>
               <span className="w-[150px] flex-none truncate text-ink-2" title={cmdName(e)}>
                 {hex16(e.cmd)} {cmdName(e)}

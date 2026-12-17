@@ -304,6 +304,103 @@ describe("YFY extended settings (FlyCC SettingFragment)", () => {
     expect(toHex(buildFindMeFrame(true, "right", true))).toBe("055a0500012c010101");
   });
 
+  describe("Find My Buds reads the firmware's 0x5B status", () => {
+    async function setup() {
+      const transport = new DemoTransport("865.10");
+      const race = new RaceClient(transport);
+      const dev = new YfyDevice(race);
+      await dev.handshakeAndRead();
+      return { transport, race, dev };
+    }
+
+    it("starts with ring + blink on both buds when the firmware accepts `both`", async () => {
+      const { transport, race, dev } = await setup();
+      const out = await dev.triggerFindMe(true);
+      expect(out.acked).toEqual(["both"]);
+      expect(transport.findMeRequests).toEqual([
+        { blink: 1, ring: 1, target: 2, status: 0, rang: ["agent", "partner"] },
+      ]);
+      await race.close();
+    });
+
+    it("asks each bud on its own when `both` is refused, so the connected bud still rings", async () => {
+      const { transport, race, dev } = await setup();
+      // Firmware refuses anything but the connected bud's own side (status 1, nothing rings).
+      transport.findMeLinkReady = false;
+      transport.findMeSide = 1; // connected over the right bud
+      const out = await dev.triggerFindMe(true);
+      expect(out.attempts).toEqual([
+        { target: "both", status: 1 },
+        { target: "left", status: 1 },
+        { target: "right", status: 0 },
+      ]);
+      expect(out.acked).toEqual(["right"]);
+      expect(
+        transport.findMeRequests.filter((r) => r.status === 0 && r.ring === 1),
+      ).toEqual([
+        { blink: 1, ring: 1, target: 1, status: 0, rang: ["agent"] },
+      ]);
+      await race.close();
+    });
+
+    it("throws a readable error when every request is refused", async () => {
+      const { transport, race, dev } = await setup();
+      // Link not ready and the connected bud is neither side: all three requests are refused.
+      transport.findMeLinkReady = false;
+      transport.findMeSide = 9;
+      await expect(dev.triggerFindMe(true)).rejects.toThrow(
+        /refused Find My \(both: status 0x1, left: status 0x1, right: status 0x1\)/,
+      );
+      await race.close();
+    });
+
+    it("keeps fire-and-forget behaviour on a build that never answers", async () => {
+      const { transport, race, dev } = await setup();
+      transport.findMeSilent = true;
+      const out = await dev.triggerFindMe(true);
+      expect(out.unconfirmed).toBe(true);
+      expect(out.acked).toEqual([]);
+      await race.close();
+    }, 15000);
+
+    it("preserves partial success when a later fallback write fails after an earlier bud accepted", async () => {
+      const { transport, race, dev } = await setup();
+      transport.findMeLinkReady = false;
+      transport.findMeSide = 0; // left accepts, then right write fails
+      const origWrite = transport.write.bind(transport);
+      let findMeWrites = 0;
+      transport.write = async (bytes: Uint8Array) => {
+        if (bytes.length >= 6 && bytes[4] === 0x01 && bytes[5] === 0x2c) {
+          findMeWrites++;
+          if (findMeWrites === 3) throw new Error("write failed on right bud");
+        }
+        return origWrite(bytes);
+      };
+      const out = await dev.triggerFindMe(true);
+      expect(out.acked).toEqual(["left"]);
+      expect(out.attempts).toEqual([
+        { target: "both", status: 1 },
+        { target: "left", status: 0 },
+        { target: "right", status: null },
+      ]);
+      await race.close();
+    });
+
+    it("never throws when a stop is refused", async () => {
+      const { transport, race, dev } = await setup();
+      transport.findMeLinkReady = false;
+      transport.findMeSide = 9;
+      const out = await dev.triggerFindMe(false);
+      expect(out.acked).toEqual([]);
+      expect(transport.findMeRequests.map((r) => [r.blink, r.ring])).toEqual([
+        [0, 0],
+        [0, 0],
+        [0, 0],
+      ]);
+      await race.close();
+    });
+  });
+
   it("parses unsolicited 0x0D ANC, game mode, EMP, legacy combined, and gyro calibration notifications + builds legacy 0x0B frames", () => {
     expect(parseYfyStatusEvent(new Uint8Array([0x0d, 0x08, 2]))).toEqual({
       ancMode: "anc",

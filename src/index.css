@@ -23,10 +23,11 @@
   --color-warn: #f0b44c;
   --color-bad: #f2555a;
 
-  /* Chipset brand accents: TigerBuilder / Airoha = yellow, Huilian = blue, HR = teal. */
+  /* Chipset brand accents: TigerBuilder / Airoha = yellow, Huilian = blue, HR = teal, Bluetrum = violet. */
   --color-tb: #f5b942;
   --color-hl: #4ea1ff;
   --color-hr: #5ca9be;
+  --color-bt: #8b5cf6;
 }
 
 :root {
@@ -491,6 +492,11 @@ body::before {
     border-color: rgb(92 169 190 / 0.32);
     background: rgb(92 169 190 / 0.09);
   }
+  .badge-bt {
+    color: #c4b5fd;
+    border-color: rgb(139 92 246 / 0.38);
+    background: rgb(139 92 246 / 0.1);
+  }
   .badge-rec {
     color: #fff;
     border-color: transparent;
@@ -838,5 +844,144 @@ body::before {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+
+@layer components {
+  /* Phone tab bar: fixed to the bottom edge, above the home indicator. */
+  .mobile-tabbar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 6px max(6px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))
+      max(6px, env(safe-area-inset-right));
+    background: rgb(21 21 21 / 0.82);
+    border-top: 1px solid var(--color-line-strong);
+    -webkit-backdrop-filter: saturate(160%) blur(20px);
+    backdrop-filter: saturate(160%) blur(20px);
+  }
+
+  .mobile-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    min-width: 0;
+    border-radius: 12px;
+    color: var(--color-ink-3);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 140ms ease;
+  }
+
+  .mobile-tab-icon {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 28px;
+    border-radius: 999px;
+    transition: background-color 160ms ease;
+  }
+
+  .mobile-tab-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+  }
+
+  .mobile-tab[aria-current="page"] {
+    color: var(--color-ink);
+  }
+
+  .mobile-tab[aria-current="page"] .mobile-tab-icon {
+    color: var(--color-coral);
+    background: rgb(236 100 93 / 0.14);
+  }
+
+  .mobile-tab-locked {
+    opacity: 0.55;
+  }
+
+  /*
+   * Phones: a row of chips (device specs, firmware model filters) becomes one swipeable
+   * line that bleeds to the card edge, instead of wrapping over several lines.
+   */
+  @media (max-width: 639.98px) {
+    .scroll-row {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      margin-inline: -20px;
+      padding: 2px 20px;
+      scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent);
+    }
+    .scroll-row::-webkit-scrollbar {
+      display: none;
+    }
+    .scroll-row > * {
+      flex: none;
+    }
+  }
+
+  .mobile-tab:disabled {
+    cursor: not-allowed;
+    opacity: 0.35;
+  }
+}
+
+/*
+ * Touch screens: lift small controls toward the 44 px touch target without changing
+ * the look with a mouse. Switches and chips keep their size and gain an invisible
+ * hit area instead.
+ */
+@layer components {
+  @media (pointer: coarse) {
+    .btn-sm {
+      height: 40px;
+      padding: 0 13px;
+    }
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+    }
+    .seg-btn {
+      min-height: 40px;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      inset: -9px -6px;
+    }
+    button.chip {
+      position: relative;
+    }
+    button.chip::after {
+      content: "";
+      position: absolute;
+      inset: -9px 0;
+    }
+    .range {
+      height: 32px;
+    }
+    .range::-webkit-slider-thumb {
+      width: 24px;
+      height: 24px;
+      margin-top: -9px;
+    }
+    .range::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+    }
   }
 }

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dumpFlashRegion } from "./dumper";
+import { inspectH22Layout, MAX_IMAGE_HEADER_ADDR } from "./maxLayout";
 import {
   type ByteTransport,
   NVKEY_LATE_REPLY_MS,
@@ -60,6 +62,20 @@ class ScriptedTransport implements ByteTransport {
   }
 }
 
+it("keeps flash contents out of logs while preserving bytes for the layout reader", async () => {
+  const transport = new ScriptedTransport();
+  const client = new RaceClient(transport);
+  const logs: string[] = [];
+  client.onLog((entry) => logs.push(entry.hex));
+  const delivered: Uint8Array[] = [];
+  client.onFrame((frame) => delivered.push(frame.payload));
+  const page = new Uint8Array(264).fill(0x55);
+  transport.deliver(buildRaceFrame(RACE_CMD.STORAGE_PAGE_READ, page, RACE_TYPE_RESPONSE));
+  expect(delivered).toEqual([page]);
+  expect(logs[0].slice(12)).toBe("xx".repeat(page.length));
+  await client.close();
+});
+
 const PEER = { type: 5, id: 6 };
 
 /** Direct NVKEY read reply: `[len LE16][data]`, with no key in it. */
@@ -89,6 +105,89 @@ async function timeOut(read: Promise<unknown>, ms = 1500): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
   await failed;
 }
+
+describe("H22 diagnostic handoff", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function page(addr: number, value: number, storage = 0, pages = 1) {
+    const payload = new Uint8Array(8 + 256 * pages);
+    payload.set([0, storage, 0, 0xea]);
+    new DataView(payload.buffer).setUint32(4, addr, true);
+    payload.fill(value, 8);
+    return buildRaceFrame(RACE_CMD.STORAGE_PAGE_READ, payload, RACE_TYPE_RESPONSE);
+  }
+
+  it("reads consecutive pages with the wire headers observed on AB1561M", async () => {
+    const transport = new ScriptedTransport();
+    const race = new RaceClient(transport);
+    const dump = dumpFlashRegion(race, 0, 512, { onProgress: () => {} });
+    // Literal headers, synthetic contents. Byte 3 changes independently of the address.
+    const first = Uint8Array.of(0, 0, 0, 0xc7, 0, 0, 0, 0);
+    const second = Uint8Array.of(0, 0, 0, 0xea, 0, 1, 0, 0);
+    const reply = (header: Uint8Array, value: number) => {
+      const payload = new Uint8Array(264).fill(value);
+      payload.set(header);
+      transport.deliver(buildRaceFrame(RACE_CMD.STORAGE_PAGE_READ, payload, RACE_TYPE_RESPONSE));
+    };
+    await flush();
+    reply(first, 0x11);
+    await flush();
+    expect(transport.sent).toHaveLength(2);
+    reply(first, 0x33); // stale duplicate
+    reply(second, 0x22);
+    expect(await dump).toEqual(new Uint8Array(512).fill(0x11, 0, 256).fill(0x22, 256));
+    await race.close();
+  });
+
+  it("ignores late diagnostic replies during a subsequent user dump", async () => {
+    const transport = new ScriptedTransport();
+    const race = new RaceClient(transport);
+    const check = inspectH22Layout(race, "152.6.22.131");
+    await vi.advanceTimersByTimeAsync(3000);
+    transport.deliver(page(0, 0xab)); // late boot reply during the header read
+    await flush();
+    expect(transport.sent).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(3000 + 5000);
+    expect((await check).ok).toBe(false);
+    expect(transport.connected).toBe(true);
+    const dump = dumpFlashRegion(race, 0x2000, 256, { onProgress: () => {} });
+    await flush();
+    transport.deliver(page(MAX_IMAGE_HEADER_ADDR, 0xaa));
+    transport.deliver(page(0x2000, 0xbb, 1));
+    transport.deliver(page(0x2000, 0xcc, 0, 2));
+    transport.deliver(page(0x2000, 0xdd));
+    expect(await dump).toEqual(new Uint8Array(256).fill(0xdd));
+    await race.close();
+  });
+
+  it("still reports a short device error at the flash boundary", async () => {
+    const transport = new ScriptedTransport();
+    const race = new RaceClient(transport);
+    const dump = dumpFlashRegion(race, 0x400000, 256, { onProgress: () => {} });
+    await flush();
+    transport.deliver(buildRaceFrame(RACE_CMD.STORAGE_PAGE_READ, Uint8Array.of(0xfd), RACE_TYPE_RESPONSE));
+    await expect(dump).rejects.toThrow(/end of 4 MB flash/);
+    await race.close();
+  });
+
+  it("retires the client even if both the browser write and close stall", async () => {
+    const transport = new ScriptedTransport();
+    transport.stall();
+    const close = vi.spyOn(transport, "close").mockImplementation(() => new Promise<void>(() => {}));
+    const race = new RaceClient(transport);
+    const frames = vi.fn();
+    race.onFrame(frames);
+    await timeOut(inspectH22Layout(race, "152.6.22.131"), 30_000);
+    expect(close).toHaveBeenCalledOnce();
+    transport.release();
+    await flush();
+    transport.deliver(page(0, 0xff));
+    expect(frames).not.toHaveBeenCalled();
+    expect(transport.sent).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
 
 describe("NVKEY read replies are never handed to the wrong read", () => {
   let transport: ScriptedTransport;

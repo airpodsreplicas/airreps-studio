@@ -10,10 +10,12 @@
  */
 
 import type { DeviceInfo, YfySettings } from "./yfy";
+import { extractProjectCode } from "./fota";
+import { detectPeqChipFamily } from "./peq";
 import {
   backupSettingsFromCurrent,
   parseSettingsBackup,
-  serializeSettingsBackup,
+  SETTINGS_BACKUP_FORMAT,
   type SettingsBackupSettings,
   type SettingsBackupSnapshot,
 } from "./settingsBackup";
@@ -26,7 +28,9 @@ const MAX_AGE_MS = 14 * 24 * 3600 * 1000;
 export interface PreFlashSettings {
   savedAt: number;
   /** Serial and model the earbuds reported when the backup was taken. */
-  serial: string | null;
+  serial: string;
+  project: string;
+  id: string;
   modelNumber: string | null;
   snapshot: SettingsBackupSnapshot;
 }
@@ -147,66 +151,108 @@ export function hasResetSettings(report: SettingsResetReport): boolean {
   return report.reset.length > 0 || report.name !== null;
 }
 
-/** Save a backup taken right before an update. Storage errors are ignored. */
+type Identity = Pick<DeviceInfo, "serial" | "modelNumber" | "firmwareVersion" | "fotaCompany">;
+
+// Session counters restart on page load. Only suppress the originating connection
+// in the page which captured it, never a new page whose counter also starts at 1.
+let origin: { id: string; session: number } | null = null;
+
+function projectOf(info: Identity): string | null {
+  const company = extractProjectCode(info.fotaCompany);
+  const version = extractProjectCode(info.firmwareVersion);
+  if (company && version && company !== version) return null;
+  return company ?? version;
+}
+
+function usableSerial(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z0-9]{6,24}$/i.test(value) && !/^(.)\1+$/.test(value);
+}
+
+/** Snapshot only the controls listed in the offer. Avoid extra Bluetooth traffic
+ * during preflight. Raw DSP and custom preset data stay in manual backups only. */
+export function capturePreFlashSettings(info: DeviceInfo, current: YfySettings): SettingsBackupSnapshot {
+  return {
+    format: SETTINGS_BACKUP_FORMAT,
+    version: 1,
+    createdAt: new Date().toISOString(),
+    device: {
+      chipset: "yfy",
+      chipFamily: detectPeqChipFamily([info.sdkVersion, ...info.buildInfo, info.fotaModule].join(" ")),
+      firmwareVersion: info.firmwareVersion,
+      sdkVersion: info.sdkVersion,
+      modelNumber: info.modelNumber,
+      bluetoothName: isFactoryName(info.bluetoothName) ? null : info.bluetoothName,
+    },
+    settings: backupSettingsFromCurrent(current),
+  };
+}
+
+/** Publish the captured controls only after commit succeeds. Storage is optional. */
 export function savePreFlashSettings(
   snapshot: SettingsBackupSnapshot,
-  info: Pick<DeviceInfo, "serial" | "modelNumber">,
+  info: Identity,
   now = Date.now(),
-): void {
+  sessionId?: number,
+): boolean {
+  const project = projectOf(info);
+  if (!project || !usableSerial(info.serial)) return false;
   try {
-    localStorage.setItem(
-      KEY,
-      JSON.stringify({
-        savedAt: now,
-        serial: info.serial ?? null,
-        modelNumber: info.modelNumber ?? null,
-        snapshot: JSON.parse(serializeSettingsBackup(snapshot)),
-      }),
-    );
+    const id = crypto.randomUUID();
+    const record: PreFlashSettings = {
+      id, savedAt: now, serial: info.serial, project,
+      modelNumber: info.modelNumber,
+      snapshot: parseSettingsBackup(JSON.stringify(snapshot)),
+    };
+    localStorage.setItem(KEY, JSON.stringify(record));
+    origin = sessionId === undefined ? null : { id, session: sessionId };
+    return true;
   } catch {
-    // Storage unavailable (private mode): the restore offer just won't appear.
+    return false;
   }
 }
 
-/** The saved backup, or null when there is none, it is stale or it does not parse. */
 export function loadPreFlashSettings(now = Date.now()): PreFlashSettings | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
-    const v = JSON.parse(raw) as Partial<PreFlashSettings> & { snapshot?: unknown };
-    if (typeof v.savedAt !== "number" || now - v.savedAt > MAX_AGE_MS || now < v.savedAt) {
+    const v = JSON.parse(raw) as Partial<PreFlashSettings>;
+    if (typeof v.savedAt !== "number" || !Number.isSafeInteger(v.savedAt) ||
+        now - v.savedAt > MAX_AGE_MS || now < v.savedAt) {
+      if (localStorage.getItem(KEY) === raw) localStorage.removeItem(KEY);
       return null;
     }
-    // Same validation as a backup file the user loads by hand.
+    if (!usableSerial(v.serial) || typeof v.id !== "string" || !v.id ||
+        typeof v.project !== "string" || !v.project) return null;
     const snapshot = parseSettingsBackup(JSON.stringify(v.snapshot));
+    if (snapshot.dsp || snapshot.customPeqSlots || snapshot.device.modelNumber !== v.modelNumber) return null;
+    const versionProject = extractProjectCode(snapshot.device.firmwareVersion);
+    if (versionProject && versionProject !== v.project) return null;
     return {
-      savedAt: v.savedAt,
-      serial: typeof v.serial === "string" ? v.serial : null,
-      modelNumber: typeof v.modelNumber === "string" ? v.modelNumber : null,
-      snapshot,
+      id: v.id, savedAt: v.savedAt, serial: v.serial, project: v.project,
+      modelNumber: snapshot.device.modelNumber, snapshot,
     };
   } catch {
     return null;
   }
 }
 
-export function clearPreFlashSettings(): void {
+export function clearPreFlashSettings(saved: PreFlashSettings): void {
   try {
-    localStorage.removeItem(KEY);
+    const raw = localStorage.getItem(KEY);
+    if (raw && JSON.parse(raw)?.id === saved.id) localStorage.removeItem(KEY);
   } catch {
-    /* ignore */
+    // Browser storage may be unavailable.
   }
 }
 
-/**
- * Whether a saved backup belongs to the connected earbuds. A serial both sides report
- * decides; otherwise the model numbers must agree. Unknown on both counts is no match.
- */
+/** A model alone cannot identify a pair. When identifiers change or cannot
+ * be confirmed, leave the manual backup workflow available instead. */
 export function preFlashSettingsMatch(
-  saved: Pick<PreFlashSettings, "serial" | "modelNumber">,
-  info: Pick<DeviceInfo, "serial" | "modelNumber">,
+  saved: PreFlashSettings,
+  info: Identity,
+  sessionId?: number,
 ): boolean {
-  if (saved.serial && info.serial) return saved.serial === info.serial;
-  if (saved.modelNumber && info.modelNumber) return saved.modelNumber === info.modelNumber;
-  return false;
+  if (origin?.id === saved.id && origin.session === sessionId) return false;
+  return usableSerial(info.serial) && saved.serial === info.serial &&
+    saved.project === projectOf(info) && saved.modelNumber === info.modelNumber;
 }

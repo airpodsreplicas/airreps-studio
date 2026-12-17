@@ -11,7 +11,7 @@ import {
   buildRaceFrame,
 } from "./race";
 
-export const RACE_STORAGE_READ_PAGE = 0x0403;
+export const RACE_STORAGE_READ_PAGE = RACE_CMD.STORAGE_PAGE_READ;
 
 export interface DumpProgress {
   pagesRead: number;
@@ -179,13 +179,22 @@ export async function dumpFlashRegion(
 
     const resp = await race.request(
       buildRaceFrame(RACE_STORAGE_READ_PAGE, reqPayload),
-      (f) => f.cmd === RACE_STORAGE_READ_PAGE && f.type === RACE_TYPE_RESPONSE,
+      ({ cmd, type, payload }) => {
+        if (cmd !== RACE_STORAGE_READ_PAGE || type !== RACE_TYPE_RESPONSE) return false;
+        // A previous page can arrive after its timeout, even across a diagnostic
+        // and a later dump. Only copy a page that echoes this exact request.
+        // Some errors return just a status byte. Surface those without copying data.
+        if (payload.length < 8) return payload.length > 0 && payload[0] !== 0;
+        // The request and response differ. AB1561M replies carry two metadata
+        // bytes after storage (byte 2 can be zero), then a little-endian address.
+        if (payload[1] !== reqPayload[0]) return false;
+        if (payload[0] === 0 && payload.length !== 8 + 256) return false;
+        return new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(4, true) === addr;
+      },
       3000,
     );
 
-    // Response payload: [status(1), storageType(1), pageCount(1), addr(4), reserved(1), data(256)]
-    // Real Airoha hardware sends an 8-byte header (reserved byte 0x00 at offset 7 before the 256-byte page).
-    if (resp.payload.length < 8 + 256 || resp.payload[0] !== 0) {
+    if (resp.payload.length !== 8 + 256 || resp.payload[0] !== 0) {
       const status = resp.payload[0];
       const statusStr =
         status !== undefined ? `0x${status.toString(16).toUpperCase()}` : "?";
@@ -215,7 +224,5 @@ export async function dumpFlashRegion(
     }
   }
 
-  // Keep unused import clean if needed
-  void RACE_CMD;
   return out.subarray(0, length);
 }

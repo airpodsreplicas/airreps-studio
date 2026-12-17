@@ -20,9 +20,11 @@ import {
   formatBatteryAge,
 } from "./Earbuds";
 import { CHIP_THEME, ChipBadge, ChipLogo } from "./Chipset";
+import { BluetrumHeroStatus } from "./BluetrumExtras";
 import { cx } from "../util";
 import { ReportThisButton } from "../report/ReportDialog";
 import { useI18n, type MessageKey } from "../i18n";
+import { PHONE_QUERY, useMediaQuery } from "../useMediaQuery";
 
 const FIND_ME_MS = 8000;
 /** Left/right gap (points) worth pointing out, only while both buds are discharging. */
@@ -72,6 +74,8 @@ export function DeviceHero() {
     fotaLock,
   } = useSession();
   const { t } = useI18n();
+  // Phones: a smaller render beside the name instead of a big one stacked above it.
+  const phone = useMediaQuery(PHONE_QUERY);
   const [chiming, setChiming] = useState(false);
   const stopTimer = useRef<number | null>(null);
   const sessionId = session?.id ?? null;
@@ -186,16 +190,20 @@ export function DeviceHero() {
 
   const b = view.battery;
   const yfyInfo = session.chipset === "yfy" ? session.info : null;
+  // Bluetrum's debug SPP channel has no battery opcode: no rings, no charging state.
+  const bluetrum = session.chipset === "bluetrum" ? session : null;
   const charging =
     session.chipset === "yfy"
       ? session.info.batteryCharging
       : session.chipset === "hr"
         ? session.info.batteryCharging
-        : {
-            left: session.info.leftCharging ?? null,
-            right: session.info.rightCharging ?? null,
-            case: session.info.caseCharging ?? null,
-          };
+        : session.chipset === "huilian"
+          ? {
+              left: session.info.leftCharging ?? null,
+              right: session.info.rightCharging ?? null,
+              case: session.info.caseCharging ?? null,
+            }
+          : { left: null, right: null, case: null };
   const rings: Array<{
     label: string;
     value: number | null;
@@ -303,18 +311,25 @@ export function DeviceHero() {
       />
       <div className="grid gap-6 px-5 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-10">
         {/* Render + identity */}
-        <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
-          <div className="relative mx-auto flex-none sm:mx-0">
-            <ProductRender src={view.image} alt={view.modelName} size={148} />
+        <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3.5 sm:gap-x-7 sm:gap-y-0">
+          <div className="relative flex-none sm:row-span-3 sm:self-center">
+            <ProductRender
+              src={view.image}
+              alt={view.modelName}
+              size={phone ? 92 : 148}
+            />
             <ChipLogo
               family={view.family}
               src={view.chipIcon}
-              size={34}
-              className="absolute right-1 bottom-3 ring-[3px] ring-surface"
+              size={phone ? 26 : 34}
+              className={cx(
+                "absolute ring-[3px] ring-surface",
+                phone ? "right-0 bottom-1.5" : "right-1 bottom-3",
+              )}
             />
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 sm:self-end">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               {view.isDemo ? (
                 <span className="badge badge-warn">{t("hero.demoSimulated")}</span>
               ) : (
@@ -333,14 +348,16 @@ export function DeviceHero() {
                     ? t("chipset.hlFull")
                     : session.chipset === "hr"
                       ? t("chipset.hrFull")
-                      : t("chipset.tbFull")
+                      : session.chipset === "bluetrum"
+                        ? t("chipset.btFull")
+                        : t("chipset.tbFull")
                 }
               />
               {unpatched && (
                 <span className="badge badge-warn">{t("hero.unpatched86510")}</span>
               )}
             </div>
-            <h1 className="mt-3 text-[26px] leading-tight font-semibold tracking-[-0.03em] text-balance sm:text-[30px]">
+            <h1 className="mt-2 text-[23px] leading-tight font-semibold tracking-[-0.03em] text-balance sm:mt-3 sm:text-[30px]">
               {view.unrecognizedModelCode === null
                 ? view.modelName
                 : view.chipset === "hr"
@@ -351,80 +368,85 @@ export function DeviceHero() {
                     ? t("hero.huilianUnknownModel", { code: view.unrecognizedModelCode })
                     : t("hero.huilianUnknownModelNoCode")}
             </h1>
-            {view.unrecognizedModelCode !== null && (
-              <div
-                className="notice notice-info mt-3 block text-[12.5px] leading-snug"
-                data-unrecognized-model
-              >
-                <p>
-                  {t(
-                    view.chipset === "hr"
-                      ? "hero.hrUnknownNote"
-                      : "hero.huilianUnknownNote",
-                  )}
-                </p>
-                <ReportThisButton
-                  variant="link"
-                  className="mt-1.5"
-                  source={view.chipset === "hr" ? "hr-unknown-model" : "huilian-unknown-model"}
-                  category="connect"
-                  message={
-                    view.chipset === "hr"
-                      ? `Unrecognised HR board profile: "${view.unrecognizedModelCode}"`
-                      : `Unrecognised Huilian product mode: "${view.unrecognizedModelCode}"`
-                  }
-                />
-              </div>
-            )}
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              <span className="chip">
-                <b>{t("hero.fw")}</b>
-                {view.firmware ?? t("common.unknown")}
-              </span>
-              <button
-                type="button"
-                className="chip hover:border-line-strong"
-                onClick={() => setModelsOpen(true)}
-                title={t("hero.showCompat")}
-              >
-                <ChipLogo
-                  family={view.family}
-                  src={view.chipIcon}
-                  size={14}
-                  className="-ml-0.5"
-                />
-                <b>{t("hero.chip")}</b>
-                {view.chipLabel}
-              </button>
-              {view.sdk && (
-                <span className="chip">
-                  <b>{t("hero.sdk")}</b>
-                  {view.sdk}
-                </span>
-              )}
-              {view.modelNumber && session.chipset === "yfy" && (
-                <span className="chip">
-                  <b>{t("hero.model")}</b>
-                  {view.modelNumber}
-                </span>
-              )}
-              {view.buildDate && (
-                <span className="chip">
-                  <b>{t("hero.built")}</b>
-                  {view.buildDate}
-                </span>
-              )}
-              {view.mac && (
-                <span className="chip">
-                  <b>{t("hero.mac")}</b>
-                  {view.mac}
-                </span>
-              )}
+          </div>
+          {view.unrecognizedModelCode !== null && (
+            <div
+              className="notice notice-info col-span-2 block text-[12.5px] leading-snug sm:col-span-1 sm:col-start-2 sm:mt-3"
+              data-unrecognized-model
+            >
+              <p>
+                {t(
+                  view.chipset === "hr"
+                    ? "hero.hrUnknownNote"
+                    : "hero.huilianUnknownNote",
+                )}
+              </p>
+              <ReportThisButton
+                variant="link"
+                className="mt-1.5"
+                source={view.chipset === "hr" ? "hr-unknown-model" : "huilian-unknown-model"}
+                category="connect"
+                message={
+                  view.chipset === "hr"
+                    ? `Unrecognised HR board profile: "${view.unrecognizedModelCode}"`
+                    : `Unrecognised Huilian product mode: "${view.unrecognizedModelCode}"`
+                }
+              />
             </div>
+          )}
+          <div className="scroll-row col-span-2 flex gap-1.5 sm:flex-wrap sm:col-span-1 sm:col-start-2 sm:mt-3 sm:self-start">
+            <span className="chip">
+              <b>{t("hero.fw")}</b>
+              {view.firmware ?? t("common.unknown")}
+            </span>
+            <button
+              type="button"
+              className="chip hover:border-line-strong"
+              onClick={() => setModelsOpen(true)}
+              title={t("hero.showCompat")}
+            >
+              <ChipLogo
+                family={view.family}
+                src={view.chipIcon}
+                size={14}
+                className="-ml-0.5"
+              />
+              <b>{t("hero.chip")}</b>
+              {view.chipLabel}
+            </button>
+            {view.sdk && (
+              <span className="chip">
+                <b>{t("hero.sdk")}</b>
+                {view.sdk}
+              </span>
+            )}
+            {view.modelNumber && session.chipset === "yfy" && (
+              <span className="chip">
+                <b>{t("hero.model")}</b>
+                {view.modelNumber}
+              </span>
+            )}
+            {view.buildDate && (
+              <span className="chip">
+                <b>{t("hero.built")}</b>
+                {view.buildDate}
+              </span>
+            )}
+            {view.mac && (
+              <span className="chip">
+                <b>{t("hero.mac")}</b>
+                {view.mac}
+              </span>
+            )}
           </div>
         </div>
 
-        {/* Battery */}
+        {/* Battery (Bluetrum: verified link + capability status instead) */}
+        {bluetrum ? (
+          <div className="flex min-w-0 justify-center lg:pr-2">
+            <BluetrumHeroStatus info={bluetrum.info} />
+          </div>
+        ) : (
         <div className="flex min-w-0 flex-col items-center gap-3.5 lg:pr-2">
           <div className="flex items-start justify-center gap-6 sm:gap-8">
             {rings.map((r) => (
@@ -500,6 +522,7 @@ export function DeviceHero() {
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Action bar — wraps instead of clipping at any width */}
@@ -553,6 +576,7 @@ export function DeviceHero() {
           >
             {t("hero.shareQcCard")}
           </Button>
+          {!bluetrum && (
           <Button
             size="sm"
             variant="ghost"
@@ -564,6 +588,7 @@ export function DeviceHero() {
             title={fotaLock ? t("tabs.fotaLockHint") : t("hero.refreshBattery")}
             className="!px-2.5"
           />
+          )}
           <Button
             size="sm"
             variant="ghost"

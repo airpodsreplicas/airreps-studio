@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
+import { RaceClient } from "./race";
+import { DemoTransport } from "./transport";
+import { PeqController } from "./peq";
+import { YfyDevice } from "./yfy";
 import { MESSAGES, type MessageKey } from "../i18n";
 import { parseYfyCheckDevice, parseYfySettings, YFY_SETTING_ID, type YfySettings } from "./yfy";
 import {
   backupSettingsFromCurrent,
+  restoreYfySettingsBackup,
   SETTINGS_BACKUP_FORMAT,
   type SettingsBackupSnapshot,
 } from "./settingsBackup";
 import {
+  capturePreFlashSettings,
   clearPreFlashSettings,
   hasResetSettings,
   loadPreFlashSettings,
@@ -138,7 +144,7 @@ describe("pre-update settings store", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const info = { serial: "TESTSERIAL01", modelNumber: "A3065" };
+  const info = { serial: "TESTSERIAL01", modelNumber: "A3065", firmwareVersion: "V310.1.865.10" };
 
   it("keeps the backup for the same earbuds and drops it when stale or dismissed", () => {
     const snap = snapshotOf(settings({ [YFY_SETTING_ID.HEY_SIRI]: 1 }));
@@ -148,12 +154,64 @@ describe("pre-update settings store", () => {
     expect(loaded?.snapshot.settings.heySiri).toBe(true);
     expect(loaded && preFlashSettingsMatch(loaded, info)).toBe(true);
     expect(loaded && preFlashSettingsMatch(loaded, { ...info, serial: "OTHERSERIAL9" })).toBe(false);
-    // Without a serial on either side, the model number decides; with neither, no match.
-    expect(preFlashSettingsMatch({ serial: null, modelNumber: "A3065" }, { serial: null, modelNumber: "A3065" })).toBe(true);
-    expect(preFlashSettingsMatch({ serial: null, modelNumber: null }, { serial: null, modelNumber: null })).toBe(false);
+    if (!loaded) throw new Error("Missing test backup");
+    expect(preFlashSettingsMatch(loaded, { ...info, serial: null })).toBe(false);
+    expect(preFlashSettingsMatch(loaded, { ...info, modelNumber: "A2698" })).toBe(false);
+    expect(preFlashSettingsMatch(loaded, { ...info, firmwareVersion: "V310.1.705.59" })).toBe(false);
+    expect(preFlashSettingsMatch(loaded, { ...info, fotaCompany: "S705_cc" })).toBe(false);
+    expect(savePreFlashSettings(snap, { ...info, serial: null }, t0)).toBe(false);
+    expect(savePreFlashSettings(snap, { ...info, serial: "0000000000" }, t0)).toBe(false);
     expect(loadPreFlashSettings(t0 + 15 * 24 * 3600 * 1000)).toBeNull();
-    clearPreFlashSettings();
-    expect(loadPreFlashSettings(t0 + 60_000)).toBeNull();
+    expect(store.size).toBe(0);
+  });
+
+  it("protects the original connection and a replacement from stale actions, even in one millisecond", async () => {
+    const snap = snapshotOf(settings());
+    const now = Date.now();
+    expect(savePreFlashSettings(snap, info, now, 1)).toBe(true);
+    const first = loadPreFlashSettings(now)!;
+    expect(preFlashSettingsMatch(first, info, 1)).toBe(false);
+    expect(preFlashSettingsMatch(first, info, 2)).toBe(true);
+    vi.resetModules();
+    const reloaded = await import("./postFlashSettings");
+    expect(reloaded.preFlashSettingsMatch(first, info, 1)).toBe(true);
+    savePreFlashSettings(snap, info, now, 2);
+    clearPreFlashSettings(first);
+    const second = loadPreFlashSettings(now)!;
+    expect(second.id).not.toBe(first.id);
+    clearPreFlashSettings(second);
+    expect(loadPreFlashSettings(now)).toBeNull();
+  });
+
+  it("never promises a saved backup when browser storage is blocked", () => {
+    vi.stubGlobal("localStorage", { setItem() { throw new Error("blocked"); } });
+    expect(savePreFlashSettings(snapshotOf(settings()), info)).toBe(false);
+    expect(loadPreFlashSettings()).toBeNull();
+  });
+
+  it("restores only after explicit action on a reconnected simulated pair", async () => {
+    const before = new RaceClient(new DemoTransport("865.8"));
+    const device = new YfyDevice(before);
+    const start = await device.handshakeAndRead();
+    const current = await device.setGameMode(!start.settings.gameMode);
+    const snap = capturePreFlashSettings({ ...start.info, serial: info.serial }, current);
+    expect(snap.dsp).toBeUndefined();
+    expect(snap.customPeqSlots).toBeUndefined();
+    expect(savePreFlashSettings(snap, { ...start.info, serial: info.serial }, Date.now(), 1)).toBe(true);
+    await before.close();
+
+    const after = new RaceClient(new DemoTransport("865.8"));
+    const fresh = new YfyDevice(after);
+    const reset = await fresh.handshakeAndRead();
+    const writes = vi.spyOn(after, "sendRaw");
+    const saved = loadPreFlashSettings()!;
+    expect(preFlashSettingsMatch(saved, { ...reset.info, serial: info.serial }, 2)).toBe(true);
+    expect(settingsResetReport(saved.snapshot, reset.settings, reset.info.bluetoothName).reset).toContain("gameMode");
+    expect(writes).not.toHaveBeenCalled();
+    const result = await restoreYfySettingsBackup(saved.snapshot, fresh, after, new PeqController(after, "ab157x"));
+    expect(result.failed).toEqual([]);
+    expect(result.settings.gameMode).toBe(current.gameMode);
+    await after.close();
   });
 
   it("ignores a stored value that is not a valid backup", () => {
@@ -165,10 +223,15 @@ describe("pre-update settings store", () => {
 describe("wiring", () => {
   it("saves the settings before a firmware update and offers the restore on two tabs", () => {
     const fw = fs.readFileSync("src/tabs/FirmwareTab.tsx", "utf8");
-    const save = fw.indexOf("savePreFlashSettings(snapshot, yfy.info)");
+    const capture = fw.indexOf("capturePreFlashSettings(yfy.info, yfy.settings)");
+    const save = fw.indexOf("savePreFlashSettings(snapshot, yfy.info, Date.now(), yfy.id)");
     const flash = fw.indexOf("await flashTwsFota(");
-    expect(save).toBeGreaterThan(0);
-    expect(flash).toBeGreaterThan(save);
+    expect(capture).toBeGreaterThan(0);
+    expect(flash).toBeGreaterThan(capture);
+    const commit = fw.indexOf("await commit()", flash);
+    expect(commit).toBeGreaterThan(flash);
+    expect(save).toBeGreaterThan(commit);
+    expect(fw).toContain('yfy.kind !== "demo" && pkg && !isRofsOnlyFotaPackage(pkg)');
     expect(fw).toMatch(/<PostFlashRestore \/>/);
     expect(fs.readFileSync("src/tabs/ControlsTab.tsx", "utf8")).toMatch(/<PostFlashRestore className=/);
   });

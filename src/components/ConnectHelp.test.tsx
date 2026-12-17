@@ -5,6 +5,7 @@ import { SessionProvider, type ConnectFailure } from "../session";
 import { ConnectFailureView } from "./ConnectHelp";
 import { ConnectPanel } from "./ConnectPanel";
 
+const BRIDGE_DOWNLOAD = "releases/download/v1.12.3/airreps-macos-bridge";
 const CHROME = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 const NAV = {
   mac: {
@@ -27,6 +28,13 @@ const NAV = {
     userAgent: `Mozilla/5.0 (Linux; Android 14; Pixel 8) ${CHROME}`,
     maxTouchPoints: 5,
     brave: { isBrave: async () => true },
+  },
+  iphoneBluefy: {
+    platform: "iPhone",
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Bluefy",
+    maxTouchPoints: 5,
+    bluetooth: {},
   },
   ipadDesktopMode: {
     platform: "MacIntel",
@@ -77,7 +85,7 @@ describe("connect failure guidance", () => {
     expect(html).toContain("macOS would not let the browser open");
     // The exact steps, including the Terminal command, without a second click.
     expect(html).toContain("press ⌘ Space, type Terminal, press Return");
-    expect(html).toContain("releases/latest/download/airreps-macos-bridge");
+    expect(html).toContain(BRIDGE_DOWNLOAD);
     expect(html).toContain("Copy command");
     expect(html).toContain("Leave that Terminal window open");
     expect(html).toContain("Connect via macOS Bridge");
@@ -94,7 +102,7 @@ describe("connect failure guidance", () => {
     });
     expect(html).toContain('role="status"');
     expect(html).toContain("Earbuds not in the list? Use the macOS Bridge");
-    expect(html).toContain("releases/latest/download/airreps-macos-bridge");
+    expect(html).toContain(BRIDGE_DOWNLOAD);
     expect(html).not.toContain("Technical details");
 
     const zh = renderFailure(
@@ -103,7 +111,7 @@ describe("connect failure guidance", () => {
       "zh",
     );
     expect(zh).toContain("列表里没有耳机？请使用 macOS 蓝牙桥接");
-    expect(zh).toContain("releases/latest/download/airreps-macos-bridge");
+    expect(zh).toContain(BRIDGE_DOWNLOAD);
   });
 
   it("gives Windows its own picker guidance for the serial list", () => {
@@ -200,5 +208,45 @@ describe("connect failure guidance", () => {
       expect(html, reason).not.toMatch(/macOS|Bridge|Terminal/);
       expect(html, reason).toContain("Try again");
     }
+  });
+});
+
+describe("filtered Bluetooth list fallback", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leads with Show all devices after a filtered list on iPhone", () => {
+    for (const reason of ["picker-dismissed", "ble-nothing-found", "ble-no-service"] as const) {
+      const html = renderFailure(NAV.iphoneBluefy, {
+        transport: "webbluetooth",
+        reason,
+        detail: "",
+        bleScan: "filtered",
+      });
+      expect(html, reason).toContain("Show all devices");
+      expect(html.indexOf("Show all devices"), reason).toBeLessThan(html.indexOf("Try again"));
+    }
+  });
+
+  it("does not offer the full list again after the full list", () => {
+    const html = renderFailure(NAV.iphoneBluefy, {
+      transport: "webbluetooth",
+      reason: "picker-dismissed",
+      detail: "",
+      bleScan: "all",
+    });
+    expect(html).not.toContain("Show all devices");
+    expect(html).toContain("Try again");
+  });
+
+  it("shows the iPhone checklist tiles instead of repeating them as text steps", () => {
+    const html = renderFailure(NAV.iphoneBluefy, {
+      transport: "webbluetooth",
+      reason: "ble-nothing-found",
+      detail: "",
+      bleScan: "filtered",
+    });
+    expect(html).toContain("data-ios-connect-prep");
+    expect(html).toContain("Disconnect in iOS");
+    expect(html).not.toContain("disconnect them in iOS Settings");
   });
 });

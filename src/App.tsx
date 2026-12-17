@@ -84,10 +84,10 @@ function Header() {
   const { t } = useI18n();
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-canvas/75 backdrop-blur-xl">
-      <div className={cx(SHELL, "flex h-16 items-center gap-2.5 sm:gap-3")}>
+      <div className={cx(SHELL, "flex h-14 items-center gap-1.5 sm:h-16 sm:gap-3")}>
         <button
           type="button"
-          className="brand-hover flex min-w-0 cursor-pointer items-center gap-2.5"
+          className="brand-hover flex min-w-0 cursor-pointer items-center gap-2 sm:gap-2.5"
           disabled={fotaLock}
           onClick={() => {
             setTab("controls");
@@ -99,7 +99,7 @@ function Header() {
             size={36}
             className="drop-shadow-[0_4px_12px_rgba(236,100,93,0.28)]"
           />
-          <span className="text-[16px] font-semibold tracking-[-0.035em] sm:text-[18px]">
+          <span className="text-[15.5px] font-semibold tracking-[-0.035em] whitespace-nowrap sm:text-[18px]">
             AirReps <span className="font-normal text-[#bababe]">Studio</span>
           </span>
         </button>
@@ -127,7 +127,9 @@ function Header() {
                   ? t("chipset.huilian")
                   : session.chipset === "hr"
                     ? t("chipset.hr")
-                    : t("chipset.tigerbuilder")}
+                    : session.chipset === "bluetrum"
+                      ? t("chipset.bluetrum")
+                      : t("chipset.tigerbuilder")}
               </>
             )}
           </span>
@@ -169,7 +171,7 @@ function TabBar() {
   };
   const inLab = tab === "lab";
   return (
-    <div className="flex items-center gap-3">
+    <div className="hidden items-center gap-3 sm:flex">
       <nav
         role="tablist"
         aria-label={t("tabs.sectionsAria")}
@@ -231,6 +233,59 @@ function TabBar() {
   );
 }
 
+/** Short labels for the phone tab bar, where five items share one row. */
+const MOBILE_LABEL: Partial<Record<TabId, MessageKey>> = {
+  eq: "tabs.eqShort",
+  lab: "tabs.labShort",
+};
+
+/**
+ * Phones: the sections live in a bottom tab bar within thumb reach, like a native iOS
+ * app, instead of a scrolling strip under the device card. Hidden from 640 px up.
+ */
+function MobileTabBar() {
+  const { tab, setTab, session, fotaLock } = useSession();
+  const { t } = useI18n();
+  const ids: TabId[] = [...MAIN_TAB_IDS, "lab"];
+  return (
+    <nav aria-label={t("tabs.mobileNavAria")} className="mobile-tabbar sm:hidden">
+      {ids.map((id) => {
+        const item = TABS[id];
+        const Icon = item.icon;
+        const selected = tab === id;
+        const locked = item.needsDevice && !session;
+        const frozen = fotaLock && id !== "firmware";
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-current={selected ? "page" : undefined}
+            aria-label={t(item.labelKey)}
+            disabled={frozen}
+            title={frozen ? t("tabs.fotaLockHint") : undefined}
+            className={cx("mobile-tab", locked && !selected && "mobile-tab-locked")}
+            onClick={() => {
+              setTab(id);
+              const tools = document.getElementById("studio-tools");
+              // Start the new section at its top when the old one was scrolled past.
+              if (tools && tools.getBoundingClientRect().top < 0) {
+                requestAnimationFrame(() => tools.scrollIntoView({ block: "start" }));
+              }
+            }}
+          >
+            <span className="mobile-tab-icon">
+              <Icon size={20} strokeWidth={selected ? 2.1 : 1.8} />
+            </span>
+            <span className="mobile-tab-label" aria-hidden="true">
+              {t(MOBILE_LABEL[id] ?? item.labelKey)}
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 function TabPanel() {
   const { tab, session } = useSession();
   const { t } = useI18n();
@@ -279,12 +334,15 @@ const TOAST_ICON: Record<ToastTone, { icon: IconType; cls: string }> = {
   info: { icon: Info, cls: "text-teal" },
 };
 
-function Toasts() {
+function Toasts({ aboveTabBar }: { aboveTabBar: boolean }) {
   const { toasts, dismissToast } = useSession();
   const { t } = useI18n();
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:items-end sm:p-6"
+      className={cx(
+        "pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:items-end sm:p-6",
+        aboveTabBar && "max-sm:bottom-[calc(64px+env(safe-area-inset-bottom))] max-sm:pb-3",
+      )}
       aria-live="polite"
     >
       {toasts.map((item) => {
@@ -337,6 +395,7 @@ function Shell() {
     setSettings,
     patchHlSettings,
     patchHrSettings,
+    patchBluetrumSettings,
     patchInfo,
   } = useSession();
   const { t } = useI18n();
@@ -346,6 +405,7 @@ function Shell() {
     setSettings,
     patchHlSettings,
     patchHrSettings,
+    patchBluetrumSettings,
     patchInfo,
   });
   mcpStateRef.current = {
@@ -354,6 +414,7 @@ function Shell() {
     setSettings,
     patchHlSettings,
     patchHrSettings,
+    patchBluetrumSettings,
     patchInfo,
   };
   useEffect(() => {
@@ -363,6 +424,7 @@ function Shell() {
       setYfySettings: (s) => mcpStateRef.current.setSettings(s),
       patchHlSettings: (p) => mcpStateRef.current.patchHlSettings(p),
       patchHrSettings: (p) => mcpStateRef.current.patchHrSettings(p),
+      patchBluetrumSettings: (p) => mcpStateRef.current.patchBluetrumSettings(p),
       patchYfyInfo: (p) => mcpStateRef.current.patchInfo(p),
     });
     return () => reg.cleanup();
@@ -427,10 +489,17 @@ function Shell() {
           </div>
         </div>
       </footer>
+      {!home && (
+        <>
+          {/* Room for the phone tab bar under the footer. */}
+          <div aria-hidden="true" className="h-[calc(64px+env(safe-area-inset-bottom))] sm:hidden" />
+          <MobileTabBar />
+        </>
+      )}
       <ModelsDrawer />
       <QcCardModal />
       <ReportHost />
-      <Toasts />
+      <Toasts aboveTabBar={!home} />
     </>
   );
 }
