@@ -1073,6 +1073,22 @@ const EN = {
   "lab.dumpCancelledBody": "Nothing was written to the earbuds.",
   "lab.savedInSec": "Saved {size} in {sec}s",
   "lab.downloadAgain": "Download again",
+  "lab.dumpSidesTitle": "Choose which chip to dump",
+  "lab.dumpSidesDesc":
+    "Dual-chip H25: choose Left, Right, or both cups. Dumping the relayed cup requires both cups to be linked.",
+  "lab.dumpSideLeft": "Left chip",
+  "lab.dumpSideRight": "Right chip",
+  "lab.dumpSideAgent": "direct (connected)",
+  "lab.dumpSideRelay": "via relay",
+  "lab.dumpSideChecking": "checking side…",
+  "lab.dumpSideUnknown": "side not confirmed",
+  "lab.dumpSideUnresolved":
+    "Couldn’t confirm which cup is Left/Right. Reconnect both cups and retry.",
+  "lab.dumpRetrySide": "Retry side check",
+  "lab.dumpSelectAtLeastOne": "Select at least one chip to dump.",
+  "lab.dumpSideNotLinked":
+    "{side} isn’t linked. Reconnect both cups or deselect it.",
+  "lab.dumpDoneBoth": "Selected chips dumped in {sec}s",
   "lab.nvkeyTitle": "NVKEY Inspector",
   "lab.nvkeyAirohaOnly":
     "NVKEYs are an Airoha RACE feature. {chip} earbuds don’t expose them.",
@@ -2925,6 +2941,20 @@ const ZH: Record<MessageKey, string> = {
   "lab.dumpCancelledBody": "未对耳机执行任何写入操作。",
   "lab.savedInSec": "已保存 {size}，用时 {sec} 秒",
   "lab.downloadAgain": "重新下载",
+  "lab.dumpSidesTitle": "选择要提取的芯片",
+  "lab.dumpSidesDesc":
+    "双芯片 H25：可选择左耳、右耳或双耳罩；提取经中继的一侧需两只耳罩均已连接。",
+  "lab.dumpSideLeft": "左耳芯片",
+  "lab.dumpSideRight": "右耳芯片",
+  "lab.dumpSideAgent": "直连（已连接）",
+  "lab.dumpSideRelay": "经中继",
+  "lab.dumpSideChecking": "正在确认侧别…",
+  "lab.dumpSideUnknown": "侧别未确认",
+  "lab.dumpSideUnresolved": "无法确认左右耳。请重新连接两只耳罩后重试。",
+  "lab.dumpRetrySide": "重试侧别探测",
+  "lab.dumpSelectAtLeastOne": "至少选择一颗芯片。",
+  "lab.dumpSideNotLinked": "{side}尚未连接。请重新连接两只耳罩，或取消勾选该侧。",
+  "lab.dumpDoneBoth": "已提取所选芯片，用时 {sec} 秒",
   "lab.nvkeyTitle": "NVKEY 底层读写器",
   "lab.nvkeyAirohaOnly":
     "NVKEY 为洛达 RACE 专属机制，{chip} 耳机不开放此接口。",

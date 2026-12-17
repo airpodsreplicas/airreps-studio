@@ -20,11 +20,15 @@ import { YFY_SETTING_ID, isIdentityNvkey, type CustomNvkeyWriteResult } from "..
 import { fromHex, toHex, RACE_TYPE_INDICATION, RACE_TYPE_REQUEST, RACE_TYPE_RESPONSE } from "../lib/race";
 import {
   DUMP_PRESETS,
+  buildDualCupDumpFilename,
   dumpFlashRegion,
   getDumpPresetsForDevice,
+  planDualCupDump,
   type DumpPreset,
   type DumpProgress,
+  type DumpSide,
 } from "../lib/dumper";
+import { extractProjectCode, isDualCupProject } from "../lib/fota";
 import { Button, Card, ProgressBar, Segmented, Switch } from "../components/ui";
 import { copyText, cx, formatBytes, hex16, hex32, parseNvkeyId, raceCmdName } from "../util";
 import { useI18n, type I18nContextValue, type MessageKey } from "../i18n";
@@ -541,10 +545,19 @@ function triggerDownload(bytes: Uint8Array, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+type DumpTarget = DumpSide | "single";
+
+interface DumpFile {
+  bytes: Uint8Array;
+  fileName: string;
+  target: DumpTarget;
+  seconds: number;
+}
+
 type DumpState =
   | { phase: "idle" }
-  | { phase: "running"; preset: DumpPreset; progress: DumpProgress }
-  | { phase: "done"; preset: DumpPreset; bytes: Uint8Array; fileName: string; seconds: number }
+  | { phase: "running"; preset: DumpPreset; target: DumpTarget; progress: DumpProgress }
+  | { phase: "done"; preset: DumpPreset; files: DumpFile[]; totalSeconds: number }
   | { phase: "error"; preset: DumpPreset; message: string };
 
 /** Read-only SPI flash dumper over RACE 0x0403 (never writes). */
@@ -553,9 +566,35 @@ function FirmwareDumper() {
   const { t } = useI18n();
   const [presetId, setPresetId] = useState(DUMP_PRESETS[0].id);
   const [state, setState] = useState<DumpState>({ phase: "idle" });
+  const [dumpLeft, setDumpLeft] = useState(true);
+  const [dumpRight, setDumpRight] = useState(true);
+  const [agentSide, setAgentSide] = useState<DumpSide | null>(null);
+  const [sideChecked, setSideChecked] = useState(false);
+  const [sideCheckNonce, setSideCheckNonce] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const yfy = session?.chipset === "yfy" ? session : null;
   const running = state.phase === "running";
+  const isDualCup = Boolean(
+    yfy &&
+      isDualCupProject(
+        extractProjectCode(yfy.info.fotaCompany) ??
+          extractProjectCode(yfy.info.firmwareVersion),
+      ),
+  );
+  const partnerPeer = yfy?.info.peer ?? null;
+  const dualPlan = isDualCup
+    ? planDualCupDump({ agentSide, partnerPeer, dumpLeft, dumpRight })
+    : null;
+  const selectedCount = isDualCup ? Number(dumpLeft) + Number(dumpRight) : 1;
+  const checkingSide = isDualCup && !sideChecked;
+  const sideUnresolved = isDualCup && sideChecked && !agentSide;
+  const noSidesSelected = isDualCup && !dumpLeft && !dumpRight;
+  const missingSide =
+    dualPlan && !dualPlan.ok && dualPlan.reason === "missing-partner"
+      ? dualPlan.missingSide
+      : null;
+  const startDisabled =
+    !yfy || (isDualCup && (checkingSide || !dualPlan?.ok));
   const dumpChipHint = yfy
     ? [
         yfy.info.sdkVersion ?? "",
@@ -572,6 +611,43 @@ function FirmwareDumper() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  useEffect(() => {
+    abortRef.current?.abort();
+    setState({ phase: "idle" });
+  }, [yfy?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAgentSide(null);
+    setSideChecked(false);
+    if (!yfy || !isDualCup) return;
+    void (async () => {
+      let side = await yfy.race.getAudioChannel(1500).catch(() => null);
+      for (let i = 0; !side && i < 2; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        if (cancelled) return;
+        side = await yfy.race.getAudioChannel(1500).catch(() => null);
+      }
+      if (cancelled) return;
+      setAgentSide(side);
+      setSideChecked(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [yfy, isDualCup, sideCheckNonce]);
+
+  const targetLabel = (target: DumpTarget) =>
+    target === "left"
+      ? t("lab.dumpSideLeft")
+      : target === "right"
+        ? t("lab.dumpSideRight")
+        : "";
+
+  const retrySideCheck = () => {
+    setSideCheckNonce((n) => n + 1);
+  };
+
   const presetLabel = (p: DumpPreset) =>
     usesDefault8MbPresets && DUMP_PRESET_KEYS[p.id]
       ? t(DUMP_PRESET_KEYS[p.id].label)
@@ -583,27 +659,122 @@ function FirmwareDumper() {
 
   const start = async () => {
     if (!yfy || running) return;
+    if (isDualCup) {
+      if (checkingSide || !dualPlan?.ok) {
+        if (dualPlan && !dualPlan.ok && dualPlan.reason === "missing-partner") {
+          toast({
+            tone: "error",
+            title: t("lab.dumpSideNotLinked", {
+              side: targetLabel(dualPlan.missingSide),
+            }),
+          });
+        } else {
+          toast({
+            tone: "error",
+            title: t(
+              dualPlan && !dualPlan.ok && dualPlan.reason === "no-selection"
+                ? "lab.dumpSelectAtLeastOne"
+                : "lab.dumpSideUnresolved",
+            ),
+          });
+        }
+        return;
+      }
+    }
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     const p = preset;
     const pages = Math.ceil(p.length / 256);
     const startedAt = Date.now();
-    setState({
-      phase: "running",
-      preset: p,
-      progress: { pagesRead: 0, pagesTotal: pages, bytesRead: 0, bytesTotal: pages * 256, percent: 0, etaSeconds: null },
-    });
+    const initialProgress: DumpProgress = {
+      pagesRead: 0,
+      pagesTotal: pages,
+      bytesRead: 0,
+      bytesTotal: pages * 256,
+      percent: 0,
+      etaSeconds: null,
+    };
+    const steps: Array<{ target: DumpTarget; peer?: typeof partnerPeer }> =
+      isDualCup && dualPlan?.ok
+        ? dualPlan.steps.map((s) => ({ target: s.side, peer: s.peer ?? null }))
+        : [{ target: "single", peer: null }];
+    const fw = (yfy.info.firmwareVersion ?? "airoha").replace(/[^a-z0-9.]+/gi, "-");
+    const dumpFileName = (target: DumpTarget): string =>
+      isDualCup && (target === "left" || target === "right")
+        ? buildDualCupDumpFilename({
+            fotaCompany: yfy.info.fotaCompany,
+            fotaModule: yfy.info.fotaModule,
+            firmwareVersion: yfy.info.firmwareVersion,
+            side: target,
+            presetId: p.id,
+          })
+        : `airreps-${fw}-${p.id}-${hex32(p.startAddr)}.bin`;
+
+    const files: DumpFile[] = [];
     try {
-      const bytes = await dumpFlashRegion(yfy.race, p.startAddr, p.length, {
-        signal: ctrl.signal,
-        onProgress: (progress) =>
-          setState((prev) => (prev.phase === "running" ? { ...prev, progress } : prev)),
+      for (let idx = 0; idx < steps.length; idx++) {
+        const step = steps[idx];
+        setState({
+          phase: "running",
+          preset: p,
+          target: step.target,
+          progress: initialProgress,
+        });
+        const fileStartedAt = Date.now();
+        const bytes = await dumpFlashRegion(yfy.race, p.startAddr, p.length, {
+          signal: ctrl.signal,
+          peer: step.peer ?? undefined,
+          targetLabel:
+            step.target === "left"
+              ? "left chip"
+              : step.target === "right"
+                ? "right chip"
+                : undefined,
+          onProgress: (progress) =>
+            setState((prev) =>
+              prev.phase === "running" && prev.target === step.target
+                ? { ...prev, progress }
+                : prev,
+            ),
+        });
+        const fileName = dumpFileName(step.target);
+        files.push({
+          bytes,
+          fileName,
+          target: step.target,
+          seconds: Math.round((Date.now() - fileStartedAt) / 1000),
+        });
+        triggerDownload(bytes, fileName);
+        if (idx + 1 < steps.length) {
+          await new Promise<void>((resolve) => {
+            const onAbort = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+            const timer = setTimeout(() => {
+              ctrl.signal.removeEventListener("abort", onAbort);
+              resolve();
+            }, 500);
+            ctrl.signal.addEventListener("abort", onAbort, { once: true });
+          });
+          if (ctrl.signal.aborted) {
+            throw new Error("Firmware dump cancelled.");
+          }
+        }
+      }
+      setState({
+        phase: "done",
+        preset: p,
+        files,
+        totalSeconds: Math.round((Date.now() - startedAt) / 1000),
       });
-      const fw = (yfy.info.firmwareVersion ?? "airoha").replace(/[^a-z0-9.]+/gi, "-");
-      const fileName = `airreps-${fw}-${p.id}-${hex32(p.startAddr)}.bin`;
-      triggerDownload(bytes, fileName);
-      setState({ phase: "done", preset: p, bytes, fileName, seconds: Math.round((Date.now() - startedAt) / 1000) });
-      toast({ tone: "success", title: t("lab.dumpComplete"), body: `${fileName} · ${formatBytes(bytes.length)}` });
+      toast({
+        tone: "success",
+        title: t("lab.dumpComplete"),
+        body: files
+          .map((f) => `${f.fileName} · ${formatBytes(f.bytes.length)}`)
+          .join(" + "),
+      });
     } catch (e) {
       if (ctrl.signal.aborted) {
         setState({ phase: "idle" });
@@ -639,6 +810,83 @@ function FirmwareDumper() {
               ? t("lab.dumperNeedsYfy")
               : t("lab.dumperConnectFirst")}
           </span>
+        </div>
+      )}
+
+      {isDualCup && (
+        <div className="mt-4 rounded-xl border border-line bg-well px-3.5 py-3">
+          <div className="text-[13px] font-medium text-ink">
+            {t("lab.dumpSidesTitle")}
+          </div>
+          <div className="mt-0.5 text-[11.5px] leading-snug text-ink-3">
+            {t("lab.dumpSidesDesc")}
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {(["left", "right"] as const).map((side) => {
+              const checked = side === "left" ? dumpLeft : dumpRight;
+              const setChecked = side === "left" ? setDumpLeft : setDumpRight;
+              const subtitle = checkingSide
+                ? t("lab.dumpSideChecking")
+                : !agentSide
+                  ? t("lab.dumpSideUnknown")
+                  : agentSide === side
+                    ? t("lab.dumpSideAgent")
+                    : t("lab.dumpSideRelay");
+              return (
+                <label
+                  key={side}
+                  className={cx(
+                    "flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors",
+                    checked
+                      ? "border-teal/45 bg-teal/[0.07]"
+                      : "border-line bg-card/60 hover:border-line-strong",
+                    running && "cursor-not-allowed opacity-70",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 accent-[var(--teal)]"
+                    checked={checked}
+                    disabled={running}
+                    onChange={(e) => setChecked(e.target.checked)}
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-medium text-ink">
+                      {side === "left"
+                        ? t("lab.dumpSideLeft")
+                        : t("lab.dumpSideRight")}
+                    </span>
+                    <span className="block text-[11.5px] text-ink-3">
+                      {subtitle}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          {sideUnresolved && (
+            <div className="notice notice-warn mt-3 text-[12.5px]">
+              <TriangleAlert size={15} className="mt-0.5 flex-none" />
+              <span className="flex-1">{t("lab.dumpSideUnresolved")}</span>
+              <Button size="sm" variant="secondary" onClick={retrySideCheck}>
+                {t("lab.dumpRetrySide")}
+              </Button>
+            </div>
+          )}
+          {noSidesSelected && !sideUnresolved && (
+            <div className="notice notice-warn mt-3 text-[12.5px]">
+              <TriangleAlert size={15} className="mt-0.5 flex-none" />
+              <span>{t("lab.dumpSelectAtLeastOne")}</span>
+            </div>
+          )}
+          {missingSide && (
+            <div className="notice notice-warn mt-3 text-[12.5px]">
+              <TriangleAlert size={15} className="mt-0.5 flex-none" />
+              <span>
+                {t("lab.dumpSideNotLinked", { side: targetLabel(missingSide) })}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -681,6 +929,7 @@ function FirmwareDumper() {
             <div className="mb-2 flex items-baseline justify-between gap-3 text-[13px]">
               <span className="text-ink-2">
                 {t("lab.readingRegion", { label: presetLabel(state.preset) })}
+                {isDualCup && ` · ${targetLabel(state.target)}`}
               </span>
               <span className="font-mono tabular-nums">{state.progress.percent}%</span>
             </div>
@@ -701,8 +950,10 @@ function FirmwareDumper() {
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" icon={Download} disabled={!yfy} onClick={() => void start()}>
-              {t("lab.dumpBtn", { size: formatBytes(preset.length) })}
+            <Button variant="primary" icon={Download} disabled={startDisabled} onClick={() => void start()}>
+              {t("lab.dumpBtn", {
+                size: formatBytes(preset.length * selectedCount),
+              })}
             </Button>
             <span className="font-mono text-[11.5px] text-ink-3">
               {hex32(preset.startAddr)} → {hex32(preset.startAddr + preset.length - 1)}
@@ -715,19 +966,33 @@ function FirmwareDumper() {
             <CircleCheck size={16} className="mt-0.5 flex-none" />
             <div className="min-w-0 flex-1">
               <div className="font-medium">
-                {t("lab.savedInSec", {
-                  size: formatBytes(state.bytes.length),
-                  sec: state.seconds,
-                })}
+                {state.files.length > 1
+                  ? t("lab.dumpDoneBoth", { sec: state.totalSeconds })
+                  : t("lab.savedInSec", {
+                      size: formatBytes(state.files[0].bytes.length),
+                      sec: state.totalSeconds,
+                    })}
               </div>
-              <div className="mt-0.5 truncate font-mono text-[12px] opacity-85">{state.fileName}</div>
-              <button
-                type="button"
-                className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium hover:underline"
-                onClick={() => triggerDownload(state.bytes, state.fileName)}
-              >
-                <Download size={13} /> {t("lab.downloadAgain")}
-              </button>
+              {state.files.map((file) => (
+                <div key={file.fileName} className="mt-3 first:mt-2">
+                  {isDualCup && (
+                    <div className="text-[12px] text-ink-3">
+                      {targetLabel(file.target)} · {formatBytes(file.bytes.length)} ·{" "}
+                      {file.seconds}s
+                    </div>
+                  )}
+                  <div className="mt-0.5 truncate font-mono text-[12px] opacity-85">
+                    {file.fileName}
+                  </div>
+                  <button
+                    type="button"
+                    className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium hover:underline"
+                    onClick={() => triggerDownload(file.bytes, file.fileName)}
+                  >
+                    <Download size={13} /> {t("lab.downloadAgain")}
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}

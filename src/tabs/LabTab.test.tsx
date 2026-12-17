@@ -100,3 +100,68 @@ describe("Lab NVKEY inspector: identity keys 0xFB00–0xFB24", () => {
     }
   });
 });
+
+describe("Lab Firmware Dumper dual-cup H25 controls", () => {
+  it.each(["en", "zh"] as const)(
+    "shows Left/Right chip selectors for H25 and keeps non-H25 single-chip in %s",
+    (locale) => {
+      const prevSession = state.session;
+      try {
+        (state as { session: unknown }).session = {
+          id: "h25-session",
+          chipset: "yfy",
+          info: {
+            fotaCompany: "H25_cc ultra max",
+            fotaModule: "AB1562AE",
+            firmwareVersion: "V310.6.25.13",
+            sdkVersion: "",
+            buildInfo: [],
+            peer: null,
+          },
+          race: {
+            getAudioChannel: async () => null,
+          },
+          settings: {
+            extendedFlagsRaw: 0,
+          },
+        };
+        const h25Html = renderToStaticMarkup(
+          <I18nProvider initialLocale={locale}>
+            <LabTab />
+          </I18nProvider>,
+        );
+        expect(h25Html).toContain(MESSAGES[locale]["lab.dumpSidesTitle"]);
+        expect(h25Html).toContain(MESSAGES[locale]["lab.dumpSideLeft"]);
+        expect(h25Html).toContain(MESSAGES[locale]["lab.dumpSideRight"]);
+        expect(h25Html).toContain(MESSAGES[locale]["lab.dumpSideChecking"]);
+
+        (state as { session: unknown }).session = {
+          id: "s865-session",
+          chipset: "yfy",
+          info: {
+            fotaCompany: "S865",
+            fotaModule: "AB1571AM",
+            firmwareVersion: "V310.1.865.10",
+            sdkVersion: "",
+            buildInfo: [],
+            peer: { type: 5, id: 6 },
+          },
+          race: {
+            getAudioChannel: async () => "left",
+          },
+          settings: {
+            extendedFlagsRaw: 0,
+          },
+        };
+        const s865Html = renderToStaticMarkup(
+          <I18nProvider initialLocale={locale}>
+            <LabTab />
+          </I18nProvider>,
+        );
+        expect(s865Html).not.toContain(MESSAGES[locale]["lab.dumpSidesTitle"]);
+      } finally {
+        (state as { session: unknown }).session = prevSession;
+      }
+    },
+  );
+});
