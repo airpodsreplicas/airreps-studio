@@ -562,7 +562,7 @@ export function DeviceHero() {
               icon={BellRing}
               loading={pending.findme}
               disabled={fotaLock}
-              title={fotaLock ? t("tabs.fotaLockHint") : undefined}
+              title={fotaLock ? t("tabs.fotaLockHint") : t("hero.findMyBudsHint")}
               onClick={() => void toggleChime()}
             >
               {chiming ? t("hero.stopChime") : t("hero.findMyBuds")}

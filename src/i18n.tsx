@@ -363,6 +363,8 @@ const EN = {
     "Partner bud not linked. Settings reach the primary bud only; take both buds out.",
   "hero.stopChime": "Stop chime",
   "hero.findMyBuds": "Find My Buds",
+  "hero.findMyBudsHint":
+    "Plays a chime on the buds. Some models (for example S705 builds) accept the command but stay silent.",
   "hero.shareQcCard": "Share QC Card",
   "hero.refreshBattery": "Refresh battery",
   "hero.disconnectFotaWarn": "Cancel the firmware update before disconnecting",
@@ -531,6 +533,8 @@ const EN = {
   "controls.stemRemapperTitle": "Stem Controls & Remapper",
   "controls.stemRemapperDesc":
     "Pick what each stem does. Changes save to the earbuds instantly and stick after reboots.",
+  "controls.remapCaveat":
+    "Some builds ignore these remaps and follow the press settings in iOS/macOS Bluetooth settings instead. If a change has no effect, set it there.",
   "controls.gesture": "Gesture",
   "controls.leftBud": "Left bud",
   "controls.rightBud": "Right bud",
@@ -786,6 +790,10 @@ const EN = {
     "Run Airoha’s built-in acoustic seal check (keep both buds in your ears) or sample live ambient noise & wind detection.",
   "dsp.testingSeal": "Testing seal…",
   "dsp.runFitTest": "Run Ear Tip Fit Test",
+  "dsp.fitExperimental":
+    "Experimental: on some AB1571AM builds this command dropped the Bluetooth link and may write a fit-test setting. Only run it if you can re-pair.",
+  "dsp.fitRunAnyway": "Run anyway",
+  "dsp.fitCancel": "Cancel",
   "dsp.readAmbientWind": "Read Ambient / Wind",
   "dsp.goodSeal": "Good seal",
   "dsp.adjustFit": "Adjust fit",
@@ -2242,6 +2250,8 @@ const ZH: Record<MessageKey, string> = {
     "副耳未连接，设置仅作用于主耳，请取出双耳。",
   "hero.stopChime": "停止发声",
   "hero.findMyBuds": "查找耳机",
+  "hero.findMyBudsHint":
+    "让耳机播放提示音。部分型号（例如 S705 固件）会接受命令但不发声。",
   "hero.shareQcCard": "导出 QC 质检卡",
   "hero.refreshBattery": "刷新电量",
   "hero.disconnectFotaWarn": "请先取消固件刷写再断开连接",
@@ -2405,6 +2415,8 @@ const ZH: Record<MessageKey, string> = {
   "controls.stemRemapperTitle": "耳柄操控与手势自定义",
   "controls.stemRemapperDesc":
     "自定义左右耳柄的按压/轻点动作，修改即时写入耳机，重启不丢失。",
+  "controls.remapCaveat":
+    "部分固件会忽略这些映射，改用 iOS/macOS 蓝牙设置中的按压设置。如果更改无效，请在那里设置。",
   "controls.gesture": "手势动作",
   "controls.leftBud": "左耳",
   "controls.rightBud": "右耳",
@@ -2653,6 +2665,10 @@ const ZH: Record<MessageKey, string> = {
     "运行洛达内置声学气密性检测（请保持佩戴双耳），或读取实时环境噪声与风噪检测数据。",
   "dsp.testingSeal": "正在检测贴合度…",
   "dsp.runFitTest": "运行耳塞贴合度测试",
+  "dsp.fitExperimental":
+    "实验性功能：在部分 AB1571AM 固件上，此命令会导致蓝牙断开，并可能写入贴合度测试设置。仅在你能重新配对时运行。",
+  "dsp.fitRunAnyway": "仍然运行",
+  "dsp.fitCancel": "取消",
   "dsp.readAmbientWind": "读取环境音 / 风噪",
   "dsp.goodSeal": "贴合良好",
   "dsp.adjustFit": "建议调整耳塞",

@@ -55,6 +55,9 @@ export function ProDspControls({ session }: { session: YfySession }) {
 
   // 4. Ear Tip Fit Test & Ambient/Wind Telemetry
   const [fitRunning, setFitRunning] = useState(false);
+  // The 0x0E13 leakage command is unverified on AB1571AM: a community trace
+  // saw it drop the link. Require an explicit second confirmation per session.
+  const [fitArmed, setFitArmed] = useState(false);
   const [fitResult, setFitResult] = useState<EarTipFitResult | null>(null);
   const [envReading, setEnvReading] = useState(false);
   const [envResult, setEnvResult] = useState<EnvironmentDetectionResult | null>(
@@ -537,7 +540,11 @@ export function ProDspControls({ session }: { session: YfySession }) {
               variant="secondary"
               icon={Ear}
               loading={fitRunning}
-              onClick={() => void handleFitTest()}
+              onClick={() =>
+                fitRunning || fitArmed
+                  ? void handleFitTest()
+                  : setFitArmed(true)
+              }
             >
               {fitRunning ? t("dsp.testingSeal") : t("dsp.runFitTest")}
             </Button>
@@ -551,6 +558,23 @@ export function ProDspControls({ session }: { session: YfySession }) {
               {t("dsp.readAmbientWind")}
             </Button>
           </div>
+
+          {fitArmed && !fitRunning && !fitResult && (
+            <div
+              role="alert"
+              className="rounded-xl border border-warn/40 bg-warn/10 p-3 text-[12px] text-ink-2"
+            >
+              {t("dsp.fitExperimental")}
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="secondary" onClick={() => void handleFitTest()}>
+                  {t("dsp.fitRunAnyway")}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setFitArmed(false)}>
+                  {t("dsp.fitCancel")}
+                </Button>
+              </div>
+            </div>
+          )}
 
           {fitResult && (
             <div className="flex flex-wrap gap-1.5 pt-1">

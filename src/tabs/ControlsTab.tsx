@@ -348,6 +348,9 @@ function StemRemapper<T extends string | number>({
           </p>
         </div>
         <div className="min-w-0">
+          <p className="mb-3 rounded-xl border border-line bg-well px-3 py-2 text-[12px] text-ink-3">
+            {t("controls.remapCaveat")}
+          </p>
           <div className="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 border-b border-line pb-3 sm:grid">
             <div className="eyebrow">{t("controls.gesture")}</div>
             <div className="eyebrow flex items-center gap-2">
