@@ -23,6 +23,8 @@ export interface FlyccOtaCheckResult {
   currentVersion: string;
   latestVersion: string | null;
   isUpdateAvailable: boolean;
+  /** True when the server returned the current version's package for a forced reflash. */
+  reinstallAvailable?: boolean;
   mode: "unified" | "dual-lr" | "single-rofs";
   files: OtaProxyFile[];
   releaseNotes?: string | null;
@@ -64,10 +66,23 @@ export function buildOtaDownloadUrl(
   return `${baseUrl.replace(/\/+$/, "")}${clean}`;
 }
 
+/**
+ * H25's FlyCC keys use `31.6.25.x` while the target folder uses `310.6.25.x`
+ * for the same release. Normalize the leading major block before comparing a
+ * reinstall offer with the live firmware version.
+ */
+export function sameFlyccReleaseVersion(a: string, b: string): boolean {
+  const normalize = (value: string) =>
+    value.trim().replace(/^V/i, "").replace(/^31\./, "310.");
+  return normalize(a) === normalize(b);
+}
+
 export interface FlyccOtaCheckOptions {
   project?: string | null;
   company?: string | null;
   module?: string | null;
+  /** Ask the proxy for the current version's package even when already up to date. */
+  force?: boolean;
   baseUrl?: string;
 }
 
@@ -86,6 +101,7 @@ export async function checkFlyccOfficialOta(
   if (opts.project?.trim()) qs.set("project", opts.project.trim());
   if (opts.company?.trim()) qs.set("company", opts.company.trim());
   if (opts.module?.trim()) qs.set("module", opts.module.trim());
+  if (opts.force) qs.set("force", "1");
   const res = await fetch(`${baseUrl}/flycc/check?${qs.toString()}`, {
     cache: "no-store",
   });
