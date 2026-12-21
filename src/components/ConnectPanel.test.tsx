@@ -37,9 +37,11 @@ describe("ConnectPanel on Apple devices", () => {
     const html = renderPanel(5, true);
     expect(html).toContain("Connect via BLE (Beta)");
     expect(html).not.toContain("macOS");
-    // The main action opens the list filtered to earbuds, with the full list one tap away.
+    // The main action opens the full list: in Bluefy the filtered one never found earbuds.
     expect(html).toContain("Find my earbuds");
-    expect(html).toContain("Show all devices");
+    expect(html).toContain("pick the row with the earbuds’ name");
+    expect(html).not.toContain("Show all devices");
+    expect(html).not.toContain("Lists only devices that look like earbuds.");
   });
 
   it("limits Chinese macOS Bridge guidance to Macs", () => {

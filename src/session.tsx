@@ -221,13 +221,15 @@ export interface ConnectFailure {
 }
 
 /**
- * The device list a plain "Connect via BLE" opens. Phones start with the list filtered
- * to earbuds, because an unfiltered Bluefy or Android list shows every speaker, phone
- * and genuine AirPods in range; computers keep the full list (Bluetooth there is the
- * fallback path, and its users already know the earbuds' name).
+ * The device list a plain "Connect via BLE" opens. Android starts with the list filtered
+ * to earbuds, because the unfiltered one shows every speaker, phone and genuine AirPods in
+ * range. iPhone and iPad (Bluefy) start with the full list: in problem reports the filtered
+ * list there never led to a picked device, also for people who saw their earbuds in the
+ * full one. Computers keep the full list too (Bluetooth there is the fallback path, and its
+ * users already know the earbuds' name).
  */
 export function defaultBleScan(os: HostEnv["os"]): BleScanMode {
-  return os === "ios" || os === "android" ? "filtered" : "all";
+  return os === "android" ? "filtered" : "all";
 }
 
 interface SessionContextValue {

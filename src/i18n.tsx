@@ -164,6 +164,8 @@ const EN = {
     "Take both earbuds out of the case so they stay awake and linked to each other.",
   "guide.stepCloseApps":
     "Close FlyCC / StarFun / BullSuper on your phone, or switch the phone’s Bluetooth off for a moment. Only one app can talk to the earbuds at a time.",
+  "guide.phoneCloseApps":
+    "Close FlyCC, StarFun and BullSuper on this phone, but leave its Bluetooth on. Only one app can talk to the earbuds at a time.",
   "guide.genericSummary":
     "The connection attempt failed before Studio could talk to the earbuds. Nothing was changed on them.",
   "guide.handshakeSummary":
@@ -257,6 +259,8 @@ const EN = {
     "HR (BullSuper) earbuds need a computer with Chrome or Edge.",
   "guide.iosFirmwareComputer":
     "Firmware updates are blocked on iPhone and iPad because Bluetooth LE can stall mid-flash. Use Chrome or Edge on a computer to update firmware.",
+  "guide.iosUseComputer":
+    "Still no connection? iPhone support is experimental and doesn’t work for everyone. Chrome or Edge on a computer is the reliable way.",
   "guide.iosNoBtBrowsers":
     "Safari, Chrome and Firefox on iPhone and iPad have no Bluetooth at all. Only Bluefy does.",
   "guide.iosNothingFoundSummary":
@@ -2228,6 +2232,8 @@ const ZH: Record<MessageKey, string> = {
   "guide.stepBudsOut": "将左右耳机都从充电盒中取出，保持唤醒且彼此互联。",
   "guide.stepCloseApps":
     "关闭手机上的 FlyCC / StarFun / BullSuper，或暂时关闭手机蓝牙。同一时间只能有一个应用与耳机通信。",
+  "guide.phoneCloseApps":
+    "关闭本手机上的 FlyCC、StarFun 和 BullSuper，但请保持手机蓝牙开启。同一时间只能有一个应用与耳机通信。",
   "guide.genericSummary":
     "连接在 Studio 与耳机建立通信之前就失败了，耳机未被做任何改动。",
   "guide.handshakeSummary":
@@ -2316,6 +2322,8 @@ const ZH: Record<MessageKey, string> = {
   "guide.iosHrComputer": "洛达 HR (BullSuper) 耳机需要使用装有 Chrome 或 Edge 的电脑。",
   "guide.iosFirmwareComputer":
     "iPhone 和 iPad 上禁止更新固件（低功耗蓝牙传输可能在中途卡住）。请在电脑上使用 Chrome 或 Edge 更新固件。",
+  "guide.iosUseComputer":
+    "仍然无法连接？iPhone 支持仍处于实验阶段，并非对所有人都有效。在电脑上使用 Chrome 或 Edge 是最可靠的方式。",
   "guide.iosNoBtBrowsers":
     "iPhone 和 iPad 上的 Safari、Chrome 和 Firefox 都完全无法使用蓝牙，只有 Bluefy 可以。",
   "guide.iosNothingFoundSummary":

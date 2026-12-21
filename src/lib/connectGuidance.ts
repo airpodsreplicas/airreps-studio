@@ -470,13 +470,15 @@ function bleGuidance(i: ConnectGuidanceInput): ConnectGuidance {
   const actions: ConnectAction[] =
     desktop && i.serialSupported ? ["ble", "serial"] : ["ble"];
   const base = { bridge: "hidden", braveFlag: false, actions } as const;
-  /** Platform preamble: what the phone or tablet needs before the list can fill. */
   const ios = i.os === "ios";
+  // On a phone the browser needs the very Bluetooth the desktop tip says to switch off.
+  const closeApps: MessageKey = desktop ? "guide.stepCloseApps" : "guide.phoneCloseApps";
+  /** Platform preamble: what the phone or tablet needs before the list can fill. */
   const mobilePrep: MessageKey[] =
     i.os === "android"
       ? ["guide.androidPerms", "guide.androidBuds"]
       : ios
-        ? [...IOS_CONNECT_PREP, "guide.stepCloseApps"]
+        ? [...IOS_CONNECT_PREP, closeApps]
         : [];
 
   switch (i.reason) {
@@ -523,7 +525,7 @@ function bleGuidance(i: ConnectGuidanceInput): ConnectGuidance {
         summary: "guide.handshakeSummary",
         steps: [
           i.os === "android" ? "guide.androidBuds" : "guide.stepBudsOut",
-          "guide.stepCloseApps",
+          closeApps,
           "guide.bleKeepClose",
           ...serialAlt,
         ],
@@ -547,13 +549,23 @@ function bleGuidance(i: ConnectGuidanceInput): ConnectGuidance {
           i.reason === "ble-connect"
             ? "guide.bleConnectSummary"
             : "guide.genericSummary",
-        steps: dedupe([
-          i.os === "android" ? "guide.androidBuds" : "guide.stepBudsOut",
-          "guide.stepCloseApps",
-          "guide.bleKeepClose",
-          "guide.bleStepPairingMode",
-          ...serialAlt,
-        ]),
+        steps: ios
+          ? [
+              // One consistent route: out of the case and disconnected in iOS. Pairing mode
+              // (in the case, lid open) is the opposite and stays out of this list.
+              "guide.iosDisconnectFirst",
+              "guide.iosPickName",
+              closeApps,
+              "guide.bleKeepClose",
+              "guide.iosUseComputer",
+            ]
+          : dedupe([
+              i.os === "android" ? "guide.androidBuds" : "guide.stepBudsOut",
+              closeApps,
+              "guide.bleKeepClose",
+              "guide.bleStepPairingMode",
+              ...serialAlt,
+            ]),
       };
   }
 }

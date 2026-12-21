@@ -315,6 +315,45 @@ describe("connectGuidance on Windows and Linux", () => {
   });
 });
 
+describe("connectGuidance on phones", () => {
+  const reasons = [
+    "picker-dismissed",
+    "ble-nothing-found",
+    "ble-connect",
+    "ble-no-service",
+    "handshake",
+    "unknown",
+  ] as const;
+
+  it.each(["ios", "android"] as const)(
+    "never tells %s users to switch off the Bluetooth the page itself needs",
+    (os) => {
+      for (const reason of reasons) {
+        const g = guide({ os, transport: "webbluetooth", reason, serialSupported: false });
+        expect(textOf(g), reason).not.toMatch(/switch the phone’s Bluetooth off/);
+      }
+    },
+  );
+
+  it("gives one consistent route when an iPhone connection does not complete", () => {
+    const g = guide({
+      os: "ios",
+      transport: "webbluetooth",
+      reason: "ble-connect",
+      serialSupported: false,
+    });
+    expect(g.steps).toEqual([
+      "guide.iosDisconnectFirst",
+      "guide.iosPickName",
+      "guide.phoneCloseApps",
+      "guide.bleKeepClose",
+      "guide.iosUseComputer",
+    ]);
+    // Out of the case and disconnected, not also "in the case, lid open".
+    expect(textOf(g)).not.toMatch(/lid open/);
+  });
+});
+
 describe("connectGuidance on Android", () => {
   it("starts with the permissions Android needs and offers only BLE", () => {
     const g = guide({

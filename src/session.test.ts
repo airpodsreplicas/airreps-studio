@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { formatAutoHandshakeError, parseDemoQuery } from "./session";
+import { defaultBleScan, formatAutoHandshakeError, parseDemoQuery } from "./session";
+
+describe("defaultBleScan", () => {
+  it("filters the first device list on Android only", () => {
+    expect(defaultBleScan("android")).toBe("filtered");
+    for (const os of ["ios", "macos", "windows", "linux", "chromeos", "unknown"] as const) {
+      expect(defaultBleScan(os), os).toBe("all");
+    }
+  });
+});
 
 describe("parseDemoQuery", () => {
   it("returns null when demo param is absent or disabled", () => {

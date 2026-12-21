@@ -118,7 +118,7 @@ export function ConnectPanel() {
   const preferBle = !preferBridge && !support.supported && bleSupport.supported;
   const serialDisabled = !support.supported || busy;
   const bleDisabled = !bleSupport.supported || busy;
-  // Phones open a device list filtered to earbuds first; "Show all devices" is the way out.
+  // Android opens a device list filtered to earbuds first; "Show all devices" is the way out.
   const filteredFirst = preferBle && defaultBleScan(host.os) === "filtered";
   // iPhone or iPad in Safari / Chrome: no Bluetooth at all, so the main action is Bluefy.
   const iosNoBluetooth = isIos && !support.supported && !bleSupport.supported;
@@ -225,7 +225,7 @@ export function ConnectPanel() {
                   : preferBridge
                     ? t("connect.connectBridge")
                     : preferBle
-                      ? filteredFirst
+                      ? filteredFirst || host.os === "ios"
                         ? t("connect.findBuds")
                         : t("connect.connectBle")
                       : t("connect.connectEarbuds")}
@@ -253,6 +253,10 @@ export function ConnectPanel() {
                 {t("connect.showAllDevices")}
               </button>
             </p>
+          )}
+
+          {preferBle && host.os === "ios" && (
+            <p className="studio-showall">{t("guide.iosPickName")}</p>
           )}
 
           <div className="studio-support">

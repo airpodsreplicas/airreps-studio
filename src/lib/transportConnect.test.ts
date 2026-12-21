@@ -97,6 +97,37 @@ describe("connect failures carry their reason", () => {
     expect(classifyConnectError(e)).toBe("picker-dismissed");
   });
 
+  it("notes what kind of row was picked on iPhone, without the device name", async () => {
+    for (const [name, note] of [
+      ["AirPods Max von Kim", "is named like AirPods"],
+      ["Kitchen Speaker", "is not named like AirPods"],
+      [undefined, "has no name"],
+    ] as const) {
+      vi.stubGlobal("navigator", {
+        ...IPHONE_BLUEFY,
+        bluetooth: {
+          requestDevice: async () => ({
+            name,
+            gatt: {
+              connected: false,
+              connect: async () => {
+                throw "2";
+              },
+              disconnect: () => {},
+            },
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }),
+        },
+      });
+      const e = (await failure(() => WebBluetoothRaceTransport.connect())) as Error;
+      expect(classifyConnectError(e)).toBe("ble-connect");
+      expect(e.message).toContain(note);
+      expect(e.message).toContain("out of the case");
+      expect(e.message).not.toMatch(/Kim|Kitchen|lid open/);
+    }
+  });
+
   it("filters the device list to earbuds when asked, and only then", async () => {
     let options: Record<string, unknown> | null = null;
     vi.stubGlobal("navigator", {
