@@ -162,6 +162,21 @@ export function extractProjectCode(version: string | null | undefined): string |
   return parts[2] === "1" ? "F01" : `S${parts[2]}`;
 }
 
+/**
+ * AB1562F/U/A earbuds with 2 MB of flash. A package is parked where their sounds are stored,
+ * because nothing else is big enough, and the maker ships those sounds as a separate raw image
+ * that its own app writes afterwards. Studio cannot write that image yet, so an update leaves
+ * the earbuds without chimes. Seen on a real S52: `.125` to `.128` in Studio, chime gone
+ * (AR-NB65Y6), while the same owner's untouched `.29` still has it (AR-Q4EM24). The others have
+ * the same package layout and the same separate image on the maker's server.
+ */
+const SOUND_WIPING_PROJECTS = new Set(["S25", "S30", "S32", "S52", "S230", "S400", "S410"]);
+
+/** Whether installing a package on this project erases the earbuds' sounds for good. */
+export function updateWipesSounds(project: string | null | undefined): boolean {
+  return SOUND_WIPING_PROJECTS.has((project ?? "").trim().toUpperCase());
+}
+
 export interface FotaProjectMatch {
   ok: boolean;
   deviceProject: string | null;
@@ -213,6 +228,14 @@ export function checkFotaProjectMatch(
     extractProjectCode(deviceCompanyHint) ?? extractProjectCode(deviceVersion);
   const pkgProject =
     extractProjectCode(pkgVersion) ?? extractProjectCode(fallbackPkgHint);
+  if (updateWipesSounds(pkgProject)) {
+    return {
+      ok: false,
+      deviceProject,
+      pkgProject,
+      reason: `Installing a ${pkgProject} package erases the sounds on these earbuds, and Studio cannot put them back yet. Nothing was written.`,
+    };
+  }
   if (!deviceProject) {
     if (!pkgProject) {
       return {

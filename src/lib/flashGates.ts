@@ -15,9 +15,11 @@
  */
 
 import type { HostOs } from "./connectGuidance";
+import type { FlyccOtaCheckResult } from "./otaClient";
 import {
   detectFotaSideHint,
   isDualCupProject,
+  updateWipesSounds,
   type AirohaChipFamily,
   type FotaPackageInfo,
   type FotaProjectMatch,
@@ -270,4 +272,18 @@ export function confirmationKey(
 ): string {
   const hash = (d: Uint8Array) => Array.from(d.subarray(0, 32), (b) => b.toString(16)).join(".");
   return [sessionId, headerSha256, sides && hash(sides.left), sides && hash(sides.right)].join("|");
+}
+
+/**
+ * Whether an official update would erase the earbuds' sounds (see `updateWipesSounds`).
+ * The maker's server lists a separate sound file next to a left and right pair only for such
+ * earbuds, so a project Studio has no record of is caught too.
+ */
+export function officialUpdateWipesSounds(
+  update: Pick<FlyccOtaCheckResult, "project" | "mode" | "files">,
+): boolean {
+  return (
+    updateWipesSounds(update.project) ||
+    (update.mode === "dual-lr" && update.files.some((f) => f.role === "filesystem"))
+  );
 }

@@ -52,6 +52,7 @@ import {
   deviceProjectForChipCheck,
   isBleFlashOnIos,
   isPackageChipAccepted,
+  officialUpdateWipesSounds,
   planYfyFlash,
 } from "../lib/flashGates";
 import { canContinueLater } from "../lib/fotaResume";
@@ -811,6 +812,8 @@ export function FirmwareTab() {
       setOtaChecking(false);
     }
   };
+
+  const otaWipesSounds = Boolean(otaResult && officialUpdateWipesSounds(otaResult));
 
   const downloadOfficialFlycc = async (res: FlyccOtaCheckResult) => {
     if (busy || fetching || otaDownloading || res.files.length === 0) return;
@@ -1980,7 +1983,13 @@ export function FirmwareTab() {
                           })}
                         </p>
                       )}
-                      {otaResult.files.length > 0 && (
+                      {otaResult.files.length > 0 && otaWipesSounds && (
+                        <div className="notice notice-warn mt-2.5 text-[12.5px]">
+                          <TriangleAlert size={15} className="mt-0.5 flex-none" />
+                          <span>{t("firmware.officialWipesSounds")}</span>
+                        </div>
+                      )}
+                      {otaResult.files.length > 0 && !otaWipesSounds && (
                         <div className="mt-2.5">
                           <Button
                             size="sm"

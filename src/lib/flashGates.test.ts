@@ -6,6 +6,7 @@ import {
   isBleFlashOnIos,
   isDualCupProject,
   isPackageChipAccepted,
+  officialUpdateWipesSounds,
   planYfyFlash,
   type YfyFlashPlanInput,
 } from "./flashGates";
@@ -368,5 +369,25 @@ describe("device chip family for the \"Target chip matches\" check", () => {
     expect(fs.readFileSync("src/tabs/FirmwareTab.tsx", "utf8")).toMatch(
       /project: deviceProjectForChipCheck\(\{ connectedProject, projectMatch \}\)/,
     );
+  });
+
+  it("refuses an update that erases sounds Studio cannot put back", () => {
+    const S52 = ["130.6.52.29", "V130.6.52.128", "S52_cc pro_AB1562F_V130.6.52.128_left_FotaPackage.bin", "S52_cc pro"] as const;
+    const s52 = checkFotaProjectMatch(...S52);
+    expect(s52).toMatchObject({ ok: false, deviceProject: "S52", pkgProject: "S52" });
+    expect(s52.reason).toMatch(/erases the sounds/);
+    // Typing the model code for earbuds that report nothing does not get around it.
+    expect(checkFotaProjectMatch(null, S52[1], S52[2], null, "S52").ok).toBe(false);
+    // The other V5.2 TB keeps its sounds outside the area an update is parked in.
+    expect(checkFotaProjectMatch("31.6.505.190", "V310.6.505.190").ok).toBe(true);
+
+    const left = { role: "left", filename: "L.bin", proxyPath: "/l" } as const;
+    const right = { role: "right", filename: "R.bin", proxyPath: "/r" } as const;
+    const sounds = { role: "filesystem", filename: "FileSystemImage.bin", proxyPath: "/f" } as const;
+    expect(officialUpdateWipesSounds({ project: "S52", mode: "dual-lr", files: [left, right] })).toBe(true);
+    expect(officialUpdateWipesSounds({ project: "S999", mode: "dual-lr", files: [left, right, sounds] })).toBe(true);
+    expect(officialUpdateWipesSounds({ project: "S505", mode: "dual-lr", files: [left, right] })).toBe(false);
+    // Max headsets get their sounds from a package of their own that Studio can flash.
+    expect(officialUpdateWipesSounds({ project: "H23", mode: "single-rofs", files: [sounds] })).toBe(false);
   });
 });
