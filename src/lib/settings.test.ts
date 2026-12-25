@@ -497,6 +497,15 @@ describe("YFY extended settings (FlyCC SettingFragment)", () => {
       resolveModel(null, { modelNumber: "A3065", sdkVersion: "AB1563E_YFY" })
         ?.id,
     ).toBe("pro3-v6-tb");
+    // A real pair: the board says Pro 3 V6 TB, the model number is an AirPods Pro 2 one (AR-Z4GB89).
+    expect(
+      resolveModel("31.6.82.8", {
+        modelNumber: "A3048",
+        sdkVersion: "AB1562E_SDK_",
+        fotaCompany: "S82_cc pro",
+        fotaModule: "AB1563E_ENC+_R",
+      })?.id,
+    ).toBe("pro3-v6-tb");
   });
 
   it("never reports NVKEY 0xF204 (AAC codec flag) as multipoint and confirms spatial modes through readback", async () => {
