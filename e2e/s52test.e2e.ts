@@ -54,7 +54,9 @@ describe.runIf(TEST_BUILD)("the build for S52 volunteers", () => {
   }, 120_000);
 
   it("leads through the whole test, on a phone", async () => {
-    const buds = new S52Buds(new Uint8Array(readFileSync(`public/firmware/${S52_SOUND_IMAGE.file}`)));
+    // An update goes right on the first chime, as on the pair of the first volunteer.
+    const sounds = new Uint8Array(readFileSync(`public/firmware/${S52_SOUND_IMAGE.file}`));
+    const buds = new S52Buds(sounds, { updateStart: [0x138000, 0x138000] });
     let page: Page;
     let link: S52Link;
     let replies: number[][] = [];
@@ -104,10 +106,7 @@ describe.runIf(TEST_BUILD)("the build for S52 volunteers", () => {
 
     await connect();
     await press(TEXT.check.start);
-    await press(TEXT.save.start);
-    await press(TEXT.save.file.left);
-    await press(TEXT.save.file.right);
-    await page.getByText(TEXT.save.tick, { exact: true }).click();
+    await page.getByText(TEXT.save.notNeeded, { exact: true }).waitFor(until);
     await press(TEXT.save.dumpYes);
     await press(TEXT.save.next);
     await step("agree").waitFor(until);
