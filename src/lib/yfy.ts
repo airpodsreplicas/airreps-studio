@@ -25,6 +25,7 @@ import {
   type VerifyInstalledFirmwareOptions,
 } from "./firmwareVerify";
 import { extractProjectCode } from "./airohaProject";
+import { NOD_SETTING_ID, isNodTestBuild, parseNodReport, type NodReport } from "./nodCorrection";
 
 export type {
   FirmwareVerificationResult,
@@ -1163,6 +1164,47 @@ export class YfyDevice {
       throw noReply("Could not read back updated settings from earbuds.");
     }
     return refreshed;
+  }
+
+  /**
+   * One command of `nodCorrection.ts` and what the earbuds report to it. Never sent to other firmware:
+   * the values belong to setting 33, which is Conversation Awareness there.
+   */
+  async nodCommand(code: number): Promise<NodReport> {
+    this.assertVerified();
+    if (!isNodTestBuild(this.lastFirmwareVersion)) {
+      throw new Error("Refusing a nod command on firmware that does not know it.");
+    }
+    let report: NodReport | null = null;
+    let heard = () => {};
+    const stopListening = this.race.onFrame((f) => {
+      const said = f.cmd === RACE_CMD.YFY_VENDOR ? parseNodReport(f.payload) : null;
+      if (!said) return;
+      report = said;
+      heard();
+    });
+    try {
+      await this.race.request(
+        // Always the single write. The old way sends every setting along.
+        buildSetSettingFrame(NOD_SETTING_ID, code),
+        (f) =>
+          f.cmd === RACE_CMD.YFY_VENDOR &&
+          f.type === RACE_TYPE_RESPONSE &&
+          f.payload[0] === YFY_SUB.SET_SETTING,
+        2000,
+      );
+      // The report comes first. Over Bluetooth LE the two may still change places.
+      if (!report) {
+        await new Promise<void>((resolve) => {
+          heard = resolve;
+          setTimeout(resolve, 500);
+        });
+      }
+    } finally {
+      stopListening();
+    }
+    if (!report) throw noReply("The earbuds took the nod command but sent no report.");
+    return report;
   }
 
   async setPopup(

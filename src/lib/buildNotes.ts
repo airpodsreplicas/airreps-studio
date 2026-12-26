@@ -160,6 +160,57 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
       },
     ],
   },
+  "s705-705.59-ultra-v180t8-tester": {
+    notes:
+      "Test build only for people whose iPhone doesn't recognise their nods. If nodding works for you, take Test 9 instead. It is Test 5, which runs on the earbuds of two owners, plus a correction for nods and shakes that you switch on and set in Studio. Until you do, everything is as in Test 5. It does not have the two fixes of Test 9 for two devices at once, and it is not a candidate for the final v1.8.0. Nobody has run it on real earbuds yet. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 9, ULTRA v1.7.0 or the official firmware.",
+    features: [
+      "Everything in ULTRA v1.8.0 Test 5",
+      "Lets you correct nods that your iPhone doesn't recognise (untested)",
+    ],
+    releaseNotes: [
+      {
+        title: "What is new",
+        items: [
+          "On some pairs a straight nod is not recognised, but a slanted one is, and each earbud needs a different slant. This build can turn the head movement that the earbuds send to the iPhone, so that a straight nod should count.",
+          "Upright correction: the earbuds work out for themselves how they sit, also when you turn the stem forward. You set nothing.",
+          "An angle for each earbud, from -60 to +60 degrees in steps of 5. It is the direction in which a nod works today: with a clock in front of your face, 12:30 to 6:30 is +15, and 10:30 to 4:30 is -45.",
+          "Everything is off until you switch it on in Studio, under Device, Advanced Lab, Head gestures test. The earbuds forget it in the case. Studio remembers it and sends it again when they connect.",
+        ],
+      },
+      {
+        title: "What nobody knows yet",
+        items: [
+          "How the iPhone reads the movement. If the upright correction fixes one earbud but not the other, the angle is the better way.",
+          "Whether plus and minus are the right way round. If an angle makes it worse, try the same number with the other sign once.",
+        ],
+      },
+      {
+        title: "From Test 5, confirmed by owners",
+        items: [
+          "The earbuds follow the volume of an Apple TV and remember it. While they don't know it yet, also after a night in the case, an Apple TV starts at about half.",
+          "On the iPhone, Messages, Voice Memos and Notes record from the first second, in call quality. If dictation on the iPhone's keyboard writes nothing, forget the earbuds on the iPhone and pair them again.",
+          "Apple mode switches itself on once if that is why the iPhone shows no model or serial number, and an iPhone and a Mac can connect at the same moment.",
+        ],
+      },
+      {
+        title: "Please check",
+        items: [
+          "Both earbuds show ULTRA.v1.8T8 in Studio after the update. Then put them in the case for 10 seconds and take them out again.",
+          "Test one earbud at a time and leave the other in the case. On the iPhone, open Head Gestures in the settings of the earbuds, or let someone call you. In Studio, open Device, Advanced Lab.",
+          "First the upright correction: switch it on, then nod and shake ten times each, straight and gently. Then the same with the stem turned forward.",
+          "Change to the other earbud, press Send again, and do the same. If both work now, you are done.",
+          "If not, switch the upright correction off and set the angles. Good values to start with are +15 on the right and -35 on the left. Then try 10 degrees more and 10 less.",
+          "At the end press Ask the earbuds, then Send your result. Say what worked on which side: how many of ten nods and of ten shakes. The log comes with it.",
+        ],
+      },
+      {
+        title: "Stop and go back if",
+        items: [
+          "an earbud restarts or doesn't start, head gestures get worse and stay so after Everything off, a call loses the microphone, or a device no longer connects.",
+        ],
+      },
+    ],
+  },
   "s705-705.59-ultra-v180t5-tester": {
     notes:
       "Test build of the next ULTRA: v1.8.0 Test 4, which runs on the earbuds of two owners, plus one change. The earbuds now remember the volume of an Apple TV. One owner tried it: the volume no longer jumps to about 85 % by itself, and swipes reach every level. Everything else is as in Test 4. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash ULTRA v1.7.0 or the official firmware.",

@@ -78,6 +78,7 @@ export const FIRMWARE2_EN = {
   "fw.benefit.musicPlaysOn": "Should keep your music playing when another device makes a short sound",
   "fw.benefit.playTakesOver":
     "Pressing play should get you the sound at once, also while another device plays",
+  "fw.benefit.nodCorrection": "Should let you correct nods that your iPhone doesn’t recognise",
   "fw.benefit.iosPairing": "Fixes pairing and playback with iOS 27",
   "fw.benefit.newerIphonesTest": "Should let iPhones with iOS 26 and 27 pair",
   "fw.benefit.previousUltra": "The previous ULTRA, if you want to go back",
