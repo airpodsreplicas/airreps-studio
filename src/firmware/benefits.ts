@@ -26,6 +26,7 @@ export const BENEFIT_TEXT: Record<FirmwareBenefit, MessageKey> = {
   recordsAtOnce: "fw.benefit.recordsAtOnce",
   musicPlaysOn: "fw.benefit.musicPlaysOn",
   playTakesOver: "fw.benefit.playTakesOver",
+  nodCorrection: "fw.benefit.nodCorrection",
   iosPairing: "fw.benefit.iosPairing",
   newerIphonesTest: "fw.benefit.newerIphonesTest",
   previousUltra: "fw.benefit.previousUltra",

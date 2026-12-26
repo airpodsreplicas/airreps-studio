@@ -176,6 +176,7 @@ describe("what a build brings", () => {
       appleTvVolume: /apple tv/i,
       musicPlaysOn: /music (mostly )?plays on when another device makes a short sound/i,
       playTakesOver: /pressing play brings the sound at once/i,
+      nodCorrection: /lets you correct nods that your iphone doesn't recognise/i,
       recordsAtOnce: /(voice memos and messages should|messages, voice memos and notes) record from the first second/i,
     } as const;
     for (const b of OFFERED_FIRMWARES) {

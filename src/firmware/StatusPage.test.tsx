@@ -154,6 +154,9 @@ describe("a test build", () => {
     for (const current of ["T7", "T9"]) {
       expect(page(await earbuds({ firmwareVersion: `V310.1.865.10.ULTRA.v1.8${current}` })), current).not.toMatch(/Get ULTRA/);
     }
+    // So does Test 8, which is only for nods.
+    expect(page(await earbuds({ firmwareVersion: "V310.1.705.59.ULTRA.v1.8T5" }))).toContain("Get ULTRA 1.8 Test 9");
+    expect(page(await earbuds({ firmwareVersion: "V310.1.705.59.ULTRA.v1.8T8" }))).not.toMatch(/Get ULTRA/);
   });
 });
 

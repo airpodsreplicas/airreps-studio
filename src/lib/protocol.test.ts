@@ -1213,6 +1213,7 @@ describe("Active firmware SHA-256 verification (RACE 0x0431)", () => {
       ["s705-705.59-ultra-v180t4-tester", "V310.1.705.59.ULTRA.v1.8T4"],
       ["s705-705.59-ultra-v180t5-tester", "V310.1.705.59.ULTRA.v1.8T5"],
       ["s705-705.59-ultra-v180t6-tester", "V310.1.705.59.ULTRA.v1.8T6"],
+      ["s705-705.59-ultra-v180t8-tester", "V310.1.705.59.ULTRA.v1.8T8"],
       ["s705-705.59-ultra-v180t9-tester", "V310.1.705.59.ULTRA.v1.8T9"],
     ] as const) {
       const s705 = new DemoTransport("705.59-ultra");

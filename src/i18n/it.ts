@@ -2179,6 +2179,8 @@ export const IT: Dictionary = {
     "La tua musica dovrebbe continuare quando un altro dispositivo emette un suono breve",
   "fw.benefit.playTakesOver":
     "Quando premi play dovresti sentire subito l’audio, anche se sta suonando un altro dispositivo",
+  "fw.benefit.nodCorrection":
+    "Dovrebbe permetterti di correggere i sì con la testa che l’iPhone non riconosce",
   "fw.benefit.iosPairing": "Corregge l’abbinamento e la riproduzione con iOS 27",
   "fw.benefit.newerIphonesTest": "Dovrebbe permettere l’abbinamento agli iPhone con iOS 26 e 27",
   "fw.benefit.previousUltra": "La versione ULTRA precedente, se vuoi tornare indietro",
