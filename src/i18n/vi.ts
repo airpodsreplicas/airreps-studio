@@ -1947,7 +1947,7 @@ export const VI: Dictionary = {
   "sounds.check.damaged": "Một số âm báo bị hỏng",
   "sounds.check.damagedBody":
     "Danh sách âm báo vẫn còn, nhưng không phải âm báo nào cũng được lưu đúng. Có thể có âm báo bị thiếu hoặc nghe không đúng.",
-  "sounds.check.other": "Đây không phải là âm báo gốc",
+  "sounds.check.other": "Đây là một bộ âm báo khác",
   "sounds.check.otherOne": "Một bên tai nghe có âm báo khác",
   "sounds.check.otherBody":
     "Tai nghe có âm báo, nhưng không phải những âm báo Studio biết. Điều đó chưa hẳn là lỗi. Nếu bạn nghe thấy âm báo thì không cần làm gì. Nếu không nghe thấy, hãy gửi kết quả cho chúng tôi.",

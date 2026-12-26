@@ -2003,7 +2003,7 @@ export const IT: Dictionary = {
   "sounds.check.damaged": "Alcuni avvisi sonori sono danneggiati",
   "sounds.check.damagedBody":
     "L’elenco degli avvisi sonori c’è, ma non tutti sono memorizzati correttamente. Un avviso sonoro può mancare o suonare male.",
-  "sounds.check.other": "Questi non sono gli avvisi sonori originali",
+  "sounds.check.other": "Sono avvisi sonori diversi",
   "sounds.check.otherOne": "Un auricolare ha avvisi sonori diversi",
   "sounds.check.otherBody":
     "Gli avvisi sonori ci sono, ma non sono quelli che Studio conosce. Non è per forza un difetto. Se li senti, non devi fare nulla. Se non li senti, inviaci il risultato.",

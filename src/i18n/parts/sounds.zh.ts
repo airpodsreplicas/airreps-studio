@@ -27,7 +27,7 @@ export const SOUNDS_ZH: Record<keyof typeof SOUNDS_EN, string> = {
   "sounds.check.missingBody": "很可能是某次更新清除了它们。没有提示音也能听音乐和通话。",
   "sounds.check.damaged": "部分提示音已损坏",
   "sounds.check.damagedBody": "提示音的列表还在，但并非每个都存储正确。某个提示音可能听不到，或者听起来不对。",
-  "sounds.check.other": "这不是原来的提示音",
+  "sounds.check.other": "这是另一套提示音",
   "sounds.check.otherOne": "有一只耳机的提示音不同",
   "sounds.check.otherBody": "耳机里有提示音，但不是 Studio 认识的那些。这不一定是故障。如果你能听到，就无需处理。如果听不到，请把结果发送给我们。",
   "sounds.check.unsure": "Studio 无法判断",

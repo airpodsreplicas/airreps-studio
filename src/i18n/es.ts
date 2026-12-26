@@ -2008,7 +2008,7 @@ export const ES: Dictionary = {
   "sounds.check.damaged": "Algunos tonos de aviso están dañados",
   "sounds.check.damagedBody":
     "La lista de tonos de aviso está ahí, pero no todos están guardados correctamente. Puede faltar alguno o sonar mal.",
-  "sounds.check.other": "Estos no son los tonos de aviso originales",
+  "sounds.check.other": "Son otros tonos de aviso",
   "sounds.check.otherOne": "Un auricular tiene otros tonos de aviso",
   "sounds.check.otherBody":
     "Hay tonos de aviso, pero no los que Studio conoce. Eso no tiene por qué ser un fallo. Si los oyes, no hay nada que hacer. Si no los oyes, envíanos el resultado.",

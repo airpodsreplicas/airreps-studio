@@ -30,7 +30,7 @@ export const SOUNDS_EN = {
   "sounds.check.damaged": "Some chimes are damaged",
   "sounds.check.damagedBody":
     "The list of chimes is there, but not all of them are stored correctly. A chime can be missing or sound wrong.",
-  "sounds.check.other": "These are not the original chimes",
+  "sounds.check.other": "These are different chimes",
   "sounds.check.otherOne": "One earbud has different chimes",
   "sounds.check.otherBody":
     "There are chimes, but not the ones Studio knows. That does not have to be a fault. If you hear them, there is nothing to do. If you do not, send us the result.",
