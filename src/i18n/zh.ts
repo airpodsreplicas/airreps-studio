@@ -521,7 +521,7 @@ export const ZH: Record<MessageKey, string> = {
   // Identity Tab
   "identity.firmware": "固件版本",
   "identity.sdk": "SDK 版本",
-  "identity.built": "编译日期",
+  "identity.built": "固件编译日期",
   "identity.btAddress": "蓝牙地址",
   "identity.battery": "电量",
   "identity.storedName": "现在的名称",

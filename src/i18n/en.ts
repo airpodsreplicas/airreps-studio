@@ -621,7 +621,7 @@ export const EN = {
   // Identity Tab
   "identity.firmware": "Firmware",
   "identity.sdk": "SDK",
-  "identity.built": "Built",
+  "identity.built": "Firmware date",
   "identity.btAddress": "Bluetooth address",
   "identity.battery": "Battery",
   "identity.storedName": "Name now",

@@ -583,7 +583,7 @@ export const ES: Dictionary = {
   "dsp.calmNoWind": "Sin viento",
   "identity.firmware": "Firmware",
   "identity.sdk": "SDK",
-  "identity.built": "Compilado",
+  "identity.built": "Fecha del firmware",
   "identity.btAddress": "Dirección Bluetooth",
   "identity.battery": "Batería",
   "identity.storedName": "Nombre actual",
