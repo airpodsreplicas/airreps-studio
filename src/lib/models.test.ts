@@ -983,7 +983,7 @@ describe("ULTRA v1.7.0 for Pro 2 V5.3 TB (S705), with v1.5.0 kept as the rollbac
     const text = catalogText("s705-705.59-ultra-v180t4-tester");
     expect(text).toMatch(/It runs on the earbuds of two owners/);
     expect(text).toMatch(/goes back to about 85 % by itself/);
-    expect(text).toMatch(/On a Mac, Voice Memos and Notes record only sometimes, and Messages doesn't/);
+    expect(text).toMatch(/Messages on a Mac still doesn.t, and dictation/);
     expect(text).toMatch(/Stop and go back if/);
   });
 

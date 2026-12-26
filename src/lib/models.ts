@@ -858,7 +858,7 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     channel: "community-mod",
     experimental: true,
     tester: { fromVersions: ["310.1.705.59"] },
-    // One owner, 2026-12-26 (#80): installs and works in general use. Two devices: tried with an iPhone and a Windows PC,
+    // Two owners, 2026-12-26 (#80): installs and works in general use. Two devices: tried with an iPhone and a Windows PC,
     // the wait ends as built, but no packet of the waiting sound arrives, so silence is never recognised (12 of 12 log lines).
     advisories: ["testerBuildOne"],
     sha256: S705_ULTRA_V180_TEST6_BUILD.headerSha256,
