@@ -430,7 +430,7 @@ export const IT: Dictionary = {
   "controls.htHeadTracked": "Segue la testa",
   "controls.htFixed": "Fisso",
   "controls.htBothBudsHint":
-    "È un effetto degli auricolari stessi. L’iPhone crea da sé l’audio spaziale: sceglilo sull’iPhone, Studio non può vederlo. Per cambiarlo qui, indossa entrambi gli auricolari.",
+    "È un effetto semplice degli auricolari, non l’audio spaziale di Apple. “Segue la testa” alza il volume di un lato quando giri la testa, e solo se non è collegato nessun dispositivo Apple. “Fisso” cambia solo il timbro. L’iPhone crea da sé l’audio spaziale: sceglilo sull’iPhone. Per cambiarlo qui, indossa entrambi gli auricolari.",
   "controls.htNotSwitched": "L’audio spaziale non è passato a “{label}”",
   "controls.htNotSwitchedBody":
     "È ancora impostato su “{kept}”. Metti entrambi gli auricolari nelle orecchie e riprova.",

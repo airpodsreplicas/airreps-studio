@@ -423,7 +423,7 @@ export const VI: Dictionary = {
   "controls.htHeadTracked": "Theo chuyển động đầu",
   "controls.htFixed": "Cố định",
   "controls.htBothBudsHint":
-    "Đây là hiệu ứng của chính tai nghe. iPhone tự tạo Âm thanh không gian: hãy chọn trên iPhone, Studio không thấy được lựa chọn đó. Để đổi ở đây, hãy đeo cả hai tai nghe.",
+    "Đây là hiệu ứng đơn giản của tai nghe, không phải Âm thanh không gian của Apple. “Theo chuyển động đầu” làm một bên to hơn khi bạn quay đầu, và chỉ khi không có thiết bị Apple nào đang kết nối. “Cố định” chỉ làm đổi âm sắc. iPhone tự tạo Âm thanh không gian: hãy chọn trên iPhone. Để đổi ở đây, hãy đeo cả hai tai nghe.",
   "controls.htNotSwitched": "Âm thanh không gian không chuyển sang “{label}”",
   "controls.htNotSwitchedBody": "Cài đặt vẫn là “{kept}”. Đeo cả hai tai nghe rồi thử lại.",
   "controls.headGestures": "Trả lời cuộc gọi bằng cử chỉ đầu",

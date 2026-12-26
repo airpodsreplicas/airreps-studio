@@ -383,7 +383,7 @@ export const ZH: Record<MessageKey, string> = {
   "controls.htHeadTracked": "跟随头部",
   "controls.htFixed": "固定",
   "controls.htBothBudsHint":
-    "这是耳机自带的效果。iPhone 会自己处理空间音频：请在 iPhone 上选择，Studio 看不到那里的选择。要在这里更改，请先佩戴两只耳机。",
+    "这是耳机自带的简单效果，不是 Apple 的空间音频。“跟随头部”会在你转头时让一侧更响，而且只在没有连接 Apple 设备时有效。“固定”只会改变音色。iPhone 会自己处理空间音频：请在 iPhone 上选择。要在这里更改，请先佩戴两只耳机。",
   "controls.htNotSwitched": "空间音频没有切换到“{label}”",
   "controls.htNotSwitchedBody": "当前仍为“{kept}”。请佩戴两只耳机后重试。",
   "controls.headGestures": "用头部动作接听",

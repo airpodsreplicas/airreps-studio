@@ -472,7 +472,7 @@ export const EN = {
   "controls.htHeadTracked": "Follows your head",
   "controls.htFixed": "Fixed",
   "controls.htBothBudsHint":
-    "This is an effect of the earbuds themselves. An iPhone makes its own spatial audio: choose that on the iPhone, Studio can’t see it. To change it here, wear both earbuds.",
+    "A simple effect of the earbuds, not Apple’s spatial audio. “Follows your head” makes one side louder when you turn your head, and only while no Apple device is connected. “Fixed” only changes the tone. An iPhone makes its own spatial audio: choose that on the iPhone. To change it here, wear both earbuds.",
   "controls.htNotSwitched": "Spatial audio did not switch to {label}",
   "controls.htNotSwitchedBody":
     "It is still set to “{kept}”. Put both earbuds in your ears and try again.",

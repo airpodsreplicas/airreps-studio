@@ -433,7 +433,7 @@ export const ES: Dictionary = {
   "controls.htHeadTracked": "Sigue tu cabeza",
   "controls.htFixed": "Fijo",
   "controls.htBothBudsHint":
-    "Es un efecto de los propios auriculares. El iPhone crea su propio audio espacial: elígelo en el iPhone, Studio no puede verlo. Para cambiarlo aquí, ponte los dos auriculares.",
+    "Es un efecto sencillo de los auriculares, no el audio espacial de Apple. “Sigue tu cabeza” sube el volumen de un lado cuando giras la cabeza, y solo mientras no haya ningún dispositivo Apple conectado. “Fijo” solo cambia el tono. El iPhone crea su propio audio espacial: elígelo en el iPhone. Para cambiarlo aquí, ponte los dos auriculares.",
   "controls.htNotSwitched": "El audio espacial no cambió a “{label}”",
   "controls.htNotSwitchedBody":
     "Sigue en “{kept}”. Ponte los dos auriculares en los oídos e inténtalo de nuevo.",

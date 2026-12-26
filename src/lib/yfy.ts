@@ -1249,6 +1249,9 @@ export class YfyDevice {
    * Setting 20 (FlyCC `headTrackingSelect`): `[0x0F, 20, 0, 0, mode, 0]`, 1 = Off,
    * 2 = Head Tracked, 3 = Fixed. FlyCC never reads back after this write.
    *
+   * None of it is spatial audio (read from 705.59 and 865.10). "Head Tracked" makes left or right
+   * louder every 0.1 s as the head turns, and stops as soon as an Apple device connects.
+   *
    * 865.10 (`set_head_tracking` @ `0x0825b91c`) stores the mode in RAM + NVKEY 0xFB05 before
    * it ACKs, so the `0x0A` readback is already current. On that build "Fixed" is implemented by
    * switching the PEQ group to a reserved slot (see `spatialEqSlotIndex`); Off / Head Tracked
