@@ -152,7 +152,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
   },
   "s705-705.59-ultra-v180t6-tester": {
     notes:
-      "Test build of the next ULTRA: v1.8.0 Test 5, which runs on the earbuds of two owners, plus one change. One owner has installed it and found nothing worse, but nobody has tried the change itself yet, because it needs two devices. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. If you don't have two devices connected at once, take Test 5 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 5, ULTRA v1.7.0 or the official firmware.",
+      "Test build of the next ULTRA: v1.8.0 Test 5, which runs on the earbuds of two owners, plus one change. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. One owner has tried it with an iPhone and a Windows PC. The wait works, but going back from the PC to the iPhone took about 10 seconds, and nobody has tried short sounds yet. If you don't have two devices connected at once, take Test 5 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 5, ULTRA v1.7.0 or the official firmware.",
     features: [
       "Everything in ULTRA v1.8.0 Test 5",
       "Music plays on when another device makes a short sound (untested)",
@@ -162,7 +162,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
         title: "What is new",
         items: [
           "When music plays from one device and a sound starts on another, the earbuds used to switch at once and pause your music. Now the new sound waits up to about 1.8 seconds. If it is over by then, like a system sound, your music just plays on.",
-          "It is not certain that this helps with Telegram and other apps that keep their sound open for some seconds after it has ended. The earbuds try to recognise that silence, but whether they can is what this test has to show. If they can't, your music still pauses, just 1.8 seconds later than today.",
+          "It will most likely not help with Telegram and other apps that keep their sound open for some seconds after it has ended. The earbuds were meant to recognise that silence, but the first log from real earbuds shows that they can't. Your music then still pauses, just 1.8 seconds later than today.",
           "Calls and Siri don't wait. They switch at once, as before.",
           "For the log only: after each wait the earbuds report how it ended, without a name or address.",
         ],
@@ -563,7 +563,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
         title: "What is new",
         items: [
           "When music plays from one device and a sound starts on another, the earbuds used to switch at once and pause your music. Now the new sound waits up to about 1.8 seconds. If it is over by then, like a system sound, your music just plays on.",
-          "It is not certain that this helps with Telegram and other apps that keep their sound open for some seconds after it has ended. The earbuds try to recognise that silence, but whether they can is what this test has to show. If they can't, your music still pauses, just 1.8 seconds later than today.",
+          "It will most likely not help with Telegram and other apps that keep their sound open for some seconds after it has ended. The firmware was meant to recognise that silence, but a log from a real Pro 2 V5.3 TB with the same code shows that it can't, and it is probably the same here. Your music then still pauses, just 1.8 seconds later than today.",
           "Calls and Siri don't wait. They switch at once, as before.",
           "For the log only: after each wait the earbuds report how it ended, without a name or address.",
         ],

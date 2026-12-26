@@ -1071,7 +1071,7 @@ describe("ULTRA v1.7.0 for Pro 2 V5.3 TB (S705), with v1.5.0 kept as the rollbac
       expect(item.advisories, id).toEqual([project === "S705" ? "testerBuildOne" : "testerBuild"]);
       const text = catalogText(id);
       expect(text, id).toMatch(/A short notification on the other device is not heard/);
-      expect(text, id).toMatch(/It is not certain that this helps with Telegram/);
+      expect(text, id).toMatch(/It will most likely not help with Telegram/);
       expect(text, id).toMatch(/Calls and Siri don't wait/);
       expect(text, id).toMatch(/Stop and go back if/);
     }
