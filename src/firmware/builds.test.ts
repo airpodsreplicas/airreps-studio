@@ -174,7 +174,7 @@ describe("what a build brings", () => {
       iosPairing: /ios/i,
       newerIphonesTest: /ios (26\/)?27/i,
       appleTvVolume: /apple tv/i,
-      musicPlaysOn: /music plays on when another device makes a short sound/i,
+      musicPlaysOn: /music (mostly )?plays on when another device makes a short sound/i,
       recordsAtOnce: /(voice memos and messages should|messages, voice memos and notes) record from the first second/i,
     } as const;
     for (const b of OFFERED_FIRMWARES) {

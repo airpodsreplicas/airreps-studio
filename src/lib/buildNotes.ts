@@ -107,7 +107,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
         items: [
           "Apple TV: with Test 4 the volume went back to about 85 % whenever the sound stopped and started again, for example in a game, and swipes only moved between 80 and 95 %. The earbuds had no stored volume for an Apple TV that pairs through iCloud, so they took a fixed one each time. Now they remember the last one. While they don't know it yet, also after a night in the case, an Apple TV starts at about half.",
           "For the log only: when a fourth device connects, the earbuds report which one they disconnect for it. That helps us when something keeps dropping out.",
-          "From Test 4: on the iPhone, Messages, Voice Memos and Notes record from the first second, in call quality. On a Mac, forget the earbuds in the Bluetooth settings and pair them again: after that, Voice Memos and Notes record too. Messages on a Mac still doesn't, and dictation on the iPhone's keyboard doesn't work yet.",
+          "From Test 4: on the iPhone, Messages, Voice Memos and Notes record from the first second, in call quality. On a Mac, forget the earbuds in the Bluetooth settings and pair them again: after that, Voice Memos and Notes record too. Messages on a Mac still doesn't. The same on the iPhone if dictation on the keyboard writes nothing: forget the earbuds there and pair them again.",
           "From Test 1: Apple mode switches itself on once if that is why the iPhone shows no model or serial number, an iPhone and a Mac can connect at the same moment, and Conversation Awareness stays in step between Studio and the iPhone.",
         ],
       },
@@ -152,10 +152,10 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
   },
   "s705-705.59-ultra-v180t6-tester": {
     notes:
-      "Test build of the next ULTRA: v1.8.0 Test 5, which runs on the earbuds of two owners, plus one change. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. It runs on the earbuds of two owners. One has tried it with an iPhone and a Windows PC: a video on the PC gets the sound after 1 to 2 seconds, the iPhone pauses, and about 10 seconds after the PC is paused it goes on by itself. If you start something on the iPhone before that, it stays silent. Nobody has tried short sounds yet. If you don't have two devices connected at once, take Test 5 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 5, ULTRA v1.7.0 or the official firmware.",
+      "Test build of the next ULTRA: v1.8.0 Test 5, which runs on the earbuds of two owners, plus one change. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. It runs on the earbuds of two owners. One has tried it with an iPhone and a Windows PC: a video on the PC gets the sound after 1 to 2 seconds, the iPhone pauses, and about 10 seconds after the PC is paused it goes on by itself. If you start something on the iPhone before that, it stays silent. The other owner tried short sounds from a Mac: most no longer pause the iPhone, but in 1 or 2 of 10 cases there is a short gap, and after a longer sound the Mac can go on with its own music. That is why this change will not be part of the final v1.8.0. If you don't have two devices connected at once, take Test 5 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 5, ULTRA v1.7.0 or the official firmware.",
     features: [
       "Everything in ULTRA v1.8.0 Test 5",
-      "Music plays on when another device makes a short sound (untested)",
+      "Music mostly plays on when another device makes a short sound",
     ],
     releaseNotes: [
       {
@@ -178,7 +178,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
         title: "From Test 5",
         items: [
           "The earbuds follow the volume of an Apple TV and remember it. While they don't know it yet, also after a night in the case, an Apple TV starts at about half.",
-          "On the iPhone, Messages, Voice Memos and Notes record from the first second, in call quality. On a Mac, Voice Memos and Notes do too, once you have forgotten the earbuds there and paired them again. Dictation on the iPhone's keyboard doesn't work yet.",
+          "On the iPhone, Messages, Voice Memos and Notes record from the first second, in call quality. On a Mac, Voice Memos and Notes do too, once you have forgotten the earbuds there and paired them again. If dictation on the iPhone's keyboard writes nothing, forget the earbuds on the iPhone and pair them again too.",
           "Apple mode switches itself on once if that is why the iPhone shows no model or serial number, an iPhone and a Mac can connect at the same moment, and Conversation Awareness stays in step between Studio and the iPhone.",
         ],
       },
@@ -225,7 +225,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
         title: "What two owners found",
         items: [
           "It runs on the earbuds of two owners.",
-          "Recording: one owner confirmed Messages, Voice Memos and Notes on the iPhone. On a Mac, forget the earbuds in the Bluetooth settings and pair them again: after that, Voice Memos and Notes record too. Messages on a Mac still doesn't, and dictation on the iPhone's keyboard doesn't work yet.",
+          "Recording: one owner confirmed Messages, Voice Memos and Notes on the iPhone. On a Mac, forget the earbuds in the Bluetooth settings and pair them again: after that, Voice Memos and Notes record too. Messages on a Mac still doesn't. The same on the iPhone if dictation on the keyboard writes nothing: forget the earbuds there and pair them again.",
           "Apple TV: the volume follows. But a start can begin at full volume, the volume goes back to about 85 % by itself, and swipes on the earbuds only move between 80 and 95 %. If that gets too loud, don't use this build with an Apple TV.",
           "Nodding differs from pair to pair. For one owner it works, for the other a straight nod is rarely recognised. Shaking works for both. We are looking for the cause.",
         ],
@@ -513,7 +513,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
         title: "What is new",
         items: [
           "Apple TV: in Apple mode the earbuds play an Apple TV at full volume and expect it to lower the sound itself, which it doesn't. They now follow its volume, and new in Test 6, they should remember it. On a real Pro 2 V5.3 TB without that last part, the volume went back to about 85 % again and again. While the earbuds don't know the volume yet, also after a night in the case, an Apple TV starts at about half. iPhone, iPad and Mac behave as before.",
-          "From Test 5, recording: the earbuds told the iPhone that they have Apple's high-quality microphone, and then didn't answer when it asked for it. They no longer promise it. On a real Pro 2 V5.3 TB, which has the same code, Messages, Voice Memos and Notes now record from the first second on the iPhone, in call quality. On a Mac, Voice Memos and Notes do too, once the earbuds were forgotten there and paired again. This has not been tried on these earbuds yet.",
+          "From Test 5, recording: the earbuds told the iPhone that they have Apple's high-quality microphone, and then didn't answer when it asked for it. They no longer promise it. On a real Pro 2 V5.3 TB, which has the same code, Messages, Voice Memos and Notes now record from the first second on the iPhone, in call quality. On a Mac, Voice Memos and Notes do too, and dictation on the iPhone's keyboard as well, once the earbuds were forgotten there and paired again. This has not been tried on these earbuds yet.",
           "For the log only: when a fourth device connects, the earbuds report which one they disconnect for it. That helps us when something keeps dropping out.",
           "For the log only: when you switch Conversation Awareness in Studio, the earbuds also report how they sit in the ear and the strongest head movement since the last time. This build changes nothing about nodding. It helps us find out why it works differently from pair to pair.",
           "From Test 3: the iPhone gets head movement 25 times a second instead of 10, but only while it asks for it. On two pairs of Pro 2 V5.3 TB this did not make nodding reliable.",
@@ -553,10 +553,10 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
   },
   "s865-865.10-ultra-v180t7-tester": {
     notes:
-      "Test build of the next ULTRA: v1.8.0 Test 6 plus one change. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. If you don't have two devices connected at once, take Test 6 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 6, ULTRA v1.7.0 or the official firmware.",
+      "Test build of the next ULTRA: v1.8.0 Test 6 plus one change. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. Two owners of a Pro 2 V5.3 TB tried the same change. Most short sounds no longer pause the iPhone, but in 1 or 2 of 10 cases there is a short gap, and after a longer sound a Mac can go on with its own music. That is why this change will not be part of the final v1.8.0. If you don't have two devices connected at once, take Test 6 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 6, ULTRA v1.7.0 or the official firmware.",
     features: [
       "Everything in ULTRA v1.8.0 Test 6",
-      "Music plays on when another device makes a short sound (untested)",
+      "Music mostly plays on when another device makes a short sound",
     ],
     releaseNotes: [
       {
@@ -620,7 +620,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
         title: "What is new",
         items: [
           "New in Test 5, Apple TV: in Apple mode the earbuds play an Apple TV at full volume and expect it to lower the sound itself, which it doesn't. An Apple TV 4K (3rd generation) introduces itself differently than we thought, so Test 3 didn't recognise it. This build does, and follows its volume. It can only make the sound quieter, never louder. iPhone, iPad and Mac behave as before. On a real Pro 2 V5.3 TB with the same change, the volume follows, but almost every start begins with a short burst at full volume, and the Apple TV disconnects now and then. The next test build should fix both.",
-          "New in Test 5, recording: the earbuds told the iPhone that they have Apple's high-quality microphone, and then didn't answer when it asked for it. On a Pro 2 V5.3 TB, which has the same code, Messages waited 5 seconds and Voice Memos recorded nothing. They no longer promise it, and on a real Pro 2 V5.3 TB both now record at once on the iPhone, in call quality. On a Mac, Voice Memos and Notes do too, once the earbuds were forgotten there and paired again. This has not been tried on these earbuds yet.",
+          "New in Test 5, recording: the earbuds told the iPhone that they have Apple's high-quality microphone, and then didn't answer when it asked for it. On a Pro 2 V5.3 TB, which has the same code, Messages waited 5 seconds and Voice Memos recorded nothing. They no longer promise it, and on a real Pro 2 V5.3 TB both now record at once on the iPhone, in call quality. On a Mac, Voice Memos and Notes do too, and dictation on the iPhone's keyboard as well, once the earbuds were forgotten there and paired again. This has not been tried on these earbuds yet.",
           "For the log only: when you switch Conversation Awareness in Studio, the earbuds also report how they sit in the ear and the strongest head movement since the last time. This build changes nothing about nodding. It helps us find out why it works differently from pair to pair.",
           "From Test 3: the iPhone gets head movement 25 times a second instead of 10, but only while it asks for it. On two pairs of Pro 2 V5.3 TB this did not make nodding reliable.",
           "From Test 2, Conversation Awareness: when you switch it in Studio, the earbuds tell the iPhone, and when you switch it on the iPhone, they tell Studio. The same change works on a real Pro 2 V5.3 TB. If the earbud controls are already open in the iPhone's Control Center, close and reopen them to see a change made in Studio.",
