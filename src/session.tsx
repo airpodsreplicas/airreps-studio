@@ -320,12 +320,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void import("./lib/afterUpdate").then((m) => m.lookAfterUpdate(connected)).catch(() => {});
   }, [sessionId]);
 
+  // One test build forgets in the case how it corrects nods. Nobody else loads this.
+  const correctsNods = session?.chipset === "yfy" && isNodTestBuild(session.info.firmwareVersion);
   useEffect(() => {
     const connected = sessionRef.current;
-    // One test build forgets in the case how it corrects nods. Nobody else loads this.
-    if (connected?.chipset !== "yfy" || !isNodTestBuild(connected.info.firmwareVersion)) return;
-    void import("./device/lab/nodStore").then((m) => (isFotaLocked() ? undefined : m.restoreNod(connected))).catch(() => {});
-  }, [sessionId, isFotaLocked]);
+    if (!correctsNods || connected?.chipset !== "yfy") return;
+    void import("./device/lab/nodStore").then((m) => m.restoreNod(connected, isFotaLocked)).catch(() => {});
+  }, [sessionId, correctsNods, isFotaLocked]);
 
   const dismissToast = useCallback((id: number) => {
     setToasts((ts) => ts.filter((t) => t.id !== id));

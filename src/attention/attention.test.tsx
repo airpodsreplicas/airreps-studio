@@ -12,7 +12,7 @@ import { MESSAGES } from "../testing/messages";
 import { fakeStorage } from "../testing/soundSessions";
 import { hideNote, pairId, parseNotes, type HalfDone, type Unfinished } from "../firmware/secondEarbud";
 import { COMMUNITY_FIRMWARES } from "../lib/models";
-import { attentionFor, type AttentionFacts } from "./attention";
+import { attentionFor, putAwayAs, type AttentionFacts } from "./attention";
 import { AttentionSlot, shortBuildName } from "./AttentionSlot";
 
 const studio = vi.hoisted(() => ({
@@ -124,7 +124,10 @@ describe("what asks for attention", () => {
     expect(attentionFor(all)).toEqual(["updateWaits", "s52Waits", "settingsReset", "lowBattery"]);
     // They can be in the case, or restarting.
     expect(attentionFor(facts(null, { s52 }))).toEqual(["s52Waits"]);
-    expect(attentionFor({ ...all, putAway: new Set(["s52Waits"]) })).not.toContain("s52Waits");
+    expect(attentionFor({ ...all, putAway: new Set([putAwayAs("s52Waits", all)]) })).not.toContain("s52Waits");
+    // Put away while only the chimes were missing. Since then something was begun and cut off.
+    const before = putAwayAs("s52Waits", { s52: { ...s52, state: "chimes" } });
+    expect(attentionFor({ ...all, putAway: new Set([before]) })).toContain("s52Waits");
   });
 
   it("says that an earbud is missing only when the earbuds said so", async () => {

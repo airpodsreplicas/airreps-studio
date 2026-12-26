@@ -34,8 +34,8 @@ import { reportLog } from "../report/sessionLog";
 import type { useSession, YfySession } from "../session";
 import { fence } from "./fence";
 import { BUILD_ID, fileAddress, PACKAGE_SPACE, SIDES, TEST_FILES, TEST_VERSION, type Pair, type Side, type TestFile } from "./files";
-import { COPY_COMPLETE, decide, inspect, passFor, UPDATE_BATTERY, type Inspection, type Way } from "./inspect";
-import { installBegun, note, openJournal, patchJournal, readJournal, waitsForEarbuds } from "./journal";
+import { COPY_COMPLETE, decide, inspect, isComplete, passFor, UPDATE_BATTERY, type Inspection, type Way } from "./inspect";
+import { installBegun, isUnderWay, note, openJournal, patchJournal, readJournal, waitsForEarbuds } from "./journal";
 import { takeBack, type S52Pass } from "./pass";
 
 /** What the guided page itself has to say. `detail` is for logs and reports, where there is more. */
@@ -160,6 +160,16 @@ async function loadAll(): Promise<TestData> {
   return data;
 }
 
+/** The files go on loading when the owner stops, for the next try. The job does not wait for them. */
+function unlessStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) return stop();
+    signal.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
 /** One job at a time. Resolves with whether it was finished. */
 async function run(
   kind: JobKind,
@@ -229,7 +239,7 @@ export const check = (session: YfySession): Promise<boolean> =>
   run("check", session, say("s52.check.files"), async (signal) => {
     recognise(session);
     set({ inspection: null, prefer: null });
-    await loadAll();
+    await unlessStopped(loadAll(), signal);
     progress(say("s52.check.running", { bud: 1 }), 2);
     const found = await look(session, signal, ({ bud = 1, percent }) => progress(say("s52.check.running", { bud }), percent));
     signal.throwIfAborted();
@@ -237,6 +247,7 @@ export const check = (session: YfySession): Promise<boolean> =>
     const { installed } = decide(found);
     const justNow = waitsForEarbuds(readJournal());
     if (justNow) note(installed === 2 ? "installed" : "not-installed");
+    if (isComplete(found) && isUnderWay(readJournal())) note("complete");
     noteBuild(session, installed === 2, justNow);
     const { copies } = flow;
     const useless = copies && !(await areCopies(copies, found));
@@ -292,7 +303,7 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
     let sent = false;
     setFotaLock(true);
     try {
-      const { packages, sounds } = await loadAll();
+      const { packages, sounds } = await unlessStopped(loadAll(), signal);
       for (const side of SIDES) await requireTestFile(TEST_FILES[side], packages[side]);
       // Without these the chimes could not come back afterwards.
       await requireSoundImage(sounds);
@@ -311,11 +322,15 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
       const holdsCopy = { connected: connected.updateState === COPY_COMPLETE, other: other.updateState === COPY_COMPLETE };
       const show = () => set({ job: flow.job && { ...flow.job, holdsCopy: holdsCopy.connected || holdsCopy.other } });
       show();
+      const clears = { connected: false, other: false };
       openFence = fence(race, start, start + PACKAGE_SPACE, {
         onCommand: (cmd, passedOn) => {
-          // The first one clears the note, the second one writes it.
-          if (cmd !== RACE_CMD.FOTA_START_TRANSACTION && cmd !== RACE_CMD.FOTA_WRITE_STATE) return;
-          holdsCopy[passedOn ? "other" : "connected"] = cmd === RACE_CMD.FOTA_WRITE_STATE;
+          const bud = passedOn ? "other" : "connected";
+          const cleared = clears[bud] && cmd !== RACE_CMD.FOTA_START_TRANSACTION;
+          // One command clears the note. Only the one after it says that the earbud has done that.
+          clears[bud] = cmd === RACE_CMD.FOTA_START_TRANSACTION;
+          if (!cleared && cmd !== RACE_CMD.FOTA_WRITE_STATE) return;
+          holdsCopy[bud] = cmd === RACE_CMD.FOTA_WRITE_STATE;
           show();
         },
         onRefused: (why) => {
@@ -323,6 +338,10 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
           abort?.abort();
         },
       });
+
+      // If it is cut off and this page is closed, only the journal says that a piece of the test
+      // version in the middle of the chimes is ours. Without it neither would come back.
+      if (!patchJournal({})) throw new TestError("sound.refusedBody");
 
       // From here on the earbuds change, and nothing read before counts anymore.
       forgetAnswers();
@@ -379,7 +398,7 @@ export async function putChimesBack(session: YfySession, { setFotaLock }: Host):
     setFotaLock(true);
     let started = false;
     try {
-      const { sounds } = await loadAll();
+      const { sounds } = await unlessStopped(loadAll(), signal);
       const battery = await session.yfy.readBatterySnapshot();
       forgetAnswers();
       note("chimes-start");

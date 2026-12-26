@@ -19,7 +19,6 @@ import {
   markSaved,
   prefer,
   putChimesBack,
-  readFlow,
   recognise,
   stopJob,
   useFlow,
@@ -34,14 +33,13 @@ import {
   journalText,
   note,
   patchJournal,
-  readJournal,
   startOver,
   useJournal,
-  waitsForEarbuds,
   wasInstalled,
   type Journal,
 } from "./journal";
 import { currentStep, stepsFor, waysOf, type StepId } from "./steps";
+import { asksAtOnce } from "./waiting";
 
 type Translate = ReturnType<typeof useI18n>["t"];
 
@@ -730,14 +728,11 @@ export function S52Page() {
   const steps = stepsFor(flow, journal, verdict);
   const at = steps.indexOf(step);
 
-  // Halfway through, a new connection is asked at once how far its earbuds are. Not one that
-  // was worked on already: the reason why that ended is still on the screen.
   const idle = !flow.job;
   useEffect(() => {
     if (!pair || !idle) return;
     recognise(pair);
-    const known = readJournal();
-    if (readFlow().sessionId !== pair.id && (isUnderWay(known) || waitsForEarbuds(known))) void check(pair);
+    if (asksAtOnce(pair)) void check(pair);
   }, [pair, idle]);
 
   return (

@@ -478,10 +478,10 @@ describe("Which AirReps do I have?", () => {
 });
 
 describe("questions", () => {
-  it("has eleven, and a link opens one of them", async () => {
+  it("has twelve, and a link opens one of them", async () => {
     const { page, close } = await openStudio({ ...PHONE, tab: "help/app" });
     const entries = page.locator("main details");
-    await expect.poll(() => entries.count()).toBe(11);
+    await expect.poll(() => entries.count()).toBe(12);
     const linked = page.locator("#q-app");
     expect(await linked.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(true);
     expect(await entries.evaluateAll((all) => all.filter((el) => (el as HTMLDetailsElement).open).length)).toBe(1);

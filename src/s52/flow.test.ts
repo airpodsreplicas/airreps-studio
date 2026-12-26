@@ -819,7 +819,7 @@ describe("the text of the report", () => {
       expect(text.length).toBeLessThanOrEqual(REPORT_LIMITS.contextMessageMax);
       for (const line of [...after!, ...(error ? [] : before!)]) expect(text).toContain(line);
       expect(text).toContain("chime: not answered");
-      expect(text.slice(-5)).toBe(events.at(-1)!.what);
+      expect(text.endsWith(` ${events.at(-1)!.what}`)).toBe(true);
       expect(text).toContain("… ");
       expect(text).toContain("installed, ");
     }
@@ -1139,6 +1139,91 @@ describe("what the rest of Studio says about these earbuds", () => {
     expect(says(owner)).toBeNull();
   });
 
+  it("is nothing anymore for an owner who has looked at the other way and left it", async () => {
+    const owner = await openPage(silentPair());
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    expect(await owner.putBack(), owner.problem() ?? "").toBe(true);
+    owner.page.answer({ chime: "both" });
+    owner.page.note("more");
+    expect(says(owner)).toBeNull();
+    await owner.reopen();
+    expect(says(owner, false)).toBeNull();
+    owner.connect();
+    expect(says(owner)).toBeNull();
+    expect(owner.page.asksAtOnce(owner.session)).toBe(false);
+  });
+
+  it("is nothing anymore after a check that finds an install refused before it erased anything", async () => {
+    const buds = new TestBuds(SOUNDS);
+    const owner = await ready(buds, nth(BEGIN, 0, 0));
+    expect(await owner.install()).toBe(false);
+    await owner.reopen();
+    owner.connect();
+    expect(says(owner)).toBe("unfinished");
+    expect(owner.page.asksAtOnce(owner.session)).toBe(true);
+    expect(await owner.check()).toBe(true);
+    expect(owner.page.readJournal().events.at(-1)!.what).toBe("complete");
+    expect(says(owner)).toBeNull();
+    // They can still take the test version, and what was saved is still saved.
+    expect(owner.step()).toBe("agree");
+    expect(await owner.install(), owner.problem() ?? "").toBe(true);
+    expect(says(owner)).toBe("unfinished");
+    await goOn(owner);
+    expectFinished(buds);
+    expect(says(owner)).toBeNull();
+  });
+
+  it("is nothing anymore when another browser has finished it", async () => {
+    const buds = new TestBuds(SOUNDS);
+    const phone = await ready(buds, nth(WRITE, 0, 1500));
+    expect(await phone.install()).toBe(false);
+    const onPhone = new Map(stored);
+    stored.clear();
+    await goOn(await openPage(buds));
+    expectFinished(buds);
+    stored.clear();
+    onPhone.forEach((value, key) => stored.set(key, value));
+    await phone.reopen();
+    phone.connect();
+    expect(says(phone)).toBe("unfinished");
+    expect(await phone.check()).toBe(true);
+    expect(says(phone)).toBeNull();
+    expect(phone.step()).toBe("listen");
+  });
+
+  it("stays while one of the two could still install its copy", async () => {
+    const owner = await ready(new TestBuds(SOUNDS), nth(COMMIT, 1, 0, "drop-before"));
+    expect(await owner.install()).toBe(false);
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    expect(says(owner)).toBe("unfinished");
+  });
+
+  it("asks earbuds at once that have lost their chimes again since they were put back", async () => {
+    for (const heard of ["both", null] as const) {
+      stored.clear();
+      const buds = silentPair();
+      const owner = await openPage(buds);
+      owner.connect();
+      expect(await owner.check()).toBe(true);
+      expect(await owner.putBack(), owner.problem() ?? "").toBe(true);
+      owner.page.answer({ chime: heard });
+      // Another app has installed something.
+      buds.update();
+      await owner.reopen();
+      owner.connect();
+      // Until a check has found that, the notes are all there is.
+      expect(owner.page.asksAtOnce(owner.session)).toBe(false);
+      await ended(owner.page.startChimeCheck(owner.session));
+      expect(owner.page.asksAtOnce(owner.session)).toBe(true);
+      expect(await owner.check()).toBe(true);
+      expect(owner.step()).toBe("chimes");
+      expect(await owner.putBack(), owner.problem() ?? "").toBe(true);
+      expect(owner.step()).toBe("listen");
+    }
+  });
+
   it("does not keep an old answer about the chimes while something is written", async () => {
     const answers: unknown[] = [];
     for (const way of ["install", "putBack"] as const) {
@@ -1180,6 +1265,74 @@ describe("what the rest of Studio says about these earbuds", () => {
     expect(await owner.check()).toBe(true);
     expect(noted()).toBeNull();
   });
+});
+
+it("installs nothing when the browser keeps no note of it", async () => {
+  const buds = new TestBuds(SOUNDS);
+  const owner = await ready(buds);
+  window.localStorage.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  expect(await owner.install()).toBe(false);
+  expect(owner.problem()).toBe(EN["sound.refusedBody"]);
+  expect(owner.changes.update).toEqual([]);
+  expect(owner.link.log.some((c) => c.cmd === BEGIN || c.cmd === ERASE)).toBe(false);
+  expect(owner.page.isUnderWay(owner.page.readJournal())).toBe(false);
+  expect(owner.locked.at(-1)).toBe(false);
+});
+
+it("does not wait for a download that hangs when the owner stops", async () => {
+  const owner = await openPage(new TestBuds(SOUNDS));
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  owner.connect();
+  const checked = owner.check();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(owner.page.readFlow().job).toMatchObject({ kind: "check" });
+  owner.page.stopJob();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(owner.page.readFlow()).toMatchObject({ job: null, failure: { kind: "check", stopped: true } });
+  expect(await checked).toBe(false);
+});
+
+it("reads a journal with a broken entry", async () => {
+  stored.set(JOURNAL_KEY, JSON.stringify({ pair: [], events: [null, { at: 1, what: "check" }] }));
+  const owner = await openPage(new TestBuds(SOUNDS));
+  expect(owner.page.readJournal().events).toEqual([{ at: 1, what: "check" }]);
+  expect(owner.page.waitsForEarbuds(owner.page.readJournal())).toBe(false);
+});
+
+it("warns of a complete copy until the earbud has answered that it is gone", async () => {
+  const buds = new TestBuds(SOUNDS);
+  const owner = await ready(buds, nth(COMMIT, 1, 0, "drop-before"));
+  expect(await owner.install()).toBe(false);
+  // The next try: the first command clears the note, and gets no answer.
+  owner.connect(nth(BEGIN, 0, 0, "drop-before"));
+  expect(await owner.check()).toBe(true);
+  const seen: boolean[] = [];
+  owner.page.onFlow(() => void (owner.page.readFlow().job && seen.push(owner.page.readFlow().job!.holdsCopy)));
+  expect(await owner.install()).toBe(false);
+  expect(seen.at(-1)).toBe(true);
+  expect(seen.slice(seen.indexOf(true))).not.toContain(false);
+});
+
+it("goes on with what another tab has written down", async () => {
+  const heard: ((e: { key: string }) => void)[] = [];
+  vi.stubGlobal("addEventListener", (type: string, listener: (e: { key: string }) => void) => type === "storage" && heard.push(listener));
+  const buds = new TestBuds(SOUNDS);
+  const one = await ready(buds);
+  const [tellOne] = heard.slice(-1);
+  const two = await openPage(buds);
+  const [tellTwo] = heard.slice(-1);
+  expect(two.page.readJournal().events).toHaveLength(1);
+  expect(await one.install(), one.problem() ?? "").toBe(true);
+  tellTwo({ key: JOURNAL_KEY });
+  two.connect();
+  expect(await two.check()).toBe(true);
+  expect(two.page.readJournal().events.map((e) => e.what)).toEqual(["check", "install-start", "install-sent", "check", "installed"]);
+  tellOne({ key: "something else" });
+  expect(one.step()).toBe("install");
+  tellOne({ key: JOURNAL_KEY });
+  expect(one.page.waitsForEarbuds(one.page.readJournal())).toBe(false);
 });
 
 it("does one thing at a time", async () => {

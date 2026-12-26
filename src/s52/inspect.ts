@@ -346,6 +346,12 @@ export function decide(i: Inspection): Verdict {
   return { ...verdict, next: sounds ?? install, or: sounds && install };
 }
 
+/** Nothing is missing on them, and no earbud has an update that it could still install. */
+export function isComplete(i: Inspection): boolean {
+  const { next, begun } = decide(i);
+  return next === "done" || (i.soundsComplete && !begun && i.earbuds.every((e) => noteOf(e) === "rest"));
+}
+
 /** How long an answer of the earbuds counts. An install looks right before it starts. */
 const FRESH_MS = 60_000;
 

@@ -88,10 +88,18 @@ const inWords = ({ side, upright, settled, right, left, changed }: NodReport): s
   `${side} earbud answers: upright ${upright ? (settled ? "on" : "on, not settled") : "off"}, right ${right}, left ${left}, ${changed} changed`;
 
 /** Sends `change`, then whatever else the answer shows to be missing: a fresh earbud has nothing. */
-async function bring(session: YfySession, wanted: NodSetting, change: Partial<NodSetting>): Promise<void> {
+async function bring(
+  session: YfySession,
+  wanted: NodSetting,
+  change: Partial<NodSetting>,
+  isLocked = () => false,
+): Promise<void> {
   let report: NodReport | null = null;
   const send = async (part: Partial<NodSetting>) => {
-    for (const code of nodCommands(part)) report = await session.yfy.nodCommand(code);
+    for (const code of nodCommands(part)) {
+      if (isLocked()) throw new Error("An update is being installed.");
+      report = await session.yfy.nodCommand(code);
+    }
   };
   try {
     await send(change);
@@ -113,10 +121,10 @@ export const setNod = (session: YfySession, change: Partial<NodSetting>): Promis
   });
 
 /** Everything again, for an earbud that was in the case. */
-export const sendNodAgain = (session: YfySession): Promise<void> =>
+export const sendNodAgain = (session: YfySession, isLocked?: () => boolean): Promise<void> =>
   inTurn(() => {
     const { wanted } = stateOf(session);
-    return bring(session, wanted, wanted);
+    return bring(session, wanted, wanted, isLocked);
   });
 
 export const turnNodOff = (session: YfySession): Promise<void> => setNod(session, NOD_OFF);
@@ -130,9 +138,12 @@ export const meetNod = (session: YfySession): Promise<void> =>
     if (!stateOf(session).report) update(session, { report: await session.yfy.nodCommand(NOD_ASK) });
   });
 
-/** After connecting. Quiet: when it fails, the page says that the earbuds do not have the values. */
-export async function restoreNod(session: YfySession): Promise<void> {
-  if (!isNodOff(stateOf(session).wanted)) await sendNodAgain(session);
+/**
+ * After connecting, where nobody has pressed anything: it stops when an update begins (`isLocked`).
+ * Quiet: when it fails, the page says that the earbuds do not have the values.
+ */
+export async function restoreNod(session: YfySession, isLocked: () => boolean): Promise<void> {
+  if (!isNodOff(stateOf(session).wanted)) await sendNodAgain(session, isLocked);
 }
 
 export type NodStatus = "none" | "others" | "allOff" | "wrongSide" | "now" | "works" | "nothing";

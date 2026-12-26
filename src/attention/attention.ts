@@ -46,9 +46,13 @@ export interface AttentionFacts {
   news: boolean;
   /** Firmware is being written: nothing else matters then. */
   fotaLock: boolean;
-  /** Put away until the earbuds connect again. */
-  putAway: ReadonlySet<AttentionId>;
+  /** Put away until the earbuds connect again, by `putAwayAs`. */
+  putAway: ReadonlySet<string>;
 }
+
+/** Chimes that are missing are put away on their own: work that was begun since is another matter. */
+export const putAwayAs = (id: AttentionId, { s52 }: Pick<AttentionFacts, "s52">): string =>
+  id === "s52Waits" ? `${id}:${s52?.state}` : id;
 
 /** Many pairs leave the factory with Apple mode off. Said only where Studio can switch it on. */
 function appleModeOff(session: Session, view: DeviceView): boolean {
@@ -87,5 +91,5 @@ export function attentionFor(facts: AttentionFacts): AttentionId[] {
     popupNeedsUpdate: facts.lacksPopup,
     news: facts.news,
   };
-  return ATTENTION_ORDER.filter((id) => applies[id] && !putAway.has(id));
+  return ATTENTION_ORDER.filter((id) => applies[id] && !putAway.has(putAwayAs(id, facts)));
 }

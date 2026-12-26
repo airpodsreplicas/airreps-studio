@@ -8,9 +8,9 @@ import { canComeBack, titleOf } from "../device/chimes/verdict";
 import type { MessageKey } from "../i18n";
 import { stableDeviceKey } from "../lib/deviceKey";
 import type { SoundCheck } from "../lib/soundRestore";
-import type { Session } from "../session";
+import type { Session, YfySession } from "../session";
 import { onFlow, readFlow } from "./flow";
-import { isUnderWay, journalOf, onJournal } from "./journal";
+import { chimesWritten, isUnderWay, journalOf, onJournal, readJournal, waitsForEarbuds } from "./journal";
 import { isS52 } from "./place";
 
 export interface Waiting {
@@ -62,6 +62,18 @@ export function waitingFor(session: Session | null): Waiting | null {
   if (isUnderWay(journalOf(session && stableDeviceKey(session)))) return UNFINISHED;
   const sounds = session && soundsOf(session);
   return sounds && chimesGone(sounds);
+}
+
+/**
+ * Whether the guided page asks a new connection at once how far its earbuds are: halfway through,
+ * or when the notes say that the chimes are back and a check has just found them missing. Not one
+ * that was worked on already: the reason why that ended is still on the screen.
+ */
+export function asksAtOnce(session: YfySession): boolean {
+  if (readFlow().sessionId === session.id) return false;
+  const known = readJournal();
+  if (isUnderWay(known) || waitsForEarbuds(known)) return true;
+  return chimesWritten(known) && waitingFor(session)?.state === "chimes";
 }
 
 export function onWaiting(listener: () => void): () => void {

@@ -26,6 +26,8 @@ export type Happened =
   | "chimes-start"
   | "chimes-stopped"
   | "chimes-done"
+  /** Something was still open here, and a check found nothing missing: another browser has finished it, or nothing was erased. */
+  | "complete"
   /** Only the chimes were put back, and now the owner wants the test version too. */
   | "more";
 
@@ -67,7 +69,7 @@ function load(key: string): Journal[] {
     const stored = [JSON.parse(readStore(key) ?? "[]")].flat() as (Partial<Journal> | null)[];
     return stored
       .filter((j) => j && Array.isArray(j.events) && Array.isArray(j.pair))
-      .map((j) => ({ ...EMPTY, ...j }));
+      .map((j) => ({ ...EMPTY, ...j, events: j!.events!.filter((e) => typeof e?.what === "string" && Number.isFinite(e.at)) }));
   } catch {
     return [];
   }
@@ -78,10 +80,19 @@ const listeners = new Set<() => void>();
 
 export const readJournal = (): Journal => (journal ??= load(JOURNAL_KEY)[0] ?? EMPTY);
 
-export function patchJournal(patch: Partial<Journal>): void {
-  journal = { ...readJournal(), ...patch };
-  writeStore(JOURNAL_KEY, JSON.stringify(journal));
+// Another tab has written to it. Without this the older of the two would overwrite the newer one.
+globalThis.addEventListener?.("storage", ({ key }) => {
+  if (key !== JOURNAL_KEY) return;
+  journal = null;
   listeners.forEach((l) => l());
+});
+
+/** Whether the browser has kept it. */
+export function patchJournal(patch: Partial<Journal>): boolean {
+  journal = { ...readJournal(), ...patch };
+  const kept = writeStore(JOURNAL_KEY, JSON.stringify(journal));
+  listeners.forEach((l) => l());
+  return kept;
 }
 
 export function note(what: Happened, now = Date.now()): void {
@@ -91,9 +102,9 @@ export function note(what: Happened, now = Date.now()): void {
 
 /** What the owner says about the earbuds. What was sent before doesn't have it. */
 export const answer = (said: Partial<Pick<Journal, "chime" | "iphone">>): void =>
-  patchJournal({ ...said, sentAs: null });
+  void patchJournal({ ...said, sentAs: null });
 
-export const startOver = (): void => patchJournal({ ...EMPTY, pair: readJournal().pair });
+export const startOver = (): void => void patchJournal({ ...EMPTY, pair: readJournal().pair });
 
 /**
  * Goes on with the journal of this pair, by its fingerprint. `null` when it has none: then
@@ -103,7 +114,7 @@ export function openJournal(pair: string | null): void {
   const now = readJournal();
   if (pair === null || now.pair.includes(pair)) return;
   // Earbuds that come back from the installation are the same ones, whatever they are called now.
-  if (now.pair.length === 0 || waitsForEarbuds(now)) return patchJournal({ pair: [...now.pair, pair] });
+  if (now.pair.length === 0 || waitsForEarbuds(now)) return void patchJournal({ pair: [...now.pair, pair] });
   const others = load(OTHERS_KEY);
   const known = others.find((j) => j.pair.includes(pair));
   writeStore(OTHERS_KEY, JSON.stringify([now, ...others.filter((j) => j !== known)].slice(0, MAX_OTHERS)));
@@ -143,7 +154,7 @@ export const chimesWritten = (j: Journal): boolean =>
   lastOf(j, "install-start", "chimes-start", "chimes-done", "more") === "chimes-done";
 
 /** An install has begun, and the chimes were not complete again since. */
-export const installBegun = (j: Journal): boolean => lastOf(j, "install-start", "chimes-done") === "install-start";
+export const installBegun = (j: Journal): boolean => lastOf(j, "install-start", "chimes-done", "complete") === "install-start";
 
 /** Only the chimes are being put back. No test version was involved. */
 export const onlyChimes = (j: Journal): boolean =>
@@ -151,7 +162,7 @@ export const onlyChimes = (j: Journal): boolean =>
 
 /** Something was begun that the earbuds have to be asked about. */
 export const isUnderWay = (j: Journal): boolean =>
-  !chimesWritten(j) && lastOf(j, "install-start", "chimes-start") !== null;
+  ["install-start", "chimes-start"].includes(lastOf(j, "install-start", "chimes-start", "chimes-done", "more", "complete") ?? "");
 
 const clock = (at: number) => new Date(at).toISOString().slice(5, 19).replace("T", " ");
 

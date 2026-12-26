@@ -68,16 +68,27 @@ describe("the values for nods", () => {
     expect(kept()).toMatchObject([{ upright: true, left: -35, right: 15 }]);
 
     const again = await connect();
-    await restoreNod(again.session);
+    await restoreNod(again.session, () => false);
     expect(again.sent).toEqual([0x81, 0x4f, 0x65]);
     expect(again.transport.nod).toMatchObject({ upright: 1, left: -35, right: 15 });
 
     // Another pair with the same build has values of its own.
     const other = await connect("705.59-t8", { serial: "TESTSERIAL02" });
-    await restoreNod(other.session);
+    await restoreNod(other.session, () => false);
     expect(other.sent).toEqual([]);
     // The serial number itself is not stored.
     expect(store.get("airreps.nodTest")).not.toContain(first.session.info.serial);
+  });
+
+  it("stop being sent by themselves as soon as an update begins", async () => {
+    const first = await connect();
+    await setNod(first.session, { upright: true, right: 15, left: -35 });
+    const again = await connect();
+    await expect(restoreNod(again.session, () => again.sent.length > 0)).rejects.toThrow("An update is being installed.");
+    expect(again.sent).toEqual([0x81]);
+    const locked = await connect();
+    await expect(restoreNod(locked.session, () => true)).rejects.toThrow();
+    expect(locked.sent).toEqual([]);
   });
 
   it("all reach an earbud that comes fresh from the case, also when only one is changed", async () => {
@@ -104,7 +115,7 @@ describe("the values for nods", () => {
     expect(transport.nod).toMatchObject({ upright: 0, left: 0, right: 0 });
     expect(kept()).toEqual([]);
     const again = await connect();
-    await restoreNod(again.session);
+    await restoreNod(again.session, () => false);
     expect(again.sent).toEqual([]);
   });
 
@@ -130,7 +141,7 @@ describe("the values for nods", () => {
     for (const raw of ["{", "[]", '{"x":{"upright":true,"left":7,"right":0,"at":1}}', "null"]) {
       store.set("airreps.nodTest", raw);
       const { session, sent } = await connect();
-      await restoreNod(session);
+      await restoreNod(session, () => false);
       expect(sent, raw).toEqual([]);
     }
   });
