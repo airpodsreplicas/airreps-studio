@@ -8,6 +8,7 @@ import { useHrRestore } from "../firmware/useHrRestore";
 import { useSettingsOffer } from "../firmware/useSettingsOffer";
 import { useNewsForPair } from "../help/useNewsForPair";
 import type { HuilianExtraInfo } from "../lib/huilian";
+import { useWaiting } from "../s52/useWaiting";
 import { asHl, useSession } from "../session";
 import { usePendingTesterResult } from "../testerResultStore";
 import type { AttentionFacts } from "./attention";
@@ -46,6 +47,7 @@ export function useAttentionFacts(): Omit<AttentionFacts, "putAway"> {
     huilian,
     // An update that was put aside says all of it itself.
     unfinished: run ? NOTHING_UNFINISHED : unfinished,
+    s52: useWaiting(),
     // The same questions the two notices ask, so this place is never taken by an empty one.
     settingsReset: settingsOffer !== null || hrOffer !== null,
     updateWaits: run?.open === false,

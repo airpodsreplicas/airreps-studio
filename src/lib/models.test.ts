@@ -336,7 +336,9 @@ describe("firmware catalog honesty", () => {
       const lines = (key: keyof typeof MESSAGES.en) => html.split(MESSAGES[locale][key].slice(0, 50)).length - 1;
       // ULTRA v1.8.0 on S865 (two) and S705 (two), five sound packs, two H20 builds, the H22 build and the 5.2 TB iCloud build.
       expect(lines("firmware.advisoryTester"), locale).toBe(9);
-      expect(lines("firmware.advisoryTesterOne"), locale).toBe(1);
+      // ULTRA v1.8.0 on S705 (Test 6), and the S52 build for iOS 27.
+      expect(lines("firmware.advisoryTesterOne"), locale).toBe(2);
+      expect(lines("firmware.advisoryErasesChimes"), locale).toBe(1);
       expect(lines("firmware.advisoryTesterMax"), locale).toBe(2);
       expect(lines("firmware.advisoryTesterMaxFew"), locale).toBe(1);
       expect(lines("firmware.advisoryTesterRough"), locale).toBe(1);
@@ -353,10 +355,12 @@ describe("tester builds", () => {
   // Two owners run this one and confirmed what it is for (#36), so its text says that.
   const FEW_REAL = "h22-22.131-ios27-tester";
   // Test 6: two owners run it, its change needs two devices (#80, #84).
-  const ONE_REAL = ["s705-705.59-ultra-v180t6-tester"];
+  // S52: one owner went all the way with it, from .128 (#78).
+  const S52 = "s52-52.128-ios27-tester";
+  const ONE_REAL = ["s705-705.59-ultra-v180t6-tester", S52];
   const testers = OFFERED_FIRMWARES.filter((f) => f.tester && f.id !== ROUGH);
 
-  it("lists exactly the thirteen builds for testers, each marked with what is known", () => {
+  it("lists exactly the fourteen builds for testers, each marked with what is known", () => {
     expect(testers.map((f) => f.id).sort()).toEqual([
       "h20-20.125-ios27-tester",
       "h20-20.126-ios27-tester",
@@ -364,6 +368,7 @@ describe("tester builds", () => {
       "s235-235.138-chimes-tester",
       "s45-45.153-chimes-tester",
       "s505-505.190-chimes-tester",
+      "s52-52.128-ios27-tester",
       "s605-605.27-chimes-tester",
       "s65-65.6-chimes-tester",
       "s705-705.59-ultra-v180t6-tester",
@@ -397,6 +402,8 @@ describe("tester builds", () => {
         /V(\d+\.\d+\.\d+\.\d+)/.exec(url)![1].replace(/^310\.6\./, "31.6."),
         // The same code under another number, read back from a real headset (#36).
         ...(f.id === FEW_REAL ? ["152.6.22.31"] : []),
+        // The step that the maker offers these earbuds too. The guided page checks both of them first.
+        ...(f.id === S52 ? ["130.6.52.29"] : []),
       ]);
       for (const sha of [f.sha256, f.rightSha256]) {
         if (sha) expect(testerBuildForSha(sha.toUpperCase()), f.id).toBe(f);

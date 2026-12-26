@@ -53,8 +53,10 @@ import { capturePreFlashSettings, loadPreFlashSettings } from "../lib/postFlashS
 import { buildRaceFrame, RACE_CMD } from "../lib/race";
 import { StudioError, textKey, textOf } from "../lib/say";
 import type { SettingsBackupSnapshot } from "../lib/settingsBackup";
+import { isS52 } from "../s52/place";
 import { useSession } from "../session";
 import { rememberTesterInstall } from "../testerResultStore";
+import { sentences } from "../util";
 import { bringsNewSounds } from "./benefits";
 import { buildLabel, MIN_BATTERY, modelName, olderBase, shortVersion, testerBase } from "./builds";
 import { buildsForPair, fitsPair } from "./compatible";
@@ -229,6 +231,13 @@ export function useTbFlasher() {
       read({ name: files[0].name, bytes: new Uint8Array(await files[0].arrayBuffer()) }, null, null),
     );
 
+  /** Why an update that erases the sounds is not installed, and what these earbuds can have instead. */
+  const noUpdates = () => {
+    if (!isS52(session)) return t("firmware.officialWipesSounds");
+    const guided = buildsForPair(session).some((b) => b.guide);
+    return sentences([t("s52.offer.why"), ...(guided ? [t("s52.offer.instead", { list: t("fw.row.all") })] : [])]);
+  };
+
   const version = info?.firmwareVersion;
   const maker = useMakerServer<FlyccOtaCheckResult>({
     name: "FlyCC",
@@ -253,7 +262,7 @@ export function useTbFlasher() {
       isNewer: r.isUpdateAvailable,
       notes: r.releaseNotes ?? null,
       fileNames: r.files.map((f) => f.filename),
-      blocked: officialUpdateWipesSounds(r) ? t("firmware.officialWipesSounds") : null,
+      blocked: officialUpdateWipesSounds(r) ? noUpdates() : null,
     }),
     fetchFiles: (r, onProgress) =>
       load(null, async (report) => {
@@ -509,7 +518,7 @@ export function useTbFlasher() {
   /** Why the file is not for these earbuds, or that the owner vouched for it. */
   const modelDetail = () => {
     if (!projectOk && updateWipesSounds(projectMatch?.deviceProject ?? projectMatch?.pkgProject)) {
-      return t("firmware.officialWipesSounds");
+      return noUpdates();
     }
     if (!chipOk) return t("fw.check.otherChip");
     if (!projectOk) {

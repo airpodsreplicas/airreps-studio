@@ -49,6 +49,7 @@ const facts = (session: Session | null, more: Partial<AttentionFacts> = {}): Att
   view: session && describeSession(session),
   huilian: null,
   unfinished: NOTHING,
+  s52: null,
   settingsReset: false,
   updateWaits: false,
   appleModeDismissed: false,
@@ -114,6 +115,16 @@ describe("what asks for attention", () => {
       "settingsReset",
       "earbudMissing",
     ]);
+  });
+
+  it("names steps left for S52 earbuds before anything that can wait", async () => {
+    const s52 = { state: "unfinished", title: "s52.wait.title", body: "s52.wait.body", action: "setups.goOn" } as const;
+    const session = await tigerBuilder({ batteryLeft: 12 });
+    const all = facts(session, { s52, updateWaits: true, settingsReset: true });
+    expect(attentionFor(all)).toEqual(["updateWaits", "s52Waits", "settingsReset", "lowBattery"]);
+    // They can be in the case, or restarting.
+    expect(attentionFor(facts(null, { s52 }))).toEqual(["s52Waits"]);
+    expect(attentionFor({ ...all, putAway: new Set(["s52Waits"]) })).not.toContain("s52Waits");
   });
 
   it("says that an earbud is missing only when the earbuds said so", async () => {

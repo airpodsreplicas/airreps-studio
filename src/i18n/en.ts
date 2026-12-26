@@ -8,6 +8,7 @@ import { HOME_EN } from "./parts/home.en";
 import { OFFLINE_EN } from "./parts/offline.en";
 import { REPORT_EN } from "./parts/report.en";
 import { REPORTS2_EN } from "./parts/reports2.en";
+import { S52_EN } from "./parts/s52.en";
 import { SETUPS_EN } from "./parts/setups.en";
 import { SHELL_EN } from "./parts/shell.en";
 import { SOUND_EN } from "./parts/sound.en";
@@ -960,6 +961,8 @@ export const EN = {
     "Experimental: only four real pairs, from three owners, run this version so far. For one owner everything worked at once. The other two had problems right after the update: the earbuds played out of sync, the noise modes were mixed up, or Studio could not connect. A reset fixed it.",
   "firmware.advisoryAppleTv":
     "With an Apple TV, playback can start with a short moment at full volume. Start playing before you put the earbuds in.",
+  "firmware.advisoryErasesChimes":
+    "Installing it erases the chimes. Studio takes you through it step by step and puts them back at the end.",
   "firmware.advisoryBeforeFlash": "Good to know before you install it",
   "firmware.auditionChimes": "Listen to the chimes",
   "firmware.useDemoPkg": "Use a demo file",
@@ -1260,6 +1263,7 @@ export const EN = {
   ...CONTROLS2_EN,
   ...SOUND_EN,
   ...SOUNDS_EN,
+  ...S52_EN,
   ...FIRMWARE2_EN,
   ...CONNECT2_EN,
   ...FLASH_EN,

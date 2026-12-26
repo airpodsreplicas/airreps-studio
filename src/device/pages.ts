@@ -14,8 +14,8 @@ import type { IconType } from "../components/ui";
 import { describeSession } from "../deviceView";
 import type { MessageKey } from "../i18n";
 import { iphoneIdentityCheckApplies } from "../lib/appleModeBuilds";
-import { projectOf } from "../lib/identityGuard";
-import type { Session, YfySession } from "../session";
+import { isS52 } from "../s52/place";
+import type { Session } from "../session";
 
 /** The pages inside Device, as they appear in the address (`?tab=identity&section=serial`). */
 export type DevicePageId =
@@ -78,9 +78,7 @@ export function iphoneCheckProject(session: Session): string | null {
  * Earbuds that can lose their chimes to an update, on the one board Studio has the original
  * sounds of. The other boards with that problem are refused by the check itself.
  */
-export function canCheckSounds(session: Session | null): session is YfySession {
-  return session?.chipset === "yfy" && projectOf(session.info) === "S52";
-}
+export const canCheckSounds = isS52;
 
 /** The page the address names, when this pair has it. */
 export function readDevicePage(session: Session, section: string | null): DevicePageId | null {

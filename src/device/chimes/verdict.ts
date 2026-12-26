@@ -46,6 +46,12 @@ export function titleOf(result: SoundCheck): MessageKey {
 /** Nothing is missing, and nothing else is odd. */
 export const allFine = ({ complete, refusal }: SoundCheck) => complete && !refusal;
 
+/** Studio can put them back. When something is in the way of that, `reasonOf` has words for it. */
+export function canComeBack(result: SoundCheck): boolean {
+  const verdict = verdictOf(result);
+  return (verdict === "missing" || verdict === "damaged") && !result.refusal;
+}
+
 /** What stands in the way of a repair, where the verdict has not said it already. */
 export function reasonOf(result: SoundCheck): MessageKey | null {
   const key = result.refusal?.text.key;

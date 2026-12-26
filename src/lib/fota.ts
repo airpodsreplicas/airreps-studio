@@ -56,6 +56,7 @@ import {
   rejectStagedCopy,
   stagedPageReader,
 } from "./fotaResume";
+import { type S52Pass, passLifts } from "../s52/pass";
 
 export const FLYCC_AB157X_BASE_URL =
   "http://twsfota.198509.xyz/tws_fota_bin/AB157x/";
@@ -143,14 +144,16 @@ export function detectFotaSideHint(
 /**
  * AB1562F/U/A earbuds with 2 MB of flash. A package is parked where their sounds are stored,
  * because nothing else is big enough, and the maker ships those sounds as a separate raw image
- * that its own app writes afterwards. Studio cannot write that image yet, so an update leaves
- * the earbuds without chimes. Seen on a real S52: `.125` to `.128` in Studio, chime gone
+ * that its own app writes afterwards. Seen on a real S52: `.125` to `.128` in Studio, chime gone
  * (AR-NB65Y6), while the same owner's untouched `.29` still has it (AR-Q4EM24). The others have
  * the same package layout and the same separate image on the maker's server.
+ *
+ * Studio can write that image only on an S52, which has a guided page of its own (`src/s52`).
+ * Every other way to install something is closed for all of them.
  */
 const SOUND_WIPING_PROJECTS = new Set(["S25", "S30", "S32", "S52", "S230", "S400", "S410"]);
 
-/** Whether installing a package on this project erases the earbuds' sounds for good. */
+/** Whether installing a package on this project erases the earbuds' sounds. */
 export function updateWipesSounds(project: string | null | undefined): boolean {
   return SOUND_WIPING_PROJECTS.has((project ?? "").trim().toUpperCase());
 }
@@ -644,6 +647,8 @@ export interface FlashOptions {
    * erased; any mismatch or unreadable value refuses the flash. Single-unit AB1562 route only.
    */
   maxLayoutGuard?: MaxFlashGuard;
+  /** From the guided page for S52 earbuds, for its own two packages only: see `src/s52/pass.ts`. */
+  s52Pass?: S52Pass;
 }
 
 /** Shared by every Airoha flasher: an unknown device project is a refusal. */
@@ -655,6 +660,9 @@ export function requireProjectMatch(pkg: FotaPackageInfo, options: FlashOptions)
     options.expectedDeviceCompany,
     options.recoveryProjectConfirmation,
   );
+  if (passLifts(options.s52Pass, pkg, projectMatch)) {
+    return { ok: true, deviceProject: projectMatch.deviceProject, pkgProject: projectMatch.pkgProject };
+  }
   if (!projectMatch.ok) {
     throw refusalError({ ...refusal("flash.model.bothUnknown"), ...projectMatch });
   }

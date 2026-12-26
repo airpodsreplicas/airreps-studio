@@ -518,10 +518,10 @@ describe("the short summary on Home", () => {
   });
 
   it("offers nothing where an update would erase the sounds", () => {
-    // They have no build in the catalog today. This keeps one from being advertised later.
-    for (const version of ["130.6.52.29", "130.6.25.10", "130.6.400.3"]) {
+    // The S52 has a test build with a page of its own. Nothing calls that an update for everybody.
+    for (const [version, state] of [["130.6.52.29", "unknown"], ["130.6.52.127", "none"], ["130.6.25.10", "none"], ["130.6.400.3", "none"]]) {
       expect(updatesEraseSounds(tb(version)), version).toBe(true);
-      expect(summaryOf(status(version)), version).toMatchObject({ recommended: null, state: "none" });
+      expect(summaryOf(status(version)), version).toMatchObject({ recommended: null, state });
     }
     expect(updatesEraseSounds(tb("V310.1.865.8"))).toBe(false);
   });

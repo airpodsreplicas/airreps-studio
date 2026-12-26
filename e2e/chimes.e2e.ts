@@ -31,9 +31,10 @@ const heading = (page: Page, key: MessageKey) => page.getByRole("heading", { nam
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.textContent?.trim());
 
 /** S52 earbuds as an update leaves them, connected to Studio. Or with all their sounds, and their volume. */
-async function connectS52(open: OpenOptions, silent = true) {
+async function connectS52(open: OpenOptions, silent = true, change: (buds: S52Buds) => void = () => {}) {
   const buds = new S52Buds(IMAGE);
   if (silent) buds.update();
+  change(buds);
   const stored: Record<number, number[]> = silent ? {} : { [NVKEY_CHIME_VOLUME]: [...STOCK_CHIME_VOLUME_RAW] };
   /** Whether the other earbud is out of reach. */
   const other = { away: false };
@@ -140,8 +141,9 @@ describe("the way to the check for chimes", () => {
 });
 
 describe("the check for chimes", () => {
-  it("finds the sounds gone on both earbuds and puts the result into a report", async () => {
-    const { page, link, errors, close } = await connectS52({ ...PHONE, ...ON_THE_PAGE });
+  it("finds the sounds gone and an update in the way, and puts the result into a report", async () => {
+    const waits = (buds: S52Buds) => buds.note(1, 0x0311, 0x0101, 0x0311);
+    const { page, link, errors, close } = await connectS52({ ...PHONE, ...ON_THE_PAGE }, true, waits);
     await said(page, "sounds.check.readsOnly").waitFor(until);
     await button(page, "sounds.check.start").click();
     await heading(page, "sounds.check.missing").waitFor(until);
@@ -149,6 +151,8 @@ describe("the check for chimes", () => {
       const row = page.locator("main dl > div").filter({ hasText: EN[side] });
       expect(await row.innerText()).toContain(EN["sounds.check.has.missing"]);
     }
+    await said(page, "sounds.check.why.update").waitFor(until);
+    expect(await button(page, "s52.steps.chimes").count()).toBe(0);
     await atRest(page);
     expect(await problems(page, true)).toEqual([]);
 

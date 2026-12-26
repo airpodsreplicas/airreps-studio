@@ -401,6 +401,7 @@ export interface ActivePartitionMap {
  *   - `testerRoughStart`: a tester build that four real pairs run, and that misbehaved right after
  *     the update for two of the three owners, until the buds had been reset.
  *   - `appleTvFullVolume`: loud enough to matter before the first song, so it is not left to the notes.
+ *   - `erasesChimes`: installing it erases the sounds, and its guided page puts them back.
  */
 export type FirmwareAdvisory =
   | "icloudBetaUnconfirmed"
@@ -416,7 +417,8 @@ export type FirmwareAdvisory =
   | "testerBuildMax"
   | "testerBuildMaxFew"
   | "testerRoughStart"
-  | "appleTvFullVolume";
+  | "appleTvFullVolume"
+  | "erasesChimes";
 
 /** Advisories that describe a role rather than a risk are shown in a neutral tone. */
 export const INFO_FIRMWARE_ADVISORIES: ReadonlySet<FirmwareAdvisory> = new Set([
@@ -488,6 +490,11 @@ export interface CommunityFirmwareEntry {
    * it are still recognised and told about the newer one.
    */
   supersededBy?: string;
+  /**
+   * The page in Firmware that installs this build. The normal installer refuses it: these earbuds
+   * need more than an update. It is only offered to earbuds that run one of `fromVersions`.
+   */
+  guide?: "s52";
   /** Shown as a visible line on the catalog row and before flashing, in both languages. */
   advisories?: FirmwareAdvisory[];
   /** FOTA header SHA-256 (for dual-LR entries, Left bud header SHA-256). */
@@ -2001,6 +2008,25 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     bundledLeftUrl: "./firmware/S505_V310.6.505.190_icloud_beta_L_fota.bin?v=7d50a27f",
     bundledRightUrl: "./firmware/S505_V310.6.505.190_icloud_beta_R_fota.bin?v=d2c85920",
     benefits: ["icloud", "chimesAirPodsPro", "namePro"],
+  },
+  {
+    // The other board of this model. An update erases its sounds, so `src/s52` installs this one
+    // and puts them back. One owner has done all of it, from .128 (#78).
+    id: "s52-52.128-ios27-tester",
+    modelId: "pro2-v52-tb",
+    targetProject: "S52",
+    version: "V130.6.52.128.TST1 (Pro 2 V5.2 TB S52 · iOS 26/27 pairing)",
+    chip: "AB1562F",
+    channel: "community-mod",
+    experimental: true,
+    tester: { fromVersions: ["130.6.52.128", "130.6.52.29"] },
+    guide: "s52",
+    advisories: ["testerBuildOne", "erasesChimes"],
+    sha256: "ef100cf8419495fc199467a852fd1449aea9eaf075bc187faffd35603fc88590",
+    rightSha256: "92e32e27f399bf7c3c28a9e87f0f595c0e7762d72b90764628953ea96eee836f",
+    bundledLeftUrl: "./firmware/S52_V130.6.52.128_ios27_TEST1_L_fota.bin?v=ef100cf8",
+    bundledRightUrl: "./firmware/S52_V130.6.52.128_ios27_TEST1_R_fota.bin?v=92e32e27",
+    benefits: ["newerIphonesTest"],
   },
   {
     // The test build that found its confirmation: two real S62 pairs run it (AR-HX7R5K, 2026-12-23,

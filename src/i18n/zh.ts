@@ -11,6 +11,7 @@ import { REPORTS2_ZH } from "./parts/reports2.zh";
 import { SETUPS_ZH } from "./parts/setups.zh";
 import { SHELL_ZH } from "./parts/shell.zh";
 import { SOUND_ZH } from "./parts/sound.zh";
+import { S52_ZH } from "./parts/s52.zh";
 import { SOUNDS_ZH } from "./parts/sounds.zh";
 import type { MessageKey } from "./en";
 
@@ -796,6 +797,7 @@ export const ZH: Record<MessageKey, string> = {
   "firmware.advisoryTesterRough":
     "实验版：目前只有四副真实耳机（来自三位用户）在运行此版本。其中一位用户更新后一切正常。另外两位在刚更新后遇到了问题：两只耳机播放不同步、降噪模式混乱，或 Studio 无法连接。重置后恢复正常。",
   "firmware.advisoryAppleTv": "连接 Apple TV 时，播放开始的瞬间可能会是最大音量。请先开始播放，再戴上耳机。",
+  "firmware.advisoryErasesChimes": "安装会清除提示音。Studio 会一步一步带你完成，最后把提示音写回去。",
   "firmware.advisoryBeforeFlash": "安装前请了解",
   "firmware.auditionChimes": "试听提示音",
   "firmware.useDemoPkg": "使用演示文件",
@@ -1040,6 +1042,7 @@ export const ZH: Record<MessageKey, string> = {
   ...CONTROLS2_ZH,
   ...SOUND_ZH,
   ...SOUNDS_ZH,
+  ...S52_ZH,
   ...FIRMWARE2_ZH,
   ...CONNECT2_ZH,
   ...FLASH_ZH,
