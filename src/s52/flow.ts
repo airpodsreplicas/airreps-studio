@@ -7,7 +7,10 @@
  * is added here only ever stops them: the check in front, the pass, and the fence.
  */
 import { useSyncExternalStore } from "react";
-import { english } from "../i18n/format";
+import { forgetChimeCheck } from "../device/chimes/check";
+import { installedOn, rememberFound, rememberInstall } from "../firmware/installs";
+import type { MessageKey } from "../i18n/en";
+import { english, type TextParams } from "../i18n/format";
 import { identityCheckRunning } from "../identityCheckStore";
 import { preloadViews } from "../lazyView";
 import { installUpdate, nothingInstalled } from "../lib/afterUpdate";
@@ -17,7 +20,7 @@ import type { FotaProgress } from "../lib/fota";
 import { flashYfy1562TwsFota } from "../lib/hrFota";
 import { capturePreFlashSettings } from "../lib/postFlashSettings";
 import { buildRaceFrame, RACE_CMD, RACE_TYPE_REQUEST, toHex } from "../lib/race";
-import type { Said } from "../lib/say";
+import { DetailedError, say } from "../lib/say";
 import {
   copySoundArea,
   loadSoundImage,
@@ -30,42 +33,32 @@ import { keepScreenAwake } from "../lib/wakeLock";
 import { reportLog } from "../report/sessionLog";
 import type { useSession, YfySession } from "../session";
 import { fence } from "./fence";
-import { fileAddress, PACKAGE_SPACE, SIDES, TEST_FILES, TEST_VERSION, type Pair, type Side, type TestFile } from "./files";
+import { BUILD_ID, fileAddress, PACKAGE_SPACE, SIDES, TEST_FILES, TEST_VERSION, type Pair, type Side, type TestFile } from "./files";
 import { COPY_COMPLETE, decide, inspect, passFor, UPDATE_BATTERY, type Inspection, type Way } from "./inspect";
 import { installBegun, note, openJournal, patchJournal, readJournal, waitsForEarbuds } from "./journal";
-import { takeBack, type TestPass } from "./pass";
-import { TEXT } from "./texts";
+import { takeBack, type S52Pass } from "./pass";
 
-/** An error with a text of this folder. `detail` is for logs and reports. */
-export class TestError extends Error {
-  constructor(
-    message: string,
-    readonly detail = message,
-  ) {
-    super(message);
+/** What the guided page itself has to say. `detail` is for logs and reports, where there is more. */
+export class TestError extends DetailedError {
+  constructor(key: MessageKey, params?: TextParams, detail = english(key, params)) {
+    super(detail, key, params);
   }
-}
-
-/** What to show for anything thrown here or by an engine. */
-export function wordsOf(error: unknown): string {
-  const text = (error as Partial<Said> | null)?.text;
-  if (text) return english(text.key, text.params);
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** For logs and reports: with the step, address or status behind it. */
 export function detailOf(error: unknown): string {
   if (error instanceof SoundRestoreError) return error.reason;
-  if (error instanceof TestError) return error.detail;
   return error instanceof Error ? error.message : String(error);
 }
 
 export type JobKind = "check" | "copy" | "install" | "sounds";
 
+type Line = Pick<FotaProgress, "message" | "text">;
+
 export interface Job {
   kind: JobKind;
-  /** What is going on, in words. */
-  line: string;
+  /** What is going on. */
+  line: Line;
   percent: number;
   stopping: boolean;
   /** Too late to stop: the earbuds have been told to install. */
@@ -111,16 +104,12 @@ function set(patch: Partial<Flow>): void {
 
 export const readFlow = (): Flow => flow;
 
-export function useFlow(): Flow {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    readFlow,
-    readFlow,
-  );
+export function onFlow(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
+
+export const useFlow = (): Flow => useSyncExternalStore(onFlow, readFlow, readFlow);
 
 export const markSaved = (side: Side): void => set({ saved: [...flow.saved.filter((s) => s !== side), side] });
 
@@ -129,19 +118,19 @@ export const prefer = (way: Way | null): void => set({ prefer: way });
 export function stopJob(): void {
   if (!flow.job || flow.job.final) return;
   abort?.abort();
-  set({ job: { ...flow.job, stopping: true, line: TEXT.install.stopping } });
+  set({ job: { ...flow.job, stopping: true, line: say("s52.install.stopping") } });
 }
 
-const progress = (line: string, percent = 0) => {
+const progress = (line: Line, percent = 0) => {
   if (flow.job && !flow.job.stopping) set({ job: { ...flow.job, line, percent } });
 };
-const engineProgress = (p: FotaProgress) => progress(p.text ? english(p.text.key, p.text.params) : p.message, p.percent);
+const engineProgress = ({ message, text, percent }: FotaProgress) => progress({ message, text }, percent);
 
 const sha256 = async (bytes: Uint8Array) =>
   toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes.slice())));
 
 async function requireTestFile(file: TestFile, bytes: Uint8Array): Promise<void> {
-  if ((await sha256(bytes)) !== file.sha256) throw new TestError(TEXT.error.wrongFile(file.name));
+  if ((await sha256(bytes)) !== file.sha256) throw new TestError("s52.err.wrongFile", { name: file.name });
 }
 
 async function download(file: TestFile): Promise<Uint8Array> {
@@ -151,8 +140,8 @@ async function download(file: TestFile): Promise<Uint8Array> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     bytes = new Uint8Array(await res.arrayBuffer());
   } catch (e) {
-    reportLog.error("s52-test", `${file.name}: ${String(e)}`);
-    throw new TestError(TEXT.error.offline);
+    reportLog.error("s52", `${file.name}: ${String(e)}`);
+    throw new TestError("s52.err.offline");
   }
   await requireTestFile(file, bytes);
   return bytes;
@@ -175,7 +164,7 @@ async function loadAll(): Promise<TestData> {
 async function run(
   kind: JobKind,
   { id: sessionId }: YfySession,
-  line: string,
+  line: Line,
   work: (signal: AbortSignal) => Promise<void>,
 ): Promise<boolean> {
   if (flow.job) return false;
@@ -187,17 +176,17 @@ async function run(
     set({ job: null });
     return true;
   } catch (error) {
-    // The test can stop itself too, and says why.
+    // The fence can stop it too, and says why.
     const stopped = signal.aborted && !(error instanceof TestError);
-    if (!stopped) reportLog.error("s52-test", `${kind}: ${detailOf(error)}`);
-    set({ job: null, failure: { kind, error: stopped ? new TestError(TEXT.error.stopped) : error, stopped } });
+    if (!stopped) reportLog.error("s52", `${kind}: ${detailOf(error)}`);
+    set({ job: null, failure: { kind, error: stopped ? new TestError("s52.err.stopped") : error, stopped } });
     return false;
   } finally {
     letSleep();
   }
 }
 
-/** Both earbuds in two lines, with what only this test asks about. */
+/** Both earbuds in two lines, with what only this page asks about. */
 export function linesOf(i: Inspection): string[] {
   const lines = soundCheckLines({ earbuds: [...i.earbuds], refusal: i.soundRefusal, complete: i.soundsComplete });
   return lines.map((line, n) => {
@@ -211,7 +200,7 @@ async function look(session: YfySession, signal?: AbortSignal, onProgress?: (p: 
   const begunHere = installBegun(readJournal());
   const found = await inspect(session, sounds, packages, { signal, onProgress, begunHere });
   const lines = linesOf(found);
-  reportLog.event("s52-test", lines.join("; "));
+  reportLog.event("s52", lines.join("; "));
   patchJournal(readJournal().before ? { after: lines } : { before: lines });
   return found;
 }
@@ -225,36 +214,53 @@ async function areCopies(copies: Pair<Uint8Array>, i: Inspection): Promise<boole
   return true;
 }
 
+/** For the list in Firmware: the earbuds report the same number with and without the fix. */
+function noteBuild(session: YfySession, installed: boolean, justNow: boolean): void {
+  const pair = stableDeviceKey(session);
+  if (installed && justNow) rememberInstall(pair, { entryId: BUILD_ID, reported: TEST_VERSION, at: Date.now() });
+  else if (installed) rememberFound(session, BUILD_ID);
+  else if (installedOn(session)?.build.id === BUILD_ID) rememberInstall(pair, null);
+}
+
 /** Every pair has its own journal. Without a serial number this one goes on. */
 export const recognise = (session: YfySession): void => openJournal(stableDeviceKey(session));
 
 export const check = (session: YfySession): Promise<boolean> =>
-  run("check", session, TEXT.check.files, async (signal) => {
+  run("check", session, say("s52.check.files"), async (signal) => {
     recognise(session);
     set({ inspection: null, prefer: null });
     await loadAll();
-    progress(TEXT.check.running(1), 2);
-    const found = await look(session, signal, ({ bud = 1, percent }) => progress(TEXT.check.running(bud), percent));
+    progress(say("s52.check.running", { bud: 1 }), 2);
+    const found = await look(session, signal, ({ bud = 1, percent }) => progress(say("s52.check.running", { bud }), percent));
     signal.throwIfAborted();
     note("check");
-    if (waitsForEarbuds(readJournal())) note(decide(found).installed === 2 ? "installed" : "not-installed");
+    const { installed } = decide(found);
+    const justNow = waitsForEarbuds(readJournal());
+    if (justNow) note(installed === 2 ? "installed" : "not-installed");
+    noteBuild(session, installed === 2, justNow);
     const { copies } = flow;
     const useless = copies && !(await areCopies(copies, found));
     set({ inspection: found, ...(useless && { copies: null, saved: [] }) });
   });
 
 export const copy = (session: YfySession): Promise<boolean> =>
-  run("copy", session, TEXT.save.running, async (signal) => {
+  run("copy", session, say("s52.save.running"), async (signal) => {
     const copies = await copySoundArea(session.race, {
       signal,
-      onProgress: ({ percent }) => progress(TEXT.save.running, percent),
+      onProgress: ({ percent }) => progress(say("s52.save.running"), percent),
     });
     const of = (side: Side) => copies.find((c) => c.side === side)!.bytes;
     const both = { left: of("left"), right: of("right") };
-    if (flow.inspection && !(await areCopies(both, flow.inspection))) throw new TestError(TEXT.error.copyDiffers);
+    if (flow.inspection && !(await areCopies(both, flow.inspection))) throw new TestError("s52.err.copyDiffers");
     note("copied");
     set({ copies: both, saved: [] });
   });
+
+/** Right before something is written. The page "Are the chimes missing?" has an answer too. */
+function forgetAnswers(): void {
+  set({ inspection: null });
+  forgetChimeCheck();
+}
 
 /** What the page passes in from the session. */
 export type Host = Pick<ReturnType<typeof useSession>, "setFotaLock" | "expectRestart">;
@@ -276,10 +282,10 @@ async function cancelUpdate({ race }: YfySession, reason: 0 | 1): Promise<void> 
  * only that answer counts: it is what the pass is issued for and what the fence is built from.
  */
 export const install = (session: YfySession, { setFotaLock, expectRestart }: Host): Promise<boolean> =>
-  run("install", session, TEXT.install.settings, async (signal) => {
-    if (identityCheckRunning()) throw new TestError(TEXT.error.busy);
+  run("install", session, say("s52.install.settings"), async (signal) => {
+    if (identityCheckRunning()) throw new TestError("s52.err.busy");
     const { race } = session;
-    let pass: TestPass | null = null;
+    let pass: S52Pass | null = null;
     let openFence = () => {};
     let refused: Error | null = null;
     let started = false;
@@ -292,7 +298,7 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
       await requireSoundImage(sounds);
       const snapshot = await capturePreFlashSettings(session, signal);
 
-      progress(TEXT.install.checking, 1);
+      progress(say("s52.install.checking"), 1);
       const found = await look(session, signal);
       const [connected, other] = found.earbuds;
       pass = passFor(found, race, session);
@@ -300,7 +306,7 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
       if (!pass || start === undefined || other.updateArea?.start !== start) {
         // The page shows what is in the way now.
         set({ inspection: found });
-        throw new TestError(TEXT.error.changed);
+        throw new TestError("s52.err.changed");
       }
       const holdsCopy = { connected: connected.updateState === COPY_COMPLETE, other: other.updateState === COPY_COMPLETE };
       const show = () => set({ job: flow.job && { ...flow.job, holdsCopy: holdsCopy.connected || holdsCopy.other } });
@@ -319,7 +325,7 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
       });
 
       // From here on the earbuds change, and nothing read before counts anymore.
-      set({ inspection: null });
+      forgetAnswers();
       note("install-start");
       started = true;
       const sides = assignLeftRightImages(connected.side, packages);
@@ -341,13 +347,13 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
           agentLabel: `${sides.agentSide} bud`,
           partnerLabel: `${sides.partnerSide} bud`,
           agentSide: sides.agentSide,
-          s52TestPass: pass,
+          s52Pass: pass,
         },
       );
       takeBack(pass);
       signal.throwIfAborted();
 
-      set({ job: flow.job && { ...flow.job, line: TEXT.install.sending, percent: 99, final: true } });
+      set({ job: flow.job && { ...flow.job, line: say("s52.install.sending"), percent: 99, final: true } });
       expectRestart({ build: `S52 ${TEST_VERSION} iOS 27 test` });
       note("install-sent");
       sent = true;
@@ -359,7 +365,7 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
         // One of the two can have it all the same. Then only the earbuds can tell.
         if (!sent || nothingInstalled(error)) note("install-stopped");
       }
-      throw refused ? new TestError(TEXT.error.outside, (refused as Error).message) : error;
+      throw refused ? new TestError("s52.err.outside", undefined, (refused as Error).message) : error;
     } finally {
       takeBack(pass);
       openFence();
@@ -369,13 +375,13 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
 
 /** Writes the maker's chimes to both earbuds, with the engine and all limits it has of its own. */
 export async function putChimesBack(session: YfySession, { setFotaLock }: Host): Promise<boolean> {
-  const done = await run("sounds", session, TEXT.check.files, async (signal) => {
+  const done = await run("sounds", session, say("s52.check.files"), async (signal) => {
     setFotaLock(true);
     let started = false;
     try {
       const { sounds } = await loadAll();
       const battery = await session.yfy.readBatterySnapshot();
-      set({ inspection: null });
+      forgetAnswers();
       note("chimes-start");
       started = true;
       await restoreSounds(session.race, sounds, battery, { signal, onProgress: engineProgress });

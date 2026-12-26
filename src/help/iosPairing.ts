@@ -15,14 +15,15 @@ import { buildsFor } from "./builds";
 import { boardsOf, type Subject } from "./subject";
 
 /** When the statements about iOS versions were last compared with the catalog and the reports. */
-export const IOS_FACTS_CHECKED = "2026-12-25";
+export const IOS_FACTS_CHECKED = "2026-12-26";
 
 /** The maker's version for H230 that "adapts the headset to the new system". */
 export const H230_IOS_VERSION = "152.6.230.5";
 
 /**
  * Earbuds that turn newer iPhones away and that Studio has no build for. An owner's S52 stopped
- * pairing on iOS 27, and the maker's newest firmware for the others has the same check.
+ * pairing on iOS 27, and there is a test build for two of its versions only. The maker's newest
+ * firmware for the others has the same check.
  */
 const UNFIXED_BOARDS = ["S52", "S230", "S400", "S410"];
 const UNFIXED_ISSUE = 78;
@@ -64,7 +65,7 @@ const byNumber = (a: string, b: string) => a.localeCompare(b, "en", { numeric: t
 function maxBoards(): BoardOption[] {
   const tests = new Map<string, string[]>();
   for (const f of PAIRING_BUILDS) {
-    if (f.targetProject) tests.set(f.targetProject, [...(tests.get(f.targetProject) ?? []), ...(f.tester?.fromVersions ?? [])]);
+    if (f.targetProject?.startsWith("H")) tests.set(f.targetProject, [...(tests.get(f.targetProject) ?? []), ...(f.tester?.fromVersions ?? [])]);
   }
   const h23 = { board: H23_IOS27_CANDIDATE.project, kind: "fix" as const };
   return [

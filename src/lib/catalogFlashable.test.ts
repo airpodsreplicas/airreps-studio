@@ -26,6 +26,8 @@ import {
   type CommunityFirmwareEntry,
 } from "./models";
 import { getFlyccFotaUrls } from "./airohaProject";
+import { BUILD_ID, KNOWN_VERSIONS, TEST_FILES } from "../s52/files";
+import { MESSAGES } from "../testing/messages";
 
 /**
  * Every TigerBuilder (FlyCC) package the catalog offers must pass the flash gates on the
@@ -138,12 +140,32 @@ async function assessOnOwnModel(
   };
 }
 
+describe("a build with a page of its own", () => {
+  it("is refused by the gates of the normal installer, on the very earbuds it is for", async () => {
+    const guided = COMMUNITY_FIRMWARES.filter((e) => e.guide);
+    expect(guided.map((e) => e.id)).toEqual([BUILD_ID]);
+    const [entry] = guided;
+    expect([entry.sha256, entry.rightSha256]).toEqual([TEST_FILES.left.payloadSha256, TEST_FILES.right.payloadSha256]);
+    expect([entry.bundledLeftUrl, entry.bundledRightUrl].map((url) => fileNameOf(url!))).toEqual([
+      TEST_FILES.left.name,
+      TEST_FILES.right.name,
+    ]);
+    expect([...entry.tester!.fromVersions].sort()).toEqual([...KNOWN_VERSIONS].sort());
+    const r = await assessOnOwnModel(entry, { reported: ["AB1562F"], partnerLinked: true });
+    // It is theirs in every other way.
+    expect(r).toMatchObject({ connectedProject: "S52", listed: true, chipOk: true, shaOk: true });
+    expect(r.projectMatch).toMatchObject({ ok: false, text: { key: "flash.model.wipesSounds" } });
+    expect(r.projectMatch.recoveryToken).toBeUndefined();
+    expect(r.flasherRefusal).toContain(MESSAGES.en["flash.model.wipesSounds"]);
+  });
+});
+
 describe("every listed TigerBuilder package is flashable on its own model", () => {
   it("covers the whole TigerBuilder catalog", () => {
     expect(yfyEntries.length).toBeGreaterThanOrEqual(20);
   });
 
-  for (const entry of yfyEntries) {
+  for (const entry of yfyEntries.filter((e) => !e.guide)) {
     it(`${entry.id}`, async () => {
       // Earbuds that name no chip themselves, and a single-chip headset has no partner.
       const model = SUPPORTED_MODELS.find((m) => m.id === entry.modelId)!;

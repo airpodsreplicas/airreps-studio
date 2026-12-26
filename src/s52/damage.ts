@@ -4,7 +4,8 @@
  * chimes nobody knows, which Studio never touches, so both ways on would stay closed for good.
  *
  * It counts as damaged chimes only once every single page that is not the maker's was read and
- * is either erased or from this test. Anything else is somebody's own set and stays one.
+ * is either erased or from the packages of the guided page. Anything else is somebody's own set
+ * and stays one.
  */
 import type { RaceClient } from "../lib/race";
 import type { EarbudSounds } from "../lib/soundRestore";
@@ -21,7 +22,7 @@ export const isOurDamage = (race: RaceClient, earbud: EarbudSounds): boolean =>
 
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** `known`: the pages that this test or the maker's chimes have at an address. Reads until one is neither. */
+/** `known`: the pages that our packages and the maker's chimes have at an address. Reads until one is neither. */
 export async function proveOurDamage(
   race: RaceClient,
   earbud: EarbudSounds,

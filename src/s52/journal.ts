@@ -11,7 +11,7 @@ import { reportLog } from "../report/sessionLog";
 import { REPORT_LIMITS } from "../report/schema";
 import { readStore, writeStore } from "../util";
 import type { Pair } from "./files";
-import { TEXT } from "./texts";
+import { JOURNAL_KEY } from "./place";
 
 export type Happened =
   | "check"
@@ -45,9 +45,8 @@ export interface Journal {
   sentAs: string | null;
 }
 
-const KEY = "studio.s52test";
 /** The journals of other pairs, the newest first. */
-const OTHERS_KEY = `${KEY}.others`;
+const OTHERS_KEY = `${JOURNAL_KEY}.others`;
 const MAX_OTHERS = 5;
 const EMPTY: Journal = {
   pair: [],
@@ -60,7 +59,7 @@ const EMPTY: Journal = {
   iphone: null,
   sentAs: null,
 };
-/** More than one whole test with several tries. */
+/** More than the whole page with several tries. */
 const MAX_EVENTS = 60;
 
 function load(key: string): Journal[] {
@@ -77,16 +76,16 @@ function load(key: string): Journal[] {
 let journal: Journal | null = null;
 const listeners = new Set<() => void>();
 
-export const readJournal = (): Journal => (journal ??= load(KEY)[0] ?? EMPTY);
+export const readJournal = (): Journal => (journal ??= load(JOURNAL_KEY)[0] ?? EMPTY);
 
 export function patchJournal(patch: Partial<Journal>): void {
   journal = { ...readJournal(), ...patch };
-  writeStore(KEY, JSON.stringify(journal));
+  writeStore(JOURNAL_KEY, JSON.stringify(journal));
   listeners.forEach((l) => l());
 }
 
 export function note(what: Happened, now = Date.now()): void {
-  reportLog.event("s52-test", what);
+  reportLog.event("s52", what);
   patchJournal({ events: [...readJournal().events, { at: now, what }].slice(-MAX_EVENTS) });
 }
 
@@ -111,16 +110,19 @@ export function openJournal(pair: string | null): void {
   patchJournal(known ?? { ...EMPTY, pair: [pair] });
 }
 
-export function useJournal(): Journal {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    readJournal,
-    readJournal,
-  );
+/** The journal `openJournal` would go on with, for places that only want to know how far a pair is. */
+export function journalOf(pair: string | null): Journal {
+  const now = readJournal();
+  if (pair === null || now.pair.includes(pair) || now.pair.length === 0 || waitsForEarbuds(now)) return now;
+  return load(OTHERS_KEY).find((j) => j.pair.includes(pair)) ?? EMPTY;
 }
+
+export function onJournal(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export const useJournal = (): Journal => useSyncExternalStore(onJournal, readJournal, readJournal);
 
 /** Which of these happened last. */
 const lastOf = (j: Journal, ...what: Happened[]): Happened | null =>
@@ -162,7 +164,7 @@ const ERROR_MAX = 300;
  * the newest facts of both earbuds always, then their first ones, and of the times the last.
  */
 export function journalText(j: Journal, error = ""): string {
-  const none = TEXT.report.unanswered;
+  const none = "not answered";
   const newest = j.after ? ["after:", ...j.after] : j.before ? ["before:", ...j.before] : [];
   const lines = [
     ...(error ? [error.slice(0, ERROR_MAX)] : []),

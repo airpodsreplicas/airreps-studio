@@ -1036,6 +1036,36 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
       "Default name fixed (AirPods Pro)",
     ],
   },
+  "s52-52.128-ios27-tester": {
+    notes:
+      "Test build for AirPods Pro 2 V5.2 TB with the S52 board on 130.6.52.128 or 130.6.52.29 that can't be paired by an iPhone on iOS 27. The earbuds turn newer iPhones away because of a version check; this build relaxes it the way the vendor did on newer models. One code byte differs from the official 130.6.52.128 and nothing else, so the tuning and the Bluetooth name stay stock. These earbuds have no room for an update and their sounds at the same time, so installing it erases every chime. The guided page checks both earbuds first, installs it, and then writes the maker's own chimes back. Earbuds on 130.6.52.29 show 130.6.52.128 afterwards, and there is no 130.6.52.29 file to go back to.",
+    features: [
+      "Pro 2 V5.2 TB with the S52 board, .29 and .128",
+      "Accepts newer iPhones (iOS 26/27)",
+      "One code byte changed",
+      "Guided page with checks, and the chimes back at the end",
+      "Does not include iCloud Connect",
+    ],
+    releaseNotes: [
+      {
+        title: "What one owner found (#78)",
+        items: [
+          "Started from 130.6.52.128, on a Windows computer. Both earbuds took the update at the first try, in 11 minutes.",
+          "All chimes were written back in 6 minutes. A comparison found no difference to the maker's file, and the chime plays in both ears.",
+          "The earbuds pair and play with an iPhone 17 Pro Max on iOS 27.2.1.",
+        ],
+      },
+      {
+        title: "Not confirmed yet",
+        items: [
+          "Nobody has started from 130.6.52.29.",
+          "Nobody has gone on after an update that was cut off.",
+          "Nobody has put chimes back that were lost to an earlier update.",
+          "Nobody has done it from an Android phone.",
+        ],
+      },
+    ],
+  },
   "s62-62.15-ultra-chimes-long": {
     notes:
       "Chime & Identity Pack with longer chimes for AirPods 4 V2 TB (S62, AB1563E), confirmed on two real pairs. Connect, Disconnect and Transparency ring out instead of stopping short, and the swipe ticks are softer. Six sound files differ from the pack below and nothing else. Owners tested these exact files, so the file itself still says TST1.",

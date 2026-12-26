@@ -200,7 +200,7 @@ export const FLASH_EN = {
   "flash.model.wrong":
     "This firmware is for another model ({file}). Your earbuds are {device}. Installing it could leave them unusable. Nothing was written.",
   "flash.model.wipesSounds":
-    "Installing this file erases the chimes and all other sounds on these earbuds, and Studio cannot put them back yet. Nothing was written.",
+    "Installing this file erases the chimes and all other sounds on these earbuds, so Studio does not install it. Nothing was written.",
   "flash.maxLayout.checking": "Checking that the update fits this headset. Nothing is written yet…",
   "flash.maxLayout.failed":
     "This headset did not pass the check for {version}. Nothing was written.",

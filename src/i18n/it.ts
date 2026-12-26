@@ -910,6 +910,8 @@ export const IT: Dictionary = {
     "Sperimentale: finora solo tre paia reali, di due persone, usano questa versione. Entrambe le persone hanno avuto problemi subito dopo l’aggiornamento. Gli auricolari non suonavano in sincronia, le modalità di ascolto erano scambiate tra loro o Studio non riusciva a connettersi. Dopo aver reimpostato gli auricolari il problema è sparito.",
   "firmware.advisoryAppleTv":
     "Con un’Apple TV, all’inizio della riproduzione il volume può essere al massimo per un attimo. Avvia la riproduzione prima di indossare gli auricolari.",
+  "firmware.advisoryErasesChimes":
+    "L’installazione cancella gli avvisi sonori. Studio ti guida passo dopo passo e alla fine li ripristina.",
   "firmware.advisoryBeforeFlash": "Da sapere prima dell’installazione",
   "firmware.auditionChimes": "Ascolta gli avvisi sonori",
   "firmware.useDemoPkg": "Usa un file demo",
@@ -2010,9 +2012,7 @@ export const IT: Dictionary = {
   "sounds.check.unsure": "Studio non può saperlo",
   "sounds.check.outlook": "Si possono ripristinare?",
   "sounds.check.outlookBody":
-    "Probabilmente Studio può ripristinarli. Questo non è stato ancora provato su auricolari reali, quindi qui Studio non lo propone.",
-  "sounds.check.outlookSend":
-    "Inviaci il risultato. Quando potrai provarci, Studio lo scriverà in “{reports}”. Se aggiungi il tuo nome utente GitHub, possiamo anche scriverti lì. Le segnalazioni vengono eliminate dopo {days} giorni. Se per allora non ci sono novità, ripeti il controllo e invia un nuovo risultato.",
+    "Studio ha gli avvisi sonori originali e può riscriverli su entrambi gli auricolari. Finora una persona lo ha fatto con auricolari reali, subito dopo un aggiornamento. È ancora sperimentale.",
   "sounds.check.why.model":
     "Questi auricolari non hanno comunicato il modello per cui è fatto questo controllo, quindi Studio non ha confrontato i loro avvisi sonori.",
   "sounds.check.why.layout":
@@ -2093,6 +2093,261 @@ export const IT: Dictionary = {
     "Questi auricolari hanno già degli avvisi sonori, ma non quelli che Studio conosce. Studio li lascia come sono. Non è stato scritto nulla.",
   "sounds.refuse.sides":
     "Gli auricolari comunicano entrambi “sinistro” o entrambi “destro”, quindi Studio non può distinguerli. Non è stato scritto nulla.",
+  "s52.title": "iOS 27 e avvisi sonori",
+  "s52.intro":
+    "Per gli AirPods Pro 2 V5.2 TB con firmware 130.6.52 (S52). Se un iPhone con iOS 27 rifiuta questi auricolari, questa pagina installa una versione di test per risolvere il problema e poi ripristina gli avvisi sonori. Se mancano solo gli avvisi sonori, ripristina solo quelli. Non viene cambiato nulla prima del tuo consenso.",
+  "s52.state.done": "Fatto",
+  "s52.state.now": "Ora",
+  "s52.state.later": "Più tardi",
+  "s52.steps.check": "Controlla gli auricolari",
+  "s52.steps.save": "Salva una copia",
+  "s52.steps.agree": "Leggi e decidi",
+  "s52.steps.install": "Installa la versione di test",
+  "s52.steps.chimes": "Ripristina gli avvisi sonori",
+  "s52.steps.listen": "Ascolta l’avviso sonoro",
+  "s52.steps.iphone": "Abbina all’iPhone",
+  "s52.connect.body":
+    "Togli entrambi gli auricolari dalla custodia, tienili accanto a questo dispositivo e connettili qui.",
+  "s52.connect.again":
+    "Riconnetti gli auricolari. Studio chiede loro che cosa è già fatto e continua da lì.",
+  "s52.connect.wrongModel":
+    "Questa pagina è solo per gli AirPods Pro 2 V5.2 TB con firmware 130.6.52 (S52). Gli auricolari connessi sono diversi, quindi qui non c’è nulla da fare.",
+  "s52.check.before":
+    "Studio chiede a entrambi gli auricolari firmware, memoria, avvisi sonori e batteria. Legge soltanto. Non viene cambiato nulla. Poi vedi quali passaggi servono ai tuoi auricolari.",
+  "s52.check.time":
+    "Richiede fino a due minuti. Tieni entrambi gli auricolari fuori dalla custodia e vicino a questo dispositivo.",
+  "s52.check.files": "Scaricamento dei file…",
+  "s52.check.running": "Lettura dell’auricolare {bud} di 2…",
+  "s52.check.bad": "Al momento non è possibile installare la versione di test",
+  "s52.check.unchanged": "Sui tuoi auricolari non è stato cambiato nulla. Funzionano come prima.",
+  "s52.check.onlyRead": "Questo controllo ha soltanto letto. Non ha cambiato nulla.",
+  "s52.check.sendWhy":
+    "Se ti fermi qui, inviaci il risultato, così possiamo capire che cosa lo impedisce.",
+  "s52.check.title.model":
+    "Entrambi sono auricolari S52 con la struttura di memoria che conosciamo",
+  "s52.check.title.sides": "È chiaro qual è il sinistro e qual è il destro",
+  "s52.check.title.version":
+    "Entrambi hanno una versione per cui la versione di test è fatta (.29 o .128)",
+  "s52.check.title.state": "Non ci sono altri aggiornamenti in attesa",
+  "s52.check.title.space": "Lo spazio per l’aggiornamento è dove ce lo aspettiamo",
+  "s52.check.title.sounds": "Gli avvisi sonori sono quelli di cui abbiamo una copia",
+  "s52.check.title.battery": "Entrambi gli auricolari hanno almeno il 50% di batteria",
+  "s52.check.title.case": "Entrambi gli auricolari sono fuori dalla custodia",
+  "s52.check.title.link": "La connessione è abbastanza buona per un aggiornamento",
+  "s52.check.help.model":
+    "Qualcosa del modello o della sua memoria è diverso da ciò che conosciamo. Un aggiornamento potrebbe rovinare questi auricolari.",
+  "s52.check.help.sides":
+    "Il sinistro e il destro hanno bisogno di file diversi, quindi qui non si può tirare a indovinare. Rimettili entrambi nella custodia, toglili di nuovo e ripeti il controllo.",
+  "s52.check.help.version":
+    "Gli auricolari hanno un’altra versione. Non sappiamo se la versione di test è adatta.",
+  "s52.check.help.state":
+    "Un auricolare ha una nota su un aggiornamento che non conosciamo, oppure non ha risposto quando gli è stata chiesta. Non sappiamo che cosa farebbe con un altro aggiornamento.",
+  "s52.check.help.space":
+    "Gli auricolari metterebbero l’aggiornamento in un punto diverso da quello previsto. Potrebbe sovrascrivere qualcosa di importante.",
+  "s52.check.help.sounds":
+    "Questi auricolari hanno una serie di avvisi sonori che non conosciamo. L’installazione cancella gli avvisi sonori e questi non potremmo ripristinarli.",
+  "s52.check.help.battery":
+    "Carica entrambi gli auricolari nella custodia, poi ripeti il controllo.",
+  "s52.check.help.case": "Togli entrambi gli auricolari dalla custodia, poi ripeti il controllo.",
+  "s52.check.help.link":
+    "Un iPhone o un iPad perde la connessione durante gli aggiornamenti. Usa un computer con Chrome o Edge, oppure un telefono Android.",
+  "s52.check.note.copied":
+    "Un auricolare ha un aggiornamento completo che non viene da questa pagina. Potrebbe installarlo da solo al prossimo riavvio. Non avviare un altro aggiornamento finché non hai una nostra risposta.",
+  "s52.check.note.failed":
+    "Un auricolare segnala che un aggiornamento di un’altra app non è riuscito. Ha ancora la vecchia versione. Non avviare un altro aggiornamento finché non hai una nostra risposta.",
+  "s52.check.note.chimesBack":
+    "Un auricolare segnala che un’app ha ripristinato i suoi avvisi sonori, ma non ci sono tutti. Non sappiamo come sia successo, quindi Studio lascia gli auricolari come sono.",
+  "s52.found.begun":
+    "Un tentativo precedente di installare la versione di test è stato interrotto. Gli avvisi sonori sono già in parte cancellati. Una nuova installazione continua da lì.",
+  "s52.found.copied":
+    "Un auricolare ha già la versione di test completa. Potrebbe installarla da solo al prossimo riavvio. Fino ad allora non è possibile ripristinare gli avvisi sonori. Se continui con l’installazione, entrambi ricevono la stessa versione.",
+  "s52.found.failed":
+    "Un auricolare segnala che l’installazione della versione di test non è riuscita. Ha ancora la vecchia versione e, finché lo segnala, non è possibile ripristinare i suoi avvisi sonori. Puoi riprovare una volta. Se non riesce di nuovo, lascia gli auricolari come sono e inviaci il risultato.",
+  "s52.found.one":
+    "Finora solo un auricolare ha la versione di test. A entrambi serve la stessa versione, quindi viene installata di nuovo su entrambi.",
+  "s52.found.missing": "Gli avvisi sonori di questi auricolari non sono completi.",
+  "s52.found.left": "Sinistro: {version}",
+  "s52.found.right": "Destro: {version}",
+  "s52.found.leftTest": "Sinistro: {version}, versione di test",
+  "s52.found.rightTest": "Destro: {version}, versione di test",
+  "s52.found.sounds.present": "avvisi sonori completi",
+  "s52.found.sounds.missing": "avvisi sonori mancanti",
+  "s52.found.sounds.damaged": "avvisi sonori danneggiati",
+  "s52.found.sounds.other": "avvisi sonori sconosciuti",
+  "s52.found.battery": "batteria {level}%",
+  "s52.found.batteryUnknown": "batteria sconosciuta",
+  "s52.save.why":
+    "Prima di cancellare qualcosa, conserva una copia della memoria con gli avvisi sonori così com’è ora. La lettura richiede alcuni minuti. Non cambia nulla.",
+  "s52.save.start": "Leggi entrambi gli auricolari",
+  "s52.save.running": "Lettura degli avvisi sonori di entrambi gli auricolari…",
+  "s52.save.notNeeded":
+    "Non ti serve una copia degli avvisi sonori: entrambi gli auricolari hanno esattamente quelli del produttore e Studio ha lo stesso file per ripristinarli.",
+  "s52.save.ready":
+    "Due file sono pronti, uno per auricolare. Salvali entrambi e controlla che siano nella cartella dei download.",
+  "s52.save.file.left": "Salva il file sinistro",
+  "s52.save.file.right": "Salva il file destro",
+  "s52.save.tick": "Ho entrambi i file.",
+  "s52.save.dump": "Hai una copia di tutta la memoria da 2 MB di entrambi gli auricolari?",
+  "s52.save.dumpWhy":
+    "Puoi continuare anche senza. È l’aiuto migliore che abbiamo se qualcosa va storto, perché contiene anche il programma di avvio, che non è in nessuno dei nostri file. Tienila per te: contiene il numero di serie dei tuoi auricolari.",
+  "s52.save.dumpYes": "Sì, di entrambi",
+  "s52.save.dumpNo": "No",
+  "s52.save.dumpOpen": "Apri il lettore di memoria",
+  "s52.save.dumpHow":
+    "Il lettore di memoria legge un auricolare alla volta. Lascia il destro nella custodia, connetti il sinistro, scegli “{whole}” e salva il file. Poi fai lo stesso solo con il destro. I due file hanno lo stesso nome, quindi rinominali. Alla fine togli entrambi gli auricolari dalla custodia e torna a questa pagina.",
+  "s52.save.next": "Avanti",
+  "s52.agree.intro": "Leggi tutto. Continua solo se puoi accettare il caso peggiore.",
+  "s52.agree.no":
+    "Va bene anche dire di no, e non devi spiegare il motivo. Ti basta lasciare questa pagina. I tuoi auricolari restano come sono ora.",
+  "s52.agree.noBegun":
+    "Non devi continuare e non devi spiegare il motivo. Ti basta lasciare questa pagina. Gli avvisi sonori cancellati non tornano finché non riprendi da qui.",
+  "s52.agree.tried":
+    "Una persona lo ha fatto con auricolari reali, partendo dalla versione .128, la stessa dei tuoi. Ha funzionato. Un solo paio non dimostra che funzioni sul tuo. Nessuno è ancora partito dalla .29.",
+  "s52.agree.first":
+    "I tuoi auricolari hanno la versione .29 e nessuno è ancora partito dalla .29. Il tuo paio sarebbe il primo. Una persona lo ha fatto con auricolari reali, ma partendo dalla versione .128.",
+  "s52.agree.worst":
+    "Nel caso peggiore un auricolare non si avvia più. Non possiamo ripararlo e non conosciamo nessuno che possa farlo.",
+  "s52.agree.erases":
+    "L’installazione cancella gli avvisi sonori. Senza il passaggio successivo, i tuoi auricolari non suonano quando si connettono, quando la batteria è scarica e nella custodia.",
+  "s52.agree.resets":
+    "Tutte le impostazioni degli auricolari tornano ai valori predefiniti. Anche il nome e il numero di serie possono cambiare, e dopo puoi ripristinarli entrambi in “Dispositivo”.",
+  "s52.agree.noWayBack": "Studio non può riportare la versione del produttore che hai ora.",
+  "s52.agree.noWayBack29":
+    "Dopo, i tuoi auricolari mostrano la versione .128. Non è possibile tornare alla .29.",
+  "s52.agree.time":
+    "Servono circa 20-30 minuti. Tieni aperta la pagina, con entrambi gli auricolari fuori dalla custodia e vicino a questo dispositivo.",
+  "s52.agree.tick.tried":
+    "Ho capito che finora lo ha fatto solo una persona e che può rovinare i miei auricolari per sempre.",
+  "s52.agree.tick.first":
+    "Ho capito che nessuno lo ha ancora fatto dalla versione .29 e che può rovinare i miei auricolari per sempre.",
+  "s52.agree.tick.chimes":
+    "Dopo farò il passaggio per gli avvisi sonori. So che senza non ci saranno più.",
+  "s52.agree.tick.ready":
+    "Entrambi gli auricolari sono fuori dalla custodia e posso lasciare aperta questa pagina fino alla fine.",
+  "s52.agree.continue": "Continua con l’installazione",
+  "s52.agree.instead": "Oppure fermati qui e ripristina solo gli avvisi sonori",
+  "s52.agree.insteadWhy":
+    "I tuoi auricolari mantengono la versione che hanno ora. Puoi installare la versione di test più tardi.",
+  "s52.install.settings": "Salvataggio delle impostazioni…",
+  "s52.install.checking": "Un altro controllo di entrambi gli auricolari…",
+  "s52.install.keep":
+    "Tieni aperta questa pagina. Lascia entrambi gli auricolari fuori dalla custodia, vicino a questo dispositivo, e non riprodurre nulla.",
+  "s52.install.stopAsk":
+    "Interrompere l’installazione? Gli avvisi sonori sono già in parte cancellati. Puoi continuare più tardi o ripristinarli.",
+  "s52.install.stopAskCopied":
+    "Interrompere l’installazione? Un auricolare ha già la versione di test completa. Potrebbe installarla da solo al prossimo riavvio. Fino ad allora non è possibile ripristinare gli avvisi sonori. Puoi continuare più tardi.",
+  "s52.install.stopYes": "Sì, interrompi",
+  "s52.install.stopNo": "Continua",
+  "s52.install.stopping": "Interruzione in corso…",
+  "s52.install.sending":
+    "Entrambi gli auricolari hanno una copia corretta. Ora ricevono il comando di installarla…",
+  "s52.install.restarting":
+    "Gli auricolari installano ora la versione di test e si riavviano. Richiede circa un minuto. Lasciali fuori dalla custodia.",
+  "s52.install.restarted":
+    "Gli auricolari installano ora la versione di test e si riavviano. Richiede circa un minuto. Lasciali fuori dalla custodia. Poi riconnettili. Studio controlla quale versione ha ciascun auricolare.",
+  "s52.install.reading":
+    "Gli auricolari sono di nuovo connessi. Controllo della versione installata…",
+  "s52.install.notInstalled":
+    "Gli auricolari hanno ancora la vecchia versione. La versione di test non è stata installata.",
+  "s52.chimes.after":
+    "Entrambi gli auricolari hanno la versione di test. Ora si ripristinano gli avvisi sonori.",
+  "s52.chimes.alone":
+    "Questo passaggio scrive gli avvisi sonori originali del produttore su entrambi gli auricolari e confronta ogni parte. Richiede da 5 a 10 minuti e non tocca né il firmware né le impostazioni.",
+  "s52.chimes.warn":
+    "Finora una persona lo ha fatto con auricolari reali. Se si interrompe a metà, gli auricolari restano senza avvisi sonori e puoi ricominciare.",
+  "s52.chimes.warnLost":
+    "Una persona lo ha fatto con auricolari reali, subito dopo aver installato la versione di test. Nessuno lo ha ancora fatto con auricolari che hanno perso gli avvisi sonori in un altro modo. Se si interrompe a metà, gli auricolari restano senza avvisi sonori e puoi ricominciare.",
+  "s52.chimes.orInstall": "Oppure installa ora la versione di test",
+  "s52.chimes.orInstallWhy":
+    "Cancellerebbe comunque di nuovo gli avvisi sonori. Li ripristini subito dopo.",
+  "s52.chimes.done":
+    "Entrambi gli auricolari hanno di nuovo tutti gli avvisi sonori. Il checksum calcolato dagli auricolari corrisponde al file del produttore.",
+  "s52.chimes.state":
+    "Dopo l’aggiornamento gli auricolari segnalano uno stato diverso da quello previsto. Gli avvisi sonori si possono scrivere comunque. Scrivilo nella tua segnalazione.",
+  "s52.chimes.blocked":
+    "Entrambi gli auricolari hanno la versione di test, ma al momento non è possibile ripristinare gli avvisi sonori.",
+  "s52.chimes.help.battery":
+    "Serve almeno il 20% di batteria in entrambi gli auricolari. Caricali nella custodia, poi ripeti il controllo.",
+  "s52.chimes.help.copied":
+    "Un auricolare segnala ancora un aggiornamento da installare, anche se ha già la versione di test. Potrebbe installare di nuovo la stessa versione al prossimo riavvio. Metti entrambi nella custodia, chiudila, aspetta 10 secondi, toglili e riconnettili.",
+  "s52.chimes.help.failed":
+    "Un auricolare segnala che l’installazione non è riuscita, anche se ha la versione di test. Non sappiamo perché, quindi Studio non vi scrive nulla.",
+  "s52.chimes.help.chimesBack":
+    "Un auricolare segnala che un’app ha ripristinato i suoi avvisi sonori, ma non ci sono tutti. Non sappiamo perché, quindi Studio non vi scrive nulla.",
+  "s52.chimes.help.unknown":
+    "Un auricolare ha una nota su un aggiornamento che non conosciamo, oppure non ha risposto quando gli è stata chiesta. Finché resta così, Studio non vi scrive nulla.",
+  "s52.chimes.help.chimes":
+    "Gli auricolari hanno una serie di avvisi sonori che non conosciamo. Studio non li sovrascrive.",
+  "s52.chimes.help.board":
+    "Gli auricolari rispondono in modo diverso da prima. Rimettili entrambi nella custodia, toglili di nuovo e connettili.",
+  "s52.chimes.meanwhile":
+    "Musica e chiamate funzionano senza avvisi sonori. Puoi già provare ad abbinare gli auricolari con iOS 27 e raccontarci nella segnalazione com’è andata.",
+  "s52.chimes.send": "Se non cambia nulla, inviaci il risultato.",
+  "s52.chimes.dont":
+    "Non installare nulla su questi auricolari finché non hai una nostra risposta, nemmeno con un’altra app.",
+  "s52.listen.wear": "Toglili dalla custodia, indossali e aspetta che si connettano al telefono.",
+  "s52.listen.ask": "Senti l’avviso sonoro?",
+  "s52.listen.both": "Sì, in entrambe le orecchie",
+  "s52.listen.one": "Solo in un orecchio",
+  "s52.listen.none": "No",
+  "s52.iphone.pairing":
+    "Metti entrambi gli auricolari nella custodia, lasciala aperta e tieni premuto il pulsante sulla custodia finché la luce non lampeggia in bianco. Poi avvicina la custodia all’iPhone e abbinali di nuovo.",
+  "s52.iphone.ask": "Si abbinano all’iPhone e si sente l’audio?",
+  "s52.iphone.yes": "Sì",
+  "s52.iphone.no": "No, ancora no",
+  "s52.iphone.skipped": "Non ho un iPhone con iOS 27",
+  "s52.report.body":
+    "Inviaci il risultato, anche se funziona tutto. Finora lo ha fatto solo una persona, quindi ogni risposta aiuta la prossima.",
+  "s52.report.what":
+    "Oltre a ciò che contiene ogni segnalazione di Studio, qui si aggiungono le versioni, la struttura della memoria, le tue risposte e la durata di ogni passaggio. Numeri di serie e indirizzi restano fuori.",
+  "s52.report.sent": "Grazie. La tua segnalazione è arrivata. Il suo numero è {id}.",
+  "s52.report.change": "Cambia le mie risposte",
+  "s52.report.notInstalled": "versione di test non installata",
+  "s52.report.description": "Test S52. Avviso sonoro: {chime}. iPhone: {iphone}.",
+  "s52.report.about": "Test S52. {what}.",
+  "s52.report.more": "Prova anche la versione di test per iOS 27",
+  "s52.report.moreWhy": "Cancella gli avvisi sonori e dovrai ripristinarli ancora una volta.",
+  "s52.report.over": "Ricomincia",
+  "s52.report.overWhy":
+    "Per ripercorrere questa pagina dall’inizio. Cancella solo le risposte su questa pagina.",
+  "s52.report.overDone":
+    "Per rispondere di nuovo alle domande. Cancella solo le risposte su questa pagina. La versione di test resta su questi auricolari e Studio non la installa una seconda volta.",
+  "s52.report.unanswered": "nessuna risposta",
+  "s52.failed.check": "Il controllo non è terminato",
+  "s52.failed.copy": "La copia non è completa",
+  "s52.failed.install": "L’installazione si è interrotta",
+  "s52.failed.sounds": "Gli avvisi sonori non sono ancora completi",
+  "s52.failed.nothingLost": "Sugli auricolari non è stato cambiato nulla.",
+  "s52.failed.goOn":
+    "Controlla di nuovo gli auricolari. Studio verifica che cosa è fatto e continua da lì.",
+  "s52.err.offline": "I file non sono arrivati. Controlla la connessione a internet e riprova.",
+  "s52.err.wrongFile":
+    "Il file {name} non è quello usato da questa pagina. Non è stato installato nulla.",
+  "s52.err.copyDiffers":
+    "La copia non è uguale a ciò che c’è sugli auricolari. Leggili ancora una volta.",
+  "s52.err.outside":
+    "Studio ha interrotto da solo l’installazione. Il comando successivo avrebbe cambiato memoria al di fuori dello spazio per l’aggiornamento, quindi non è stato inviato. Inviaci il risultato.",
+  "s52.err.changed":
+    "Gli auricolari rispondono in modo diverso da prima. Non è stato installato nulla. Controllali di nuovo.",
+  "s52.err.busy": "Studio sta ancora leggendo gli auricolari. Aspetta un momento e riprova.",
+  "s52.err.noPeer":
+    "Un auricolare non risponde. Toglili entrambi dalla custodia, tienili vicini tra loro e riprova.",
+  "s52.err.stopped": "Hai interrotto l’operazione.",
+  "s52.offer.why":
+    "Gli aggiornamenti del produttore cancellano gli avvisi sonori di questi auricolari, quindi Studio non ne installa nessuno.",
+  "s52.offer.title": "Per iPhone con iOS 27",
+  "s52.offer.body":
+    "Studio ha una versione di test con cui un iPhone con iOS 27 si abbina di nuovo a questi auricolari. Anche questa installazione cancella gli avvisi sonori, e Studio li ripristina subito dopo. Finora una persona lo ha fatto, partendo dalla versione .128. Nessuno è ancora partito dalla .29.",
+  "s52.offer.open": "Guarda come funziona",
+  "s52.offer.instead": "Per gli iPhone con iOS 27 c’è una versione di test in “{list}”.",
+  "s52.wait.title": "Ci sono ancora passaggi da fare per i tuoi auricolari",
+  "s52.wait.body":
+    "La versione di test o gli avvisi sonori non sono ancora completi. Studio chiede agli auricolari che cosa è già fatto e continua da lì.",
+  "s52.wait.writing": "Studio sta scrivendo sui tuoi auricolari",
+  "s52.wait.writingBody":
+    "Tieni aperta questa pagina e lascia entrambi gli auricolari fuori dalla custodia.",
+  "s52.wait.show": "Mostra l’avanzamento",
+  "s52.wait.chimesBody": "Studio ha gli avvisi sonori originali e può ripristinarli.",
   "fw.continue": "Continua",
   "fw.status.now": "Ora sui tuoi auricolari",
   "fw.status.recommended": "Consigliata per i tuoi auricolari",
@@ -2950,7 +3205,7 @@ export const IT: Dictionary = {
   "flash.model.wrong":
     "Questo firmware è per un altro modello ({file}). I tuoi auricolari sono {device}. Installarlo potrebbe renderli inutilizzabili. Non è stato scritto nulla.",
   "flash.model.wipesSounds":
-    "L’installazione di questo file cancella gli avvisi sonori e tutti gli altri suoni di questi auricolari, e Studio non può ancora ripristinarli. Non è stato scritto nulla.",
+    "L’installazione di questo file cancella gli avvisi sonori e tutti gli altri suoni di questi auricolari, quindi Studio non lo installa. Non è stato scritto nulla.",
   "flash.maxLayout.checking":
     "Studio sta controllando che l’aggiornamento sia adatto a queste cuffie. Non è ancora stato scritto nulla…",
   "flash.maxLayout.failed":
@@ -3449,7 +3704,7 @@ export const IT: Dictionary = {
   "help.ios.dependsHrNumber":
     "Gli auricolari HR hanno schede interne diverse, e questo numero non dice quale c’è nei tuoi. Studio legge la scheda quando li connetti.",
   "help.ios.dependsS52":
-    "Di questo modello esistono due varianti, con schede interne diverse. La maggior parte delle paia non ha problemi noti con gli iPhone più recenti. Se il tuo numero inizia con 130.6.52, iOS 27 potrebbe rifiutare i tuoi auricolari, e non c’è ancora una correzione. Digita il tuo numero, o connetti gli auricolari.",
+    "Di questo modello esistono due varianti, con schede interne diverse. La maggior parte delle paia non ha problemi noti con gli iPhone più recenti. Se il tuo numero inizia con 130.6.52, iOS 27 potrebbe rifiutare i tuoi auricolari. Per la 130.6.52.29 e la 130.6.52.128 c’è una versione di test. Digita il tuo numero, o connetti gli auricolari.",
   "help.ios.dependsUnread":
     "Studio non è riuscito a leggere quale scheda interna c’è nei tuoi auricolari, quindi non può dire se per loro c’è una correzione. Disconnettili, riconnettili e torna a guardare qui. Se non cambia nulla, segnalalo.",
   "help.ios.notListedHr": "Hai un’altra scheda interna? Per quella non c’è ancora nulla.",

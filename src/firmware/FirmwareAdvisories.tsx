@@ -18,6 +18,7 @@ const ADVISORY_KEYS: Record<FirmwareAdvisory, MessageKey> = {
   testerBuildMaxFew: "firmware.advisoryTesterMaxFew",
   testerRoughStart: "firmware.advisoryTesterRough",
   appleTvFullVolume: "firmware.advisoryAppleTv",
+  erasesChimes: "firmware.advisoryErasesChimes",
 };
 
 /** The first sentence says it all, and the story behind it is long. */

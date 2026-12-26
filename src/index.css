@@ -1,6 +1,4 @@
 @import "tailwindcss";
-/* Not part of a normal build, so its classes aren't either. src/s52test/plugin.ts takes this out. */
-@source not "./s52test";
 
 @theme {
   --font-sans:

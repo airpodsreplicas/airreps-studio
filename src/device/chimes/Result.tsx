@@ -9,7 +9,7 @@ import { openYourReports } from "../../report/store";
 import { useTechNames } from "../../techNames";
 import { cx } from "../../util";
 import type { Done } from "./check";
-import { allFine, reasonOf, titleOf, verdictOf, worthAnotherTry, type Verdict } from "./verdict";
+import { allFine, canComeBack, reasonOf, titleOf, verdictOf, worthAnotherTry, type Verdict } from "./verdict";
 
 const NOTE = "text-[14px] leading-relaxed text-ink-2";
 
@@ -102,7 +102,6 @@ export function Result({ check, caseSwitch }: { check: Done; caseSwitch: boolean
   const verdict = verdictOf(result);
   const { icon, tone, body } = LOOK[verdict];
   const reason = reasonOf(result);
-  const lost = verdict === "missing" || verdict === "damaged";
   const fine = allFine(result);
   const sides = [...result.earbuds].sort((a, b) => a.side.localeCompare(b.side));
   return (
@@ -119,15 +118,10 @@ export function Result({ check, caseSwitch }: { check: Done; caseSwitch: boolean
           ))}
         </dl>
       )}
-      {lost && !reason && (
+      {canComeBack(result) && (
         <div>
           <h3 className="text-[15px] font-semibold">{t("sounds.check.outlook")}</h3>
           <p className={cx("mt-1.5", NOTE)}>{t("sounds.check.outlookBody")}</p>
-          {!sentAs && (
-            <p className={cx("mt-2", NOTE)}>
-              {t("sounds.check.outlookSend", { reports: t("reports2.mine.title"), days: REPORT_RETENTION_DAYS })}
-            </p>
-          )}
         </div>
       )}
       {fine && hasVolume && (

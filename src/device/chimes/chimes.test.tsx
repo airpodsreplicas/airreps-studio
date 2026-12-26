@@ -14,7 +14,7 @@ import { sampleConnectedReport } from "../../report/testFixtures";
 import type { YfySession } from "../../session";
 import { demoSession } from "../../testing/demoSession";
 import { MESSAGES } from "../../testing/messages";
-import { errorNote, noteSent, startChimeCheck, stopChimeCheck, useChimeCheck, type ChimeCheck } from "./check";
+import { errorNote, forgetChimeCheck, noteSent, startChimeCheck, stopChimeCheck, useChimeCheck, type ChimeCheck } from "./check";
 import { ChimesOffer } from "./ChimesOffer";
 import { ChimesPage } from "./ChimesPage";
 import { rowStateOf } from "./verdict";
@@ -147,10 +147,14 @@ describe("the check for missing chimes", () => {
   it.each(cases)("shows %s for each earbud, and writes nothing", async (_name, buds, title, left, right) => {
     const { link, text, primary } = await pageAfter(buds());
     expect(text).toContain(en[title]);
-    expect(primary).toEqual(title === "sounds.check.present" ? [] : [en["sounds.check.send"]]);
+    // What is known can be put back on the guided page, which has a report of its own.
+    const other = title === "sounds.check.other" || title === "sounds.check.otherOne";
+    const fine = title === "sounds.check.present";
+    expect(primary).toEqual(fine ? [] : [en[other ? "sounds.check.send" : "s52.steps.chimes"]]);
+    expect(text.includes(en["s52.steps.chimes"])).toBe(!other && !fine);
+    expect(text.includes(en["sounds.check.send"])).toBe(other || fine);
     expect(text).toContain(`${en["common.leftEarbud"]}\n${en[left]}`);
     expect(text).toContain(`${en["common.rightEarbud"]}\n${en[right]}`);
-    expect(text).toContain(en["sounds.check.send"]);
     expect(link.changes).toEqual([]);
     expect(link.count(RACE_CMD.FOTA_START)).toBe(0);
   });
@@ -163,10 +167,22 @@ describe("the check for missing chimes", () => {
     expect(text).toContain(`${en["common.rightEarbud"]}\n${en["sounds.check.has.missing"]}`);
   });
 
-  it("promises no repair: it is not offered, and why", async () => {
-    const { text } = await pageAfter(silentPair());
-    expect(text).toContain("This has not been tried on real earbuds yet, so Studio does not offer it here.");
+  it("says how well the repair is known, and leads to it", async () => {
+    const { text, primary } = await pageAfter(silentPair());
+    expect(text).toContain("So far one owner has done this on a real pair, right after an update. It is still experimental.");
+    expect(primary).toEqual([en["s52.steps.chimes"]]);
     expect(text).toContain(en["common.checkAgain"]);
+  });
+
+  it("knows nothing anymore once something was written to the earbuds", async () => {
+    const { session } = await pageAfter(silentPair());
+    forgetChimeCheck();
+    expect(show(session).check).toBeNull();
+    // Nor from a check that was still going on.
+    const running = startChimeCheck(session);
+    forgetChimeCheck();
+    expect(await ended(running)).toBeNull();
+    expect(show(session).check).toBeNull();
   });
 
   it("sends owners of complete sounds to the volume of the chimes, where there is one", async () => {
@@ -218,6 +234,7 @@ describe("the check for missing chimes", () => {
     // What to do now comes first.
     expect(text).toMatch(new RegExp(`\\n${buttons.join("\\n+")}\\n`));
     expect(text).not.toContain(en["sounds.check.outlook"]);
+    expect(text).not.toContain(en["s52.steps.chimes"]);
     // No list of what each earbud has when that can't be relied on.
     expect(text.includes(en["common.leftEarbud"])).toBe(title !== "sounds.check.unsure");
     // Nobody asked to write anything, so no text says that nothing was written.
@@ -261,7 +278,6 @@ describe("the check for missing chimes", () => {
   });
 
   const sending: [string, (b: S52Buds) => void, MessageKey[]][] = [
-    ["sounds that are gone", () => {}, ["sounds.check.outlookSend", "sounds.check.send"]],
     ["an update that waits", (b) => b.note(1, 0x0311, 0x0101, 0x0311), ["sounds.check.sendWhy", "sounds.check.send"]],
     ["another board", (b) => b.flash[1].set([0x20], 0xe802), ["sounds.check.sendWhy", "sounds.check.send"]],
   ];
@@ -269,12 +285,11 @@ describe("the check for missing chimes", () => {
     const buds = silentPair();
     change(buds);
     const { session, check, text } = await pageAfter(buds);
-    const filled = (key: MessageKey) => en[key].replace("{reports}", en["reports2.mine.title"]).replace("{days}", "90");
-    for (const key of asks) expect(text).toContain(filled(key));
+    for (const key of asks) expect(text).toContain(en[key]);
     if (check?.state !== "done" && check?.state !== "failed") throw new Error("no answer");
     noteSent(check, "AR-7F3K2Q");
     const after = show(session);
-    for (const key of asks) expect(after.text).not.toContain(filled(key));
+    for (const key of asks) expect(after.text).not.toContain(en[key]);
     expect(after.text).toContain(en["sounds.check.sent"]);
     expect(after.text).toContain("AR-7F3K2Q");
     // It can be sent once more, but nothing on the page leads there first.
@@ -378,9 +393,24 @@ describe("the way there from Firmware", () => {
     const running = startChimeCheck(session);
     expect(offer()).toContain(en["sounds.checking"]);
     expect(await ended(running)).toMatchObject({ state: "done", hasVolume: false });
+    // It has said all there is to see, so the way on is the repair.
     expect(offer()).toContain(en["sounds.check.missing"]);
-    expect(offer()).toContain(en["sounds.check.see"]);
+    expect(offer()).toContain(en["s52.wait.chimesBody"]);
+    expect(offer()).toContain(en["s52.steps.chimes"]);
     expect(offer()).not.toContain(en["sounds.check.offer"]);
+  });
+
+  it("shows the answer where nothing can be put back", async () => {
+    const buds = silentPair();
+    buds.note(1, 0x0311, 0x0101, 0x0311);
+    const { session } = await pageAfter(buds);
+    const html = renderToStaticMarkup(
+      <I18nProvider initialLocale="en">
+        <ChimesOffer session={session} locked={false} />
+      </I18nProvider>,
+    );
+    expect(words(html)).toContain(en["sounds.check.see"]);
+    expect(words(html)).not.toContain(en["s52.steps.chimes"]);
   });
 });
 
@@ -397,7 +427,7 @@ describe("the row that opens the page", () => {
 });
 
 describe("putting the sounds back", () => {
-  it("has no way in from a normal build until it was tried on real earbuds", () => {
+  it("is the work of the guided page for S52 earbuds and of nothing else", () => {
     const files = fs
       .readdirSync("src", { recursive: true, encoding: "utf8" })
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !/lib.(soundRestore\.ts|testing)/.test(f));
@@ -407,7 +437,6 @@ describe("putting the sounds back", () => {
         fs.readFileSync(`src/${f}`, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""),
       ),
     );
-    // The build for the S52 volunteers. No other one has this folder in it, see s52test/build.test.ts.
-    expect(users).toEqual(["s52test/flow.ts"]);
+    expect(users).toEqual(["s52/flow.ts"]);
   });
 });

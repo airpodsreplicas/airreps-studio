@@ -914,6 +914,8 @@ export const ES: Dictionary = {
     "Experimental: hasta ahora, solo tres pares reales tienen esta versión. Las dos personas que los usan tuvieron problemas justo después de la actualización. Los auriculares sonaban desincronizados, los modos de escucha estaban intercambiados o Studio no podía conectarse. Se solucionó al restablecer los auriculares.",
   "firmware.advisoryAppleTv":
     "Con un Apple TV, el volumen puede estar un momento al máximo cuando empieza la reproducción. Inicia la reproducción antes de ponerte los auriculares.",
+  "firmware.advisoryErasesChimes":
+    "Al instalarla se borran los tonos de aviso. Studio te guía paso a paso y los restaura al final.",
   "firmware.advisoryBeforeFlash": "Lo que conviene saber antes de instalarla",
   "firmware.auditionChimes": "Escuchar los tonos de aviso",
   "firmware.useDemoPkg": "Usar un archivo de demo",
@@ -2015,9 +2017,7 @@ export const ES: Dictionary = {
   "sounds.check.unsure": "Studio no puede saberlo",
   "sounds.check.outlook": "¿Se pueden restaurar?",
   "sounds.check.outlookBody":
-    "Es probable que Studio pueda restaurarlos. Todavía no se ha probado en auriculares reales, así que Studio no lo ofrece aquí.",
-  "sounds.check.outlookSend":
-    "Envíanos el resultado. Cuando puedas probarlo, Studio te lo dirá en “{reports}”. Si añades tu nombre de usuario de GitHub, también podemos escribirte ahí. Los informes se eliminan después de {days} días. Si para entonces no hay novedades, haz la comprobación otra vez y envía el resultado nuevo.",
+    "Studio tiene los tonos de aviso originales y puede volver a escribirlos en los dos auriculares. Hasta ahora una persona lo ha hecho con auriculares reales, justo después de una actualización. Sigue siendo experimental.",
   "sounds.check.why.model":
     "Estos auriculares no indicaron el modelo para el que está hecha esta comprobación, así que Studio no comparó sus tonos de aviso.",
   "sounds.check.why.layout":
@@ -2097,6 +2097,259 @@ export const ES: Dictionary = {
     "Estos auriculares ya tienen tonos de aviso, pero no los que Studio conoce. Studio no los toca. No se escribió nada.",
   "sounds.refuse.sides":
     "Los dos auriculares dicen ser el izquierdo, o los dos dicen ser el derecho, así que Studio no puede distinguirlos. No se escribió nada.",
+  "s52.title": "iOS 27 y tonos de aviso",
+  "s52.intro":
+    "Para los AirPods Pro 2 V5.2 TB con firmware 130.6.52 (S52). Si un iPhone con iOS 27 rechaza estos auriculares, esta página instala una versión de prueba que lo soluciona y luego restaura los tonos de aviso. Si solo faltan los tonos de aviso, restaura solo eso. No se cambia nada antes de que lo aceptes.",
+  "s52.state.done": "Hecho",
+  "s52.state.now": "Ahora",
+  "s52.state.later": "Más tarde",
+  "s52.steps.check": "Comprobar los auriculares",
+  "s52.steps.save": "Guardar una copia",
+  "s52.steps.agree": "Leer esto y decidir",
+  "s52.steps.install": "Instalar la versión de prueba",
+  "s52.steps.chimes": "Restaurar los tonos de aviso",
+  "s52.steps.listen": "Escuchar el tono de aviso",
+  "s52.steps.iphone": "Emparejar con el iPhone",
+  "s52.connect.body":
+    "Saca los dos auriculares del estuche, déjalos junto a este dispositivo y conéctalos aquí.",
+  "s52.connect.again":
+    "Vuelve a conectar los auriculares. Studio les pregunta qué está hecho ya y sigue desde ahí.",
+  "s52.connect.wrongModel":
+    "Esta página es solo para los AirPods Pro 2 V5.2 TB con firmware 130.6.52 (S52). Los auriculares conectados son otros, así que aquí no hay nada que hacer con ellos.",
+  "s52.check.before":
+    "Studio pregunta a los dos auriculares por su firmware, su memoria, sus tonos de aviso y su batería. Solo lee. No se cambia nada. Después ves qué pasos necesitan tus auriculares.",
+  "s52.check.time":
+    "Tarda hasta dos minutos. Deja los dos auriculares fuera del estuche y cerca de este dispositivo.",
+  "s52.check.files": "Descargando los archivos…",
+  "s52.check.running": "Preguntando al auricular {bud} de 2…",
+  "s52.check.bad": "Ahora no se puede instalar la versión de prueba",
+  "s52.check.unchanged": "No se cambió nada en tus auriculares. Funcionan como antes.",
+  "s52.check.onlyRead": "Esta comprobación solo ha leído. No cambió nada.",
+  "s52.check.sendWhy":
+    "Si lo dejas aquí, envíanos el resultado para que podamos ver qué lo impide.",
+  "s52.check.title.model":
+    "Los dos son auriculares S52 con la distribución de memoria que conocemos",
+  "s52.check.title.sides": "Está claro cuál es el izquierdo y cuál es el derecho",
+  "s52.check.title.version":
+    "Los dos tienen una versión para la que está hecha la versión de prueba (.29 o .128)",
+  "s52.check.title.state": "No hay otra actualización pendiente en ellos",
+  "s52.check.title.space": "El espacio para la actualización está donde lo esperamos",
+  "s52.check.title.sounds": "Los tonos de aviso son los que tenemos guardados",
+  "s52.check.title.battery": "Los dos auriculares tienen al menos un 50 % de batería",
+  "s52.check.title.case": "Los dos auriculares están fuera del estuche",
+  "s52.check.title.link": "La conexión es lo bastante buena para actualizar",
+  "s52.check.help.model":
+    "Algo del modelo o de su memoria no coincide con lo que conocemos. Una actualización podría estropear estos auriculares.",
+  "s52.check.help.sides":
+    "El izquierdo y el derecho necesitan archivos distintos, así que aquí no se puede adivinar. Pon los dos en el estuche, sácalos otra vez y vuelve a comprobar.",
+  "s52.check.help.version":
+    "Los auriculares tienen otra versión. No sabemos si la versión de prueba les sirve.",
+  "s52.check.help.state":
+    "Un auricular tiene una nota sobre una actualización que no conocemos, o no respondió cuando se le preguntó por ella. No sabemos qué haría con otra actualización.",
+  "s52.check.help.space":
+    "Los auriculares guardarían la actualización en un lugar distinto del esperado. Podría sobrescribir algo importante.",
+  "s52.check.help.sounds":
+    "Estos auriculares tienen un juego de tonos de aviso que no conocemos. La instalación borra los tonos de aviso y no podríamos restaurar estos.",
+  "s52.check.help.battery": "Carga los dos auriculares en el estuche y vuelve a comprobar.",
+  "s52.check.help.case": "Saca los dos auriculares del estuche y vuelve a comprobar.",
+  "s52.check.help.link":
+    "Un iPhone o iPad pierde la conexión durante las actualizaciones. Usa una computadora con Chrome o Edge, o un teléfono Android.",
+  "s52.check.note.copied":
+    "Un auricular tiene una actualización completa que no es de esta página. Puede que la instale por su cuenta la próxima vez que se reinicie. No empieces otra actualización hasta que te respondamos.",
+  "s52.check.note.failed":
+    "Un auricular dice que falló una actualización de otra app. Sigue con su versión anterior. No empieces otra actualización hasta que te respondamos.",
+  "s52.check.note.chimesBack":
+    "Un auricular dice que una app restauró sus tonos de aviso, pero no están todos. No sabemos cómo pasó, así que Studio deja los auriculares como están.",
+  "s52.found.begun":
+    "Un intento anterior de instalar la versión de prueba quedó a medias. Los tonos de aviso ya están borrados en parte. Si instalas otra vez, se sigue desde ahí.",
+  "s52.found.copied":
+    "Un auricular ya tiene la versión de prueba completa. Puede que la instale por su cuenta la próxima vez que se reinicie. Hasta entonces no se pueden restaurar los tonos de aviso. Si sigues con la instalación, los dos reciben la misma versión.",
+  "s52.found.failed":
+    "Un auricular dice que falló la instalación de la versión de prueba. Sigue con su versión anterior, y sus tonos de aviso no se pueden restaurar mientras diga eso. Puedes intentarlo una vez más. Si vuelve a fallar, deja los auriculares como están y envíanos el resultado.",
+  "s52.found.one":
+    "Por ahora solo un auricular tiene la versión de prueba. Los dos necesitan la misma, así que se instala otra vez en ambos.",
+  "s52.found.missing": "Los tonos de aviso de estos auriculares no están completos.",
+  "s52.found.left": "Izquierdo: {version}",
+  "s52.found.right": "Derecho: {version}",
+  "s52.found.leftTest": "Izquierdo: {version}, versión de prueba",
+  "s52.found.rightTest": "Derecho: {version}, versión de prueba",
+  "s52.found.sounds.present": "tonos de aviso completos",
+  "s52.found.sounds.missing": "sin tonos de aviso",
+  "s52.found.sounds.damaged": "tonos de aviso dañados",
+  "s52.found.sounds.other": "tonos de aviso desconocidos",
+  "s52.found.battery": "batería {level} %",
+  "s52.found.batteryUnknown": "batería desconocida",
+  "s52.save.why":
+    "Antes de borrar nada, guarda una copia de la memoria de los tonos de aviso tal como está ahora. Leerla tarda unos minutos. No cambia nada.",
+  "s52.save.start": "Leer los dos auriculares",
+  "s52.save.running": "Leyendo los tonos de aviso de los dos auriculares…",
+  "s52.save.notNeeded":
+    "No necesitas una copia de los tonos de aviso: los dos auriculares tienen exactamente los del fabricante, y Studio tiene el mismo archivo para restaurarlos.",
+  "s52.save.ready":
+    "Hay dos archivos listos, uno por auricular. Guarda los dos y comprueba que están en tu carpeta de descargas.",
+  "s52.save.file.left": "Guardar el archivo izquierdo",
+  "s52.save.file.right": "Guardar el archivo derecho",
+  "s52.save.tick": "Tengo los dos archivos.",
+  "s52.save.dump": "¿Tienes una copia de toda la memoria de 2 MB de los dos auriculares?",
+  "s52.save.dumpWhy":
+    "Puedes seguir sin ella. Es lo que más ayuda si algo sale mal, porque también contiene el programa de arranque, que no está en ninguno de nuestros archivos. No la compartas: contiene el número de serie de tus auriculares.",
+  "s52.save.dumpYes": "Sí, de los dos",
+  "s52.save.dumpNo": "No",
+  "s52.save.dumpOpen": "Abrir el lector de memoria",
+  "s52.save.dumpHow":
+    "El lector de memoria lee un auricular a la vez. Deja el derecho en el estuche, conecta el izquierdo, elige “{whole}” y guarda el archivo. Luego haz lo mismo solo con el derecho. Los dos archivos reciben el mismo nombre, así que cámbiaselo. Después saca los dos auriculares y vuelve a esta página.",
+  "s52.save.next": "Siguiente",
+  "s52.agree.intro": "Lee todo esto. Sigue solo si puedes aceptar el peor de los casos.",
+  "s52.agree.no":
+    "Decir que no también está bien, y no tienes que explicarlo. Solo sal de esta página. Tus auriculares se quedan como están ahora.",
+  "s52.agree.noBegun":
+    "No tienes que seguir ni explicarlo. Solo sal de esta página. Los tonos de aviso borrados no vuelven hasta que regreses.",
+  "s52.agree.tried":
+    "Una persona lo hizo con auriculares reales, desde la versión .128, la misma que tienen los tuyos. Funcionó. Un solo par no demuestra que funcione en el tuyo. Nadie ha empezado todavía desde la .29.",
+  "s52.agree.first":
+    "Tus auriculares tienen la versión .29, y nadie ha empezado todavía desde la .29. Tu par sería el primero. Una persona lo hizo con auriculares reales, pero desde la versión .128.",
+  "s52.agree.worst":
+    "En el peor de los casos, un auricular ya no se enciende. No podemos repararlo, y no conocemos a nadie que pueda.",
+  "s52.agree.erases":
+    "La instalación borra los tonos de aviso. Sin el paso siguiente, tus auriculares no suenan al conectarse, con la batería baja ni en el estuche.",
+  "s52.agree.resets":
+    "Todos los ajustes de los auriculares vuelven a sus valores predeterminados. El nombre y el número de serie también pueden cambiar, y después puedes recuperar los dos en “Dispositivo”.",
+  "s52.agree.noWayBack": "Studio no puede devolverte la versión del fabricante que tienes ahora.",
+  "s52.agree.noWayBack29":
+    "Después, tus auriculares muestran la versión .128. No hay forma de volver a la .29.",
+  "s52.agree.time":
+    "Tarda entre 20 y 30 minutos. Deja la página abierta y los dos auriculares fuera del estuche y cerca de este dispositivo.",
+  "s52.agree.tick.tried":
+    "Entiendo que hasta ahora solo una persona lo ha hecho y que puede estropear mis auriculares para siempre.",
+  "s52.agree.tick.first":
+    "Entiendo que nadie lo ha hecho todavía desde la versión .29 y que puede estropear mis auriculares para siempre.",
+  "s52.agree.tick.chimes":
+    "Después haré el paso de los tonos de aviso. Sé que sin él no los tendré.",
+  "s52.agree.tick.ready":
+    "Los dos auriculares están fuera del estuche, y puedo dejar esta página abierta hasta el final.",
+  "s52.agree.continue": "Seguir con la instalación",
+  "s52.agree.instead": "O parar aquí y solo restaurar los tonos de aviso",
+  "s52.agree.insteadWhy":
+    "Tus auriculares conservan la versión que tienen ahora. Puedes instalar la versión de prueba más tarde.",
+  "s52.install.settings": "Guardando tus ajustes…",
+  "s52.install.checking": "Comprobando los dos auriculares una vez más…",
+  "s52.install.keep":
+    "Deja esta página abierta. Mantén los dos auriculares fuera del estuche y cerca de este dispositivo, y no reproduzcas nada.",
+  "s52.install.stopAsk":
+    "¿Detener la instalación? Los tonos de aviso ya están borrados en parte. Puedes seguir más tarde o restaurarlos.",
+  "s52.install.stopAskCopied":
+    "¿Detener la instalación? Un auricular ya tiene la versión de prueba completa. Puede que la instale por su cuenta la próxima vez que se reinicie. Hasta entonces no se pueden restaurar los tonos de aviso. Puedes seguir más tarde.",
+  "s52.install.stopYes": "Sí, detener",
+  "s52.install.stopNo": "Seguir",
+  "s52.install.stopping": "Deteniendo…",
+  "s52.install.sending":
+    "Los dos auriculares tienen una copia correcta. Ahora reciben la orden de instalarla…",
+  "s52.install.restarting":
+    "Los auriculares están instalando la versión de prueba y se reinician. Tarda alrededor de un minuto. Déjalos fuera del estuche.",
+  "s52.install.restarted":
+    "Los auriculares están instalando la versión de prueba y se reinician. Tarda alrededor de un minuto. Déjalos fuera del estuche. Luego vuelve a conectarlos. Studio comprueba qué versión tiene cada uno.",
+  "s52.install.reading": "Los auriculares están de vuelta. Comprobando qué versión tienen ahora…",
+  "s52.install.notInstalled":
+    "Los auriculares siguen con su versión anterior. La versión de prueba no se instaló.",
+  "s52.chimes.after":
+    "Los dos auriculares tienen la versión de prueba. Ahora toca restaurar los tonos de aviso.",
+  "s52.chimes.alone":
+    "Esto escribe los tonos de aviso originales del fabricante en los dos auriculares y compara cada parte. Tarda de 5 a 10 minutos y no toca el firmware ni los ajustes.",
+  "s52.chimes.warn":
+    "Hasta ahora, una persona lo ha hecho con auriculares reales. Si se detiene a medias, los auriculares se quedan sin tonos de aviso y puedes empezar otra vez.",
+  "s52.chimes.warnLost":
+    "Una persona lo hizo con auriculares reales, justo después de instalar la versión de prueba. Nadie lo ha hecho todavía con auriculares que perdieron los tonos de aviso de otra manera. Si se detiene a medias, los auriculares se quedan sin tonos de aviso y puedes empezar otra vez.",
+  "s52.chimes.orInstall": "O instalar ahora la versión de prueba",
+  "s52.chimes.orInstallWhy":
+    "De todos modos borraría otra vez los tonos de aviso. Los restauras justo después.",
+  "s52.chimes.done":
+    "Los dos auriculares vuelven a tener todos sus tonos de aviso. La suma de comprobación que ellos mismos calculan coincide con el archivo del fabricante.",
+  "s52.chimes.state":
+    "Después de la actualización, los auriculares indican un estado distinto del esperado. Los tonos de aviso se pueden escribir igualmente. Menciónalo en tu informe.",
+  "s52.chimes.blocked":
+    "Los dos auriculares tienen la versión de prueba, pero ahora no se pueden restaurar los tonos de aviso.",
+  "s52.chimes.help.battery":
+    "Hace falta al menos un 20 % de batería en los dos auriculares. Cárgalos en el estuche y vuelve a comprobar.",
+  "s52.chimes.help.copied":
+    "Un auricular sigue diciendo que tiene una actualización por instalar, aunque ya tiene la versión de prueba. Puede que instale la misma versión otra vez cuando se reinicie. Pon los dos en el estuche, ciérralo, espera 10 segundos, sácalos y vuelve a conectarlos.",
+  "s52.chimes.help.failed":
+    "Un auricular dice que la instalación falló, aunque tiene la versión de prueba. No sabemos por qué, así que Studio no escribe nada en él.",
+  "s52.chimes.help.chimesBack":
+    "Un auricular dice que una app restauró sus tonos de aviso, pero no están todos. No sabemos por qué, así que Studio no escribe nada en él.",
+  "s52.chimes.help.unknown":
+    "Un auricular tiene una nota sobre una actualización que no conocemos, o no respondió cuando se le preguntó por ella. Mientras siga así, Studio no escribe nada en él.",
+  "s52.chimes.help.chimes":
+    "Los auriculares tienen un juego de tonos de aviso que no conocemos. Studio no lo sobrescribe.",
+  "s52.chimes.help.board":
+    "Los auriculares responden de forma distinta que antes. Pon los dos en el estuche, sácalos otra vez y conéctalos.",
+  "s52.chimes.meanwhile":
+    "La música y las llamadas funcionan sin los tonos de aviso. Ya puedes probar a emparejar los auriculares con iOS 27 y contarnos en el informe cómo fue.",
+  "s52.chimes.send": "Si esto no cambia, envíanos el resultado.",
+  "s52.chimes.dont":
+    "No instales nada en estos auriculares hasta que te respondamos, tampoco con otra app.",
+  "s52.listen.wear": "Sácalos, póntelos y espera a que se conecten a tu teléfono.",
+  "s52.listen.ask": "¿Oyes el tono de aviso?",
+  "s52.listen.both": "Sí, en los dos oídos",
+  "s52.listen.one": "Solo en un oído",
+  "s52.listen.none": "No",
+  "s52.iphone.pairing":
+    "Pon los dos auriculares en el estuche, déjalo abierto y mantén pulsado el botón del estuche hasta que la luz parpadee en blanco. Luego acerca el estuche al iPhone y vuelve a emparejarlos.",
+  "s52.iphone.ask": "¿Se emparejan con el iPhone y se oye el sonido?",
+  "s52.iphone.yes": "Sí",
+  "s52.iphone.no": "No, siguen sin hacerlo",
+  "s52.iphone.skipped": "No tengo un iPhone con iOS 27",
+  "s52.report.body":
+    "Envíanos el resultado, también si todo funciona. Hasta ahora solo una persona lo ha hecho, así que cada respuesta ayuda a la siguiente.",
+  "s52.report.what":
+    "Además de lo que contiene cualquier informe de Studio, esto añade las versiones, la distribución de la memoria, tus respuestas y cuánto tardó cada paso. No incluye números de serie ni direcciones.",
+  "s52.report.sent": "Gracias. Tu informe ha llegado. Su número es {id}.",
+  "s52.report.change": "Cambiar mis respuestas",
+  "s52.report.notInstalled": "versión de prueba no instalada",
+  "s52.report.description": "Prueba S52. Tono de aviso: {chime}. iPhone: {iphone}.",
+  "s52.report.about": "Prueba S52. {what}.",
+  "s52.report.more": "Probar también la versión de prueba para iOS 27",
+  "s52.report.moreWhy": "Borra los tonos de aviso, y tendrás que restaurarlos otra vez.",
+  "s52.report.over": "Empezar de nuevo",
+  "s52.report.overWhy":
+    "Para recorrer esta página otra vez desde el principio. Solo se borran las respuestas de esta página.",
+  "s52.report.overDone":
+    "Para responder otra vez a las preguntas. Solo se borran las respuestas de esta página. La versión de prueba se queda en estos auriculares, y Studio no la instala por segunda vez.",
+  "s52.report.unanswered": "sin respuesta",
+  "s52.failed.check": "La comprobación no terminó",
+  "s52.failed.copy": "La copia no está completa",
+  "s52.failed.install": "La instalación se detuvo",
+  "s52.failed.sounds": "Los tonos de aviso todavía no están completos",
+  "s52.failed.nothingLost": "No se cambió nada en los auriculares.",
+  "s52.failed.goOn":
+    "Vuelve a comprobar los auriculares. Studio averigua qué está hecho y sigue desde ahí.",
+  "s52.err.offline":
+    "Los archivos no llegaron. Comprueba tu conexión a internet e inténtalo de nuevo.",
+  "s52.err.wrongFile": "El archivo {name} no es el que usa esta página. No se instaló nada.",
+  "s52.err.copyDiffers":
+    "La copia no es igual a lo que hay en los auriculares. Léelos una vez más.",
+  "s52.err.outside":
+    "Studio detuvo la instalación por su cuenta. La orden siguiente habría cambiado memoria fuera del espacio para la actualización, así que no se envió. Envíanos el resultado.",
+  "s52.err.changed":
+    "Los auriculares responden de forma distinta que antes. No se instaló nada. Vuelve a comprobarlos.",
+  "s52.err.busy":
+    "Studio todavía está leyendo los auriculares. Espera un momento e inténtalo de nuevo.",
+  "s52.err.noPeer":
+    "Un auricular no responde. Saca los dos del estuche, mantenlos cerca uno del otro e inténtalo de nuevo.",
+  "s52.err.stopped": "Lo detuviste.",
+  "s52.offer.why":
+    "Las actualizaciones del fabricante borran los tonos de aviso de estos auriculares, así que Studio no instala ninguna.",
+  "s52.offer.title": "Para iPhone con iOS 27",
+  "s52.offer.body":
+    "Studio tiene una versión de prueba con la que un iPhone con iOS 27 vuelve a emparejarse con estos auriculares. Al instalarla también se borran los tonos de aviso, y Studio los restaura después. Hasta ahora una persona lo ha hecho, desde la versión .128. Nadie ha empezado todavía desde la .29.",
+  "s52.offer.open": "Ver cómo funciona",
+  "s52.offer.instead": "Para los iPhone con iOS 27 hay una versión de prueba en “{list}”.",
+  "s52.wait.title": "Quedan pasos pendientes para tus auriculares",
+  "s52.wait.body":
+    "La versión de prueba o los tonos de aviso todavía no están completos. Studio pregunta a los auriculares qué está hecho y sigue desde ahí.",
+  "s52.wait.writing": "Studio está escribiendo en tus auriculares",
+  "s52.wait.writingBody": "Deja esta página abierta y los dos auriculares fuera del estuche.",
+  "s52.wait.show": "Ver el progreso",
+  "s52.wait.chimesBody": "Studio tiene los tonos de aviso originales y puede restaurarlos.",
   "fw.continue": "Continuar",
   "fw.status.now": "Ahora en tus auriculares",
   "fw.status.recommended": "Recomendada para tus auriculares",
@@ -2955,7 +3208,7 @@ export const ES: Dictionary = {
   "flash.model.wrong":
     "Este firmware es para otro modelo ({file}). Tus auriculares son {device}. Instalarlo podría dejarlos inservibles. No se escribió nada.",
   "flash.model.wipesSounds":
-    "Instalar este archivo borra los tonos de aviso y todos los demás sonidos de estos auriculares, y Studio todavía no puede restaurarlos. No se escribió nada.",
+    "Instalar este archivo borra los tonos de aviso y todos los demás sonidos de estos auriculares, así que Studio no lo instala. No se escribió nada.",
   "flash.maxLayout.checking":
     "Comprobando que la actualización sea adecuada para estos auriculares de diadema. Todavía no se escribe nada…",
   "flash.maxLayout.failed":
@@ -3451,7 +3704,7 @@ export const ES: Dictionary = {
   "help.ios.dependsHrNumber":
     "Los auriculares HR llevan placas distintas por dentro, y este número no dice cuál llevan los tuyos. Studio lee la placa cuando los conectas.",
   "help.ios.dependsS52":
-    "Este modelo existe con dos placas distintas. En la mayoría de los casos no se conocen problemas con los iPhone más nuevos. Si tu número empieza con 130.6.52, puede que iOS 27 rechace tus auriculares, y todavía no hay solución. Escribe tu número o conéctalos.",
+    "Este modelo existe con dos placas distintas. En la mayoría de los casos no se conocen problemas con los iPhone más nuevos. Si tu número empieza con 130.6.52, puede que iOS 27 rechace tus auriculares. Para la 130.6.52.29 y la 130.6.52.128 hay una versión de prueba. Escribe tu número o conéctalos.",
   "help.ios.dependsUnread":
     "Studio no pudo leer qué placa llevan dentro tus auriculares, así que no puede decir si hay una solución para ellos. Desconéctalos, vuelve a conectarlos y mira aquí otra vez. Si no cambia nada, informa del problema.",
   "help.ios.notListedHr": "¿Tus auriculares llevan otra placa? Todavía no hay nada para ella.",

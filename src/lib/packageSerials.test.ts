@@ -51,7 +51,7 @@ describe.skipIf(!canUnpack)("a package that brings its own serial number", () =>
 
   it("is known, for every package in Studio that can be opened", () => {
     expect(closed.filter((f) => !f.startsWith("V310.1."))).toEqual([]);
-    expect([...brought.keys()].filter((f) => /^H2[02]_/.test(f))).toHaveLength(brought.size);
+    expect([...brought.keys()].filter((f) => /^(H2[02]|S52)_/.test(f))).toHaveLength(brought.size);
     expect(brought.size).toBeGreaterThan(0);
     for (const [file, serial] of brought) {
       const version = file.slice(file.indexOf("V"), file.indexOf("_", 5));

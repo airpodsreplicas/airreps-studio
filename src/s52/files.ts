@@ -1,5 +1,5 @@
 /**
- * The two packages of the S52 test, one for each earbud, and nothing else. They are the maker's
+ * The two packages of the guided page, one for each earbud, and nothing else. They are the maker's
  * `.128` firmware with the iOS 27 fix. The tuning of an earbud is in its package, so they differ.
  */
 export interface TestFile {
@@ -11,6 +11,9 @@ export interface TestFile {
   payloadSha256: string;
   version: string;
 }
+
+/** Its place in the catalog, where both packages are one build. */
+export const BUILD_ID = "s52-52.128-ios27-tester";
 
 export type Side = "left" | "right";
 export type Pair<T> = Record<Side, T>;

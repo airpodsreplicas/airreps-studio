@@ -19,6 +19,7 @@ import {
   type RaceClient,
   type RaceFrame,
 } from "../lib/race";
+import { StudioError } from "../lib/say";
 import {
   checkSounds,
   S52_SOUND_IMAGE,
@@ -31,8 +32,7 @@ import {
 import type { YfySession } from "../session";
 import { proveOurDamage } from "./damage";
 import { KNOWN_VERSIONS, PACKAGE_SPACE, SIDES, TEST_VERSION, type Pair, type Side } from "./files";
-import { issuePass, type TestPass } from "./pass";
-import { TEXT } from "./texts";
+import { issuePass, type S52Pass } from "./pass";
 
 /**
  * The instruction the fix changes. Both `.128` builds report the same version, so this is how to
@@ -51,7 +51,7 @@ const UPDATE_END = 0x1ff000;
 const UPDATE_START = { from: 0x138000, to: 0x13c000 };
 
 /**
- * What an earbud has noted last about an update. Only the maker's app and this test write such a
+ * What an earbud has noted last about an update. Only the maker's app and Studio write such a
  * note, and the start-up program, which is in none of our files. The meaning is from Airoha's
  * own library for apps, and so is what may follow.
  */
@@ -181,7 +181,7 @@ export async function inspect(
   const battery = await session.yfy.readBatterySnapshot();
   let check = await checkSounds(race, soundImage, { signal, onProgress });
   let peer = await waitForPeerDestination(race, { signal });
-  if (!peer) throw new Error(TEXT.error.noPeer);
+  if (!peer) throw new StudioError("s52.err.noPeer");
   const refreshPeer = async () => {
     peer = (await waitForPeerDestination(race, { signal })) ?? peer;
   };
@@ -350,7 +350,7 @@ export function decide(i: Inspection): Verdict {
 const FRESH_MS = 60_000;
 
 /** The pass for this pair, or `null` when anything speaks against it. */
-export function passFor(i: Inspection, race: RaceClient, session: YfySession): TestPass | null {
+export function passFor(i: Inspection, race: RaceClient, session: YfySession): S52Pass | null {
   const { next, or } = decide(i);
   const mayInstall = next === "install" || or === "install";
   const same = i.sessionId === session.id && session.race === race && race.transport.connected;
