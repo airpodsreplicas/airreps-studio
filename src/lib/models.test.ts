@@ -17,7 +17,9 @@ import {
   S705_ULTRA_V180_TEST2_BUILD,
   S705_ULTRA_V180_TEST4_BUILD,
   S705_ULTRA_V180_TEST6_BUILD,
+  S705_ULTRA_V180_TEST9_BUILD,
   S865_ULTRA_V180_TEST7_BUILD,
+  S865_ULTRA_V180_TEST9_BUILD,
   S705_ULTRA_V180_TEST5_BUILD,
   S865_ULTRA_V170_BUILD,
   S865_ULTRA_V180_TEST1_BUILD,
@@ -331,9 +333,9 @@ describe("firmware catalog honesty", () => {
       expect(count("firmware.advisoryChimesOnly"), locale).toBe(7);
       expect(count("firmware.advisoryNameFixOnly"), locale).toBe(3);
       const lines = (key: keyof typeof MESSAGES.en) => html.split(MESSAGES[locale][key].slice(0, 50)).length - 1;
-      // ULTRA v1.8.0 on S865 (two), five sound packs, two H20 builds, the H22 build and the 5.2 TB iCloud build.
-      expect(lines("firmware.advisoryTester"), locale).toBe(7);
-      expect(lines("firmware.advisoryTesterOne"), locale).toBe(2);
+      // ULTRA v1.8.0 on S865 (two) and S705 (one), five sound packs, two H20 builds, the H22 build and the 5.2 TB iCloud build.
+      expect(lines("firmware.advisoryTester"), locale).toBe(8);
+      expect(lines("firmware.advisoryTesterOne"), locale).toBe(1);
       expect(lines("firmware.advisoryTesterMax"), locale).toBe(2);
       expect(lines("firmware.advisoryTesterMaxFew"), locale).toBe(1);
       expect(lines("firmware.advisoryTesterRough"), locale).toBe(1);
@@ -349,8 +351,8 @@ describe("tester builds", () => {
   const ROUGH = "s505-505.190-icloud-tester";
   // Two owners run this one and confirmed what it is for (#36), so its text says that.
   const FEW_REAL = "h22-22.131-ios27-tester";
-  // Test 5: two owners (#76, #80). Test 6: one owner installed it, its change needs two devices (#80).
-  const ONE_REAL = ["s705-705.59-ultra-v180t5-tester", "s705-705.59-ultra-v180t6-tester"];
+  // Test 6: two owners run it, its change needs two devices (#80, #84).
+  const ONE_REAL = ["s705-705.59-ultra-v180t6-tester"];
   const testers = OFFERED_FIRMWARES.filter((f) => f.tester && f.id !== ROUGH);
 
   it("lists exactly the twelve builds for testers, each marked with what is known", () => {
@@ -363,10 +365,10 @@ describe("tester builds", () => {
       "s505-505.190-chimes-tester",
       "s605-605.27-chimes-tester",
       "s65-65.6-chimes-tester",
-      "s705-705.59-ultra-v180t5-tester",
       "s705-705.59-ultra-v180t6-tester",
-      "s865-865.10-ultra-v180t6-tester",
+      "s705-705.59-ultra-v180t9-tester",
       "s865-865.10-ultra-v180t7-tester",
+      "s865-865.10-ultra-v180t9-tester",
     ]);
     for (const f of testers) {
       const max = f.modelId === "max-v3-tb";
@@ -683,7 +685,7 @@ describe("ULTRA v1.7.0 for Pro 3 V7 TB, with v1.5.0 kept as the rollback", () =>
     }
   });
 
-  it("offers v1.8.0 Test 6 next to it, pinned by its hashes and only to testers", async () => {
+  it("knows v1.8.0 Test 6, pinned by its hashes and only for testers", async () => {
     const build = S865_ULTRA_V180_TEST6_BUILD;
     const test6 = entry("s865-865.10-ultra-v180t6-tester");
     const v170 = entry("s865-865.10-ultra");
@@ -731,16 +733,16 @@ describe("ULTRA v1.7.0 for Pro 3 V7 TB, with v1.5.0 kept as the rollback", () =>
     const test3 = entry("s865-865.10-ultra-v180t3-tester");
     const test5 = entry("s865-865.10-ultra-v180t5-tester");
     const test6 = entry("s865-865.10-ultra-v180t6-tester");
-    expect(OFFERED_FIRMWARES).toContain(test6);
-    expect(replacementFor(test6)).toBeNull();
-    for (const old of [test1, test2, test3, test5]) {
+    const test9 = entry("s865-865.10-ultra-v180t9-tester");
+    expect(OFFERED_FIRMWARES).toContain(test9);
+    expect(replacementFor(test9)).toBeNull();
+    for (const old of [test1, test2, test3, test5, test6]) {
       expect(OFFERED_FIRMWARES).not.toContain(old);
-      expect(replacementFor(old)).toBe(test6);
+      expect(replacementFor(old)).toBe(test9);
     }
-    // On the S705 only Test 5 is left, since it ran on a real pair (#76).
-    for (const id of ["s705-705.59-ultra-v17t1-tester", "s705-705.59-ultra-v180t1-tester", "s705-705.59-ultra-v180t2-tester", "s705-705.59-ultra-v180t4-tester"]) {
+    for (const id of ["s705-705.59-ultra-v17t1-tester", "s705-705.59-ultra-v180t1-tester", "s705-705.59-ultra-v180t2-tester", "s705-705.59-ultra-v180t4-tester", "s705-705.59-ultra-v180t5-tester"]) {
       expect(OFFERED_FIRMWARES, id).not.toContain(entry(id));
-      expect(replacementFor(entry(id)), id).toBe(entry("s705-705.59-ultra-v180t5-tester"));
+      expect(replacementFor(entry(id)), id).toBe(entry("s705-705.59-ultra-v180t9-tester"));
     }
     // A saved copy is the same tester build as before, with the same limits.
     expect(testerBuildForSha(S865_ULTRA_V180_TEST1_BUILD.headerSha256)).toBe(test1);
@@ -987,7 +989,7 @@ describe("ULTRA v1.7.0 for Pro 2 V5.3 TB (S705), with v1.5.0 kept as the rollbac
     expect(text).toMatch(/Stop and go back if/);
   });
 
-  it("offers v1.8.0 Test 5, which keeps the volume of an Apple TV, and the way back to Test 4", async () => {
+  it("knows v1.8.0 Test 5, which keeps the volume of an Apple TV, and the way back to Test 4", async () => {
     const build = S705_ULTRA_V180_TEST5_BUILD;
     const test5 = entry("s705-705.59-ultra-v180t5-tester");
     expect(test5.bundledUrl).toBe(`./firmware/${build.file}?v=${build.headerSha256.slice(0, 8)}`);
@@ -1063,10 +1065,14 @@ describe("ULTRA v1.7.0 for Pro 2 V5.3 TB (S705), with v1.5.0 kept as the rollbac
         expect(runsTesterBase(item, v), `${id} ${v}`).toBe(false);
         expect(checkFotaProjectMatch(v, pkg.version, null, null).ok, `${id} ${v}`).toBe(false);
       }
-      // It has a price that not everybody wants to pay, so it replaces nothing.
+      // It has a price that not everybody wants to pay, so it replaces nothing, and the candidate
+      // for the final version, which does without it, does not replace this one.
       expect(OFFERED_FIRMWARES, id).toContain(item);
-      expect(OFFERED_FIRMWARES, id).toContain(entry(beforeId));
-      expect(replacementFor(entry(beforeId)), id).toBeNull();
+      const candidate = replacementFor(entry(beforeId))!;
+      expect(candidate.id, id).toMatch(/v180t9-tester$/);
+      expect(OFFERED_FIRMWARES, id).toContain(candidate);
+      expect(catalogText(id), id).toMatch(/won't|will not be part of the final v1\.8\.0/);
+      expect(catalogText(id), id).toMatch(/take Test 9 instead/);
       // The S705 one runs on one real pair. The notes say what it costs and what is uncertain.
       expect(item.advisories, id).toEqual([project === "S705" ? "testerBuildOne" : "testerBuild"]);
       const text = catalogText(id);
@@ -1074,6 +1080,58 @@ describe("ULTRA v1.7.0 for Pro 2 V5.3 TB (S705), with v1.5.0 kept as the rollbac
       expect(text, id).toMatch(/It will most likely not help with Telegram/);
       expect(text, id).toMatch(/Calls and Siri don't wait/);
       expect(text, id).toMatch(/Stop and go back if/);
+    }
+  });
+
+  it("offers the candidates for the final v1.8.0, untested and with what they cost", async () => {
+    const read = async (file: string) =>
+      parseFotaPackage(new Uint8Array(fs.readFileSync(`public/firmware/${file}`)));
+    for (const [id, build, before, v170, project] of [
+      ["s705-705.59-ultra-v180t9-tester", S705_ULTRA_V180_TEST9_BUILD, S705_ULTRA_V180_TEST5_BUILD, S705_ULTRA_V170_BUILD, "S705"],
+      ["s865-865.10-ultra-v180t9-tester", S865_ULTRA_V180_TEST9_BUILD, S865_ULTRA_V180_TEST6_BUILD, S865_ULTRA_V170_BUILD, "S865"],
+    ] as const) {
+      const item = entry(id);
+      expect(item.bundledUrl, id).toBe(`./firmware/${build.file}?v=${build.headerSha256.slice(0, 8)}`);
+      expect(await fileSha256(item.bundledUrl!), id).toBe(build.fileSha256);
+      const pkg = await read(build.file);
+      expect(pkg.sha256Valid, id).toBe(true);
+      expect(pkg.version, id).toMatch(/\.ULTRA\.v1\.8T9$/);
+      expect(item.version.startsWith(`${pkg.version} `), id).toBe(true);
+      expect(pkg.targetProject, id).toBe(project);
+      expect(pkg.headerSha256, id).toBe(build.headerSha256);
+      expect(pkg.regionShas[1], id).toBe(build.cm4Sha256);
+      expect(pkg.regionShas[3], id).toBe(build.rofsSha256);
+      expect(testerBuildForSha(pkg.headerSha256), id).toBe(item);
+      // Same DSP, sounds and partition layout as the build it comes from; other code.
+      const old = await read(before.file);
+      expect(pkg.movers, id).toEqual(old.movers);
+      expect(pkg.regionShas[0], id).toBe(old.regionShas[0]);
+      expect(pkg.regionShas[3], id).toBe(old.regionShas[3]);
+      expect(pkg.regionShas[1], id).not.toBe(old.regionShas[1]);
+      // From every version of this board, and back again.
+      const release = await read(v170.file);
+      const maker = project === "S705" ? "V310.1.705.59" : "V310.1.865.10";
+      for (const v of [maker, release.version!, old.version!, `${maker}.ULTRA.v1.8T7`, pkg.version!]) {
+        expect(runsTesterBase(item, v), `${id} ${v}`).toBe(true);
+        expect(checkFotaProjectMatch(v, pkg.version, null, null).ok, `${id} ${v}`).toBe(true);
+      }
+      for (const back of [old, release]) {
+        expect(checkFotaProjectMatch(pkg.version!, back.version, null, null).ok, `${id} ${back.version}`).toBe(true);
+      }
+      const other = project === "S705" ? "V310.1.865.10.ULTRA.v1.8T9" : "V310.1.705.59.ULTRA.v1.8T9";
+      for (const v of [other, "V310.1.605.27", "V31.6.505.190"]) {
+        expect(runsTesterBase(item, v), `${id} ${v}`).toBe(false);
+        expect(checkFotaProjectMatch(v, pkg.version, null, null).ok, `${id} ${v}`).toBe(false);
+      }
+      // Nobody has run it when it was added, so nothing new is promised.
+      expect(item.advisories, id).toEqual(["testerBuild"]);
+      expect(item.recommended, id).toBeFalsy();
+      const text = catalogText(id);
+      expect(text, id).toMatch(/Nobody has run it on/);
+      expect(notesOf(item).features!.filter((f) => /untested/.test(f)).length, id).toBeGreaterThanOrEqual(2);
+      expect(text, id).toMatch(/the Mac's old music doesn't start again by itself later either/);
+      expect(text, id).toMatch(/Holding the button on the case does not start that reset/);
+      expect(text, id).toMatch(/Stop and go back (to v1\.7\.0 )?if/);
     }
   });
 

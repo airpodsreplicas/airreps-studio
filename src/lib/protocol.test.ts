@@ -1175,21 +1175,21 @@ describe("Active firmware SHA-256 verification (RACE 0x0431)", () => {
     await v150Race.close();
 
     // The current v1.8.0 test build is recognized too: neither outdated nor unknown, and never recommended.
-    const test6 = new DemoTransport("865.10-ultra");
-    test6.setActiveFirmwareEntry(0, "s865-865.10-ultra-v180t6-tester");
-    test6.setActiveFirmwareEntry(1, "s865-865.10-ultra-v180t6-tester");
-    const test6Race = new RaceClient(test6);
-    const test6Res = await verifyInstalledFirmware(test6Race, {
-      firmwareVersion: "V310.1.865.10.ULTRA.v1.8T6",
+    const test9 = new DemoTransport("865.10-ultra");
+    test9.setActiveFirmwareEntry(0, "s865-865.10-ultra-v180t9-tester");
+    test9.setActiveFirmwareEntry(1, "s865-865.10-ultra-v180t9-tester");
+    const test9Race = new RaceClient(test9);
+    const test9Res = await verifyInstalledFirmware(test9Race, {
+      firmwareVersion: "V310.1.865.10.ULTRA.v1.8T9",
     });
-    expect(test6Res.status).toBe("tester-build");
-    expect(test6Res.matchedEntry?.id).toBe("s865-865.10-ultra-v180t6-tester");
-    expect(test6Res.latestRecommended?.id).toBe("s865-865.10-ultra");
-    expect(test6Res.partnerMatchesAgent).toBe(true);
-    expect(test6Res.text.key).toBe("flash.installed.testerBack");
-    expect(test6Res.text.params?.latest).toMatch(/^V310\.1\.865\.10\.ULTRA\.v1\.7\.0 /);
-    expect(test6Res.partner?.text.key).toBe("flash.installed.bothMatch");
-    await test6Race.close();
+    expect(test9Res.status).toBe("tester-build");
+    expect(test9Res.matchedEntry?.id).toBe("s865-865.10-ultra-v180t9-tester");
+    expect(test9Res.latestRecommended?.id).toBe("s865-865.10-ultra");
+    expect(test9Res.partnerMatchesAgent).toBe(true);
+    expect(test9Res.text.key).toBe("flash.installed.testerBack");
+    expect(test9Res.text.params?.latest).toMatch(/^V310\.1\.865\.10\.ULTRA\.v1\.7\.0 /);
+    expect(test9Res.partner?.text.key).toBe("flash.installed.bothMatch");
+    await test9Race.close();
 
     // Test 1 is no longer listed. Earbuds that run it are told about the newer one.
     const test1 = new DemoTransport("865.10-ultra");
@@ -1202,7 +1202,7 @@ describe("Active firmware SHA-256 verification (RACE 0x0431)", () => {
     expect(test1Res.status).toBe("tester-build");
     expect(test1Res.matchedEntry?.id).toBe("s865-865.10-ultra-v180-tester");
     expect(test1Res.text.key).toBe("flash.installed.testerNewerBack");
-    expect(test1Res.text.params?.newer).toMatch(/^V310\.1\.865\.10\.ULTRA\.v1\.8T6 /);
+    expect(test1Res.text.params?.newer).toMatch(/^V310\.1\.865\.10\.ULTRA\.v1\.8T9 /);
     await test1Race.close();
 
     // The S705 test builds are recognized as well.
@@ -1213,6 +1213,7 @@ describe("Active firmware SHA-256 verification (RACE 0x0431)", () => {
       ["s705-705.59-ultra-v180t4-tester", "V310.1.705.59.ULTRA.v1.8T4"],
       ["s705-705.59-ultra-v180t5-tester", "V310.1.705.59.ULTRA.v1.8T5"],
       ["s705-705.59-ultra-v180t6-tester", "V310.1.705.59.ULTRA.v1.8T6"],
+      ["s705-705.59-ultra-v180t9-tester", "V310.1.705.59.ULTRA.v1.8T9"],
     ] as const) {
       const s705 = new DemoTransport("705.59-ultra");
       s705.setActiveFirmwareEntry(0, id);

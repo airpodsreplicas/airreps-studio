@@ -147,8 +147,13 @@ describe("a test build", () => {
   });
 
   it("leads to the one that took its place, if there is one", async () => {
-    expect(page(await earbuds({ firmwareVersion: "V310.1.865.10.ULTRA.v1.8T5" }))).toContain("Get ULTRA 1.8 Test 6");
-    expect(page(await earbuds({ firmwareVersion: "V310.1.865.10.ULTRA.v1.8T6" }))).not.toMatch(/Get ULTRA/);
+    for (const old of ["T5", "T6"]) {
+      expect(page(await earbuds({ firmwareVersion: `V310.1.865.10.ULTRA.v1.8${old}` })), old).toContain("Get ULTRA 1.8 Test 9");
+    }
+    // Test 7 has something the others don't, so it stays as it is.
+    for (const current of ["T7", "T9"]) {
+      expect(page(await earbuds({ firmwareVersion: `V310.1.865.10.ULTRA.v1.8${current}` })), current).not.toMatch(/Get ULTRA/);
+    }
   });
 });
 

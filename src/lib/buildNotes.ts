@@ -94,6 +94,72 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
       },
     ],
   },
+  "s705-705.59-ultra-v180t9-tester": {
+    notes:
+      "Test build of the next ULTRA, and the candidate for the final v1.8.0: if it holds up, the final version gets exactly this code. It is Test 5, which runs on the earbuds of two owners, plus two fixes for people who have two devices connected. Nobody has run it on real earbuds yet. When you press play on your iPhone while another device plays, the sound should come at once. And a Mac should no longer go on with its old music after a short sound of its own. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. It replaces Test 5. To go back, flash ULTRA v1.7.0 or the official firmware.",
+    features: [
+      "Everything in ULTRA v1.8.0 Test 5",
+      "Pressing play brings the sound at once, also while another device plays (untested)",
+      "A Mac no longer goes on with its old music after a short sound (untested)",
+    ],
+    releaseNotes: [
+      {
+        title: "What is new",
+        items: [
+          "Press play on a device that waits: when a PC or Mac had taken over the sound and you pressed play on the iPhone again, the iPhone could stay silent until about 10 seconds after the other device had stopped. The official firmware does the same. Now the iPhone should get the sound at once, and the other device pauses.",
+          "Old music stays quiet: when the iPhone had paused the music of a Mac and the Mac then made a longer sound of its own, the Mac went on with its old music and kept the sound. The official firmware does this too. Now the iPhone should get the sound back. What it costs: the Mac's old music doesn't start again by itself later either, so press play there.",
+          "The firmware's own full reset also clears the iCloud pairing now. Holding the button on the case does not start that reset, so it leaves the iCloud pairing alone, as before. To clear it, tap Forget This Device on the iPhone while the earbuds are connected and out of the case.",
+          "One measurement for the log is gone: the earbuds no longer report how they sit in the ear.",
+        ],
+      },
+      {
+        title: "From Test 5, confirmed by owners",
+        items: [
+          "The earbuds follow the volume of an Apple TV and remember it. While they don't know it yet, also after a night in the case, an Apple TV starts at about half.",
+          "On the iPhone, Messages, Voice Memos and Notes record from the first second, in call quality. On a Mac, Voice Memos and Notes do too, once you have forgotten the earbuds there and paired them again. If dictation on the iPhone's keyboard writes nothing, forget the earbuds on the iPhone and pair them again too. Messages on a Mac still doesn't record.",
+          "Apple mode switches itself on once if that is why the iPhone shows no model or serial number, and Conversation Awareness stays in step between Studio and the iPhone.",
+        ],
+      },
+      {
+        title: "What stays as it is",
+        items: [
+          "A sound on a second device still pauses your music for a moment. The test build that lets short sounds wait is still in the list for that, but it won't be part of the final v1.8.0.",
+          "Some apps never tell the earbuds that they are playing. Then the other device is not paused, and pressing play may not bring the sound back.",
+        ],
+      },
+      {
+        title: "Three devices at once",
+        items: [
+          "The earbuds hold three devices at the same time. When a fourth one connects, they disconnect another, often the Apple TV. It is the same with the official firmware. If a device keeps dropping out, turn off Bluetooth on one of the others, for example on an Apple Watch.",
+        ],
+      },
+      {
+        title: "Not supported by these earbuds",
+        items: [
+          "Personalized Volume and Pause Media When Falling Asleep (the iPhone's switches turn themselves off again), the Ear Tip Fit Test and the Hearing Test. It is the same with the official firmware, so there is no need to report them.",
+        ],
+      },
+      {
+        title: "Please check",
+        items: [
+          "Both earbuds show ULTRA.v1.8T9 in Studio after the update. Then put them in the case for 10 seconds and take them out again.",
+          "Keep Studio connected for the next four checks, then press Send your result. The log comes with it.",
+          "Play something on the iPhone, then on a PC or Mac. The iPhone pauses. Now press play on the iPhone while the other one still plays. Does its sound come at once, and does the other device pause?",
+          "The same the other way round.",
+          "Music on the Mac, then start music on the iPhone. Then let the Mac play something short, for about 3 seconds. Does the iPhone go on afterwards, and does the Mac's old music stay quiet?",
+          "Start something on both in turn, five times quickly. Then a call on the device that waits. The ringing and the call must be there at once.",
+          "Apple TV, if you have one: does the volume follow and stay, as with Test 5?",
+          "With only one device: do music, calls, noise cancelling and swipes work as before for a whole day?",
+        ],
+      },
+      {
+        title: "Stop and go back if",
+        items: [
+          "an earbud restarts or doesn't start, the music jumps to the other device by itself, it stays silent although the phone plays, a call comes late or loses the microphone, or a device no longer connects.",
+        ],
+      },
+    ],
+  },
   "s705-705.59-ultra-v180t5-tester": {
     notes:
       "Test build of the next ULTRA: v1.8.0 Test 4, which runs on the earbuds of two owners, plus one change. The earbuds now remember the volume of an Apple TV. One owner tried it: the volume no longer jumps to about 85 % by itself, and swipes reach every level. Everything else is as in Test 4. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash ULTRA v1.7.0 or the official firmware.",
@@ -152,7 +218,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
   },
   "s705-705.59-ultra-v180t6-tester": {
     notes:
-      "Test build of the next ULTRA: v1.8.0 Test 5, which runs on the earbuds of two owners, plus one change. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. It runs on the earbuds of two owners. One has tried it with an iPhone and a Windows PC: a video on the PC gets the sound after 1 to 2 seconds, the iPhone pauses, and about 10 seconds after the PC is paused it goes on by itself. If you start something on the iPhone before that, it stays silent. The other owner tried short sounds from a Mac: most no longer pause the iPhone, but in 1 or 2 of 10 cases there is a short gap, and after a longer sound the Mac can go on with its own music. That is why this change will not be part of the final v1.8.0. If you don't have two devices connected at once, take Test 5 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 5, ULTRA v1.7.0 or the official firmware.",
+      "Test build of the next ULTRA: v1.8.0 Test 5, which runs on the earbuds of two owners, plus one change. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. It runs on the earbuds of two owners. One has tried it with an iPhone and a Windows PC: a video on the PC gets the sound after 1 to 2 seconds, the iPhone pauses, and about 10 seconds after the PC is paused it goes on by itself. If you start something on the iPhone before that, it stays silent. The other owner tried short sounds from a Mac: most no longer pause the iPhone, but in 1 or 2 of 10 cases there is a short gap, and after a longer sound the Mac can go on with its own music. That is why this change will not be part of the final v1.8.0. Test 9 is newer and has two fixes this one doesn't have, but it doesn't let short sounds wait. If you don't need that, take Test 9 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 9, ULTRA v1.7.0 or the official firmware.",
     features: [
       "Everything in ULTRA v1.8.0 Test 5",
       "Music mostly plays on when another device makes a short sound",
@@ -496,6 +562,82 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
       },
     ],
   },
+  "s865-865.10-ultra-v180t9-tester": {
+    notes:
+      "Test build of the next ULTRA, and the candidate for the final v1.8.0: if it holds up, the final version gets exactly this code. It is Test 6 plus two fixes for people who have two devices connected. Nobody has run it on these earbuds yet. The same code without the two fixes runs on the Pro 2 V5.3 TB of two owners. When you press play on your iPhone while another device plays, the sound should come at once. And a Mac should no longer go on with its old music after a short sound of its own. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. It replaces Test 6. To go back, flash ULTRA v1.7.0 or the official firmware.",
+    features: [
+      "Everything in ULTRA v1.7.0",
+      "Pressing play brings the sound at once, also while another device plays (untested)",
+      "A Mac no longer goes on with its old music after a short sound (untested)",
+      "Follows and keeps the volume of an Apple TV (untested)",
+      "Recording in Voice Memos and Messages on the iPhone (untested)",
+      "Apple mode repairs itself once",
+      "iPhone and Mac can connect at the same time",
+      "Conversation Awareness stays in step between Studio and the iPhone",
+    ],
+    releaseNotes: [
+      {
+        title: "What is new",
+        items: [
+          "Press play on a device that waits: when a PC or Mac had taken over the sound and you pressed play on the iPhone again, the iPhone could stay silent until about 10 seconds after the other device had stopped. The official firmware does the same. Now the iPhone should get the sound at once, and the other device pauses.",
+          "Old music stays quiet: when the iPhone had paused the music of a Mac and the Mac then made a longer sound of its own, the Mac went on with its old music and kept the sound. The official firmware does this too. Now the iPhone should get the sound back. What it costs: the Mac's old music doesn't start again by itself later either, so press play there.",
+          "One measurement for the log is gone: the earbuds no longer report how they sit in the ear.",
+        ],
+      },
+      {
+        title: "From Test 6",
+        items: [
+          "Apple TV: in Apple mode the earbuds play an Apple TV at full volume and expect it to lower the sound itself, which it doesn't. They now follow its volume and should remember it. While they don't know it yet, also after a night in the case, an Apple TV starts at about half. This works on real Pro 2 V5.3 TB earbuds. iPhone, iPad and Mac behave as before.",
+          "Recording: on the iPhone, Voice Memos and Messages should record from the first second, in call quality. On a Mac, Voice Memos and Notes should too, once you have forgotten the earbuds there and paired them again. If dictation on the iPhone's keyboard writes nothing, forget the earbuds on the iPhone and pair them again too. All of this works on real Pro 2 V5.3 TB earbuds, which have the same code. Messages on a Mac still doesn't record.",
+          "Conversation Awareness: when you switch it in Studio, the earbuds tell the iPhone, and the other way round. If the earbud controls are already open in the iPhone's Control Center, close and reopen them to see a change made in Studio.",
+          "Model and serial number on the iPhone: some earbuds have Apple mode switched off although their serial numbers are all stored. They now switch it on once, by themselves. If anything is missing or damaged nothing is changed, and if you switch Apple mode off later it stays off.",
+          "Two Apple devices at once: when an iPhone and a Mac on the same iCloud account reach for the earbuds at the same moment, both can finish connecting. In v1.7.0 the second one pushed out the first.",
+          "The iPhone gets head movement 25 times a second instead of 10, but only while it asks for it. On two pairs of Pro 2 V5.3 TB this did not make nodding reliable.",
+          "The firmware's own full reset also clears the iCloud pairing now. Holding the button on the case does not start that reset, so it leaves the iCloud pairing alone, as before. To clear it, tap Forget This Device on the iPhone while the earbuds are connected and out of the case.",
+        ],
+      },
+      {
+        title: "What stays as it is",
+        items: [
+          "A sound on a second device still pauses your music for a moment. The test build that lets short sounds wait is still in the list for that, but it won't be part of the final v1.8.0.",
+          "Some apps never tell the earbuds that they are playing. Then the other device is not paused, and pressing play may not bring the sound back.",
+        ],
+      },
+      {
+        title: "Three devices at once",
+        items: [
+          "The earbuds hold three devices at the same time. When a fourth one connects, they disconnect another, often the Apple TV. It is the same with the official firmware. If a device keeps dropping out, turn off Bluetooth on one of the others, for example on an Apple Watch.",
+        ],
+      },
+      {
+        title: "If the iPhone treats them as ordinary earbuds",
+        items: [
+          "The iPhone may still remember them from before the update. Tap Forget This Device in its Bluetooth settings, put both earbuds in the case, close the lid for 10 seconds, open it next to the unlocked iPhone and pair them again.",
+        ],
+      },
+      {
+        title: "Please check",
+        items: [
+          "Both earbuds show ULTRA.v1.8T9 in Studio after the update. Then put them in the case for 10 seconds and take them out again.",
+          "The iPhone still connects, and shows model and serial number under Settings, Bluetooth, (i).",
+          "Keep Studio connected for the next four checks, then press Send your result. The log comes with it.",
+          "Play something on the iPhone, then on a PC or Mac. The iPhone pauses. Now press play on the iPhone while the other one still plays. Does its sound come at once, and does the other device pause?",
+          "The same the other way round.",
+          "Music on the Mac, then start music on the iPhone. Then let the Mac play something short, for about 3 seconds. Does the iPhone go on afterwards, and does the Mac's old music stay quiet?",
+          "Start something on both in turn, five times quickly. Then a call on the device that waits. The ringing and the call must be there at once.",
+          "Recording: record 10 seconds in Voice Memos and a voice message in Messages. Is your voice there from the first second?",
+          "Apple TV, if you have one: set its volume low first, play something, then change the volume. Does the sound follow, and does it stay there when something new starts?",
+          "With only one device: do music, calls, noise cancelling and swipes work as before for a whole day?",
+        ],
+      },
+      {
+        title: "Stop and go back to v1.7.0 if",
+        items: [
+          "an earbud restarts or doesn't start, anything plays louder than before, an Apple TV goes silent, the music jumps to the other device by itself, it stays silent although the phone plays, a call comes late or loses the microphone, or a device no longer connects.",
+        ],
+      },
+    ],
+  },
   "s865-865.10-ultra-v180t6-tester": {
     notes:
       "Test build of the next ULTRA, made from v1.7.0 above. Sounds and noise cancelling are the same. New: the volume should follow on an Apple TV and stay where you set it, Voice Memos and Messages should record from the first second, in call quality, earbuds that show no model or serial number on the iPhone because Apple mode is off switch it on by themselves, an iPhone and a Mac can connect at the same moment, and Conversation Awareness stays in step between Studio and the iPhone. Flashing resets the earbuds' name and settings to defaults; pairing stays. It replaces Test 5. To go back, flash ULTRA v1.7.0 or the official firmware.",
@@ -553,7 +695,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
   },
   "s865-865.10-ultra-v180t7-tester": {
     notes:
-      "Test build of the next ULTRA: v1.8.0 Test 6 plus one change. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. Two owners of a Pro 2 V5.3 TB tried the same change. Most short sounds no longer pause the iPhone, but in 1 or 2 of 10 cases there is a short gap, and after a longer sound a Mac can go on with its own music. That is why this change will not be part of the final v1.8.0. If you don't have two devices connected at once, take Test 6 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 6, ULTRA v1.7.0 or the official firmware.",
+      "Test build of the next ULTRA: v1.8.0 Test 6 plus one change. A short sound on a second device, such as a message on the Mac, should no longer pause the music on your iPhone. For that, every sound from another device waits up to about 1.8 seconds while music plays. Two owners of a Pro 2 V5.3 TB tried the same change. Most short sounds no longer pause the iPhone, but in 1 or 2 of 10 cases there is a short gap, and after a longer sound a Mac can go on with its own music. That is why this change will not be part of the final v1.8.0. Test 9 is newer and has two fixes this one doesn't have, but it doesn't let short sounds wait. If you don't need that, take Test 9 instead. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 9, ULTRA v1.7.0 or the official firmware.",
     features: [
       "Everything in ULTRA v1.8.0 Test 6",
       "Music mostly plays on when another device makes a short sound",

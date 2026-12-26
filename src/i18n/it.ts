@@ -2177,6 +2177,8 @@ export const IT: Dictionary = {
   "fw.benefit.recordsAtOnce": "Memo Vocali e Messaggi dovrebbero registrare dal primo secondo",
   "fw.benefit.musicPlaysOn":
     "La tua musica dovrebbe continuare quando un altro dispositivo emette un suono breve",
+  "fw.benefit.playTakesOver":
+    "Quando premi play dovresti sentire subito l’audio, anche se sta suonando un altro dispositivo",
   "fw.benefit.iosPairing": "Corregge l’abbinamento e la riproduzione con iOS 27",
   "fw.benefit.newerIphonesTest": "Dovrebbe permettere l’abbinamento agli iPhone con iOS 26 e 27",
   "fw.benefit.previousUltra": "La versione ULTRA precedente, se vuoi tornare indietro",

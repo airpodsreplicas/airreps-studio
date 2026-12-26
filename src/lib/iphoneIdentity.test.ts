@@ -923,7 +923,7 @@ describe("Pro 2 V5.3 TB (S705)", () => {
   it("writes nothing unless both buds say that they run ULTRA v1.7.0", async () => {
     expect(isS705RepairableUltra(V170, V170)).toBe(true);
     // Test builds made from it load the records with the same code.
-    for (const t of ["V310.1.705.59.ULTRA.v1.7T1", "V310.1.705.59.ULTRA.v1.8T1", "V310.1.705.59.ULTRA.v1.8T2", "V310.1.705.59.ULTRA.v1.8T4", "V310.1.705.59.ULTRA.v1.8T5", "V310.1.705.59.ULTRA.v1.8T6"]) {
+    for (const t of ["V310.1.705.59.ULTRA.v1.7T1", "V310.1.705.59.ULTRA.v1.8T1", "V310.1.705.59.ULTRA.v1.8T2", "V310.1.705.59.ULTRA.v1.8T4", "V310.1.705.59.ULTRA.v1.8T5", "V310.1.705.59.ULTRA.v1.8T6", "V310.1.705.59.ULTRA.v1.8T9"]) {
       expect(isS705RepairableUltra(t, t), t).toBe(true);
       expect(canRepairAppleModeOn("S705", t), t).toBe(true);
       expect(identityRules("S705", t).fillsGaps, t).toBe(true);
