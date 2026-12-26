@@ -3607,6 +3607,9 @@ export const ES: Dictionary = {
   "help.q.case": "¿Cómo desactivo los sonidos del estuche?",
   "help.q.caseA":
     "Conéctalos y abre “Controles”. Si tus auriculares permiten que Studio desactive los sonidos del estuche, el interruptor está ahí. No todos los modelos lo permiten.",
+  "help.q.name": "¿Cómo cambio el nombre de mis auriculares?",
+  "help.q.nameA":
+    "Conéctalos, abre “Dispositivo” y elige “Nombre”. En los auriculares Bluetrum, Studio no puede cambiarlo. Ponles un nombre en tu teléfono: en el iPhone, en Ajustes → Bluetooth, toca la i junto a los auriculares y después “Nombre”. En Android, abre los ajustes de Bluetooth y toca el engranaje junto a ellos. Solo ese teléfono lo muestra.",
   "help.q.side": "Un lado suena bajo, u oigo un siseo. ¿Es un defecto?",
   "help.q.sideA":
     "Puede ser suciedad, un ajuste o un defecto. Studio te ayuda a averiguar cuál de las tres cosas es.",

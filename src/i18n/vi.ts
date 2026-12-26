@@ -3504,6 +3504,9 @@ export const VI: Dictionary = {
   "help.q.case": "Làm sao để tắt âm thanh hộp sạc?",
   "help.q.caseA":
     "Kết nối tai nghe và mở “Điều khiển”. Nếu tai nghe của bạn cho phép Studio tắt âm thanh hộp sạc thì công tắc nằm ở đó. Không phải mẫu nào cũng có.",
+  "help.q.name": "Làm sao để đổi tên tai nghe?",
+  "help.q.nameA":
+    "Kết nối tai nghe, mở “Thiết bị” rồi chọn “Tên”. Với tai nghe Bluetrum, Studio không đổi được tên. Hãy đặt tên trên điện thoại: trên iPhone, vào Cài đặt → Bluetooth, chạm vào chữ i bên cạnh tai nghe rồi chọn “Tên”. Trên Android, mở cài đặt Bluetooth và chạm vào biểu tượng bánh răng bên cạnh tai nghe. Chỉ điện thoại đó hiển thị tên này.",
   "help.q.side": "Một bên nghe nhỏ, hoặc tôi nghe thấy tiếng xì. Đó có phải là lỗi không?",
   "help.q.sideA":
     "Có thể là do bụi bẩn, do cài đặt hoặc do lỗi. Studio giúp bạn tìm ra nguyên nhân.",

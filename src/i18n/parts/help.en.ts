@@ -287,6 +287,9 @@ export const HELP_EN = {
   "help.q.case": "How do I turn off the sounds of the case?",
   "help.q.caseA":
     "Connect them and open “Controls”. If your earbuds let Studio turn the case sounds off, the switch is there. Not every model does.",
+  "help.q.name": "How do I change the name of my earbuds?",
+  "help.q.nameA":
+    "Connect them, open “Device” and choose “Name”. For Bluetrum earbuds Studio can’t change it. Give those a name on your phone: on the iPhone under Settings → Bluetooth, tap the i next to the earbuds, then “Name”. On Android, open the Bluetooth settings and tap the gear next to them. Only that phone shows it.",
   "help.q.side": "One side is quiet, or I hear hiss. Is that a defect?",
   "help.q.sideA":
     "It can be dirt, a setting or a defect. Studio helps you find out which one it is.",

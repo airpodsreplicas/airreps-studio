@@ -3607,6 +3607,9 @@ export const IT: Dictionary = {
   "help.q.case": "Come disattivo i suoni della custodia?",
   "help.q.caseA":
     "Connetti gli auricolari e apri “Comandi”. Se i tuoi auricolari permettono a Studio di disattivare i suoni della custodia, l’interruttore è lì. Non tutti i modelli lo permettono.",
+  "help.q.name": "Come cambio il nome dei miei auricolari?",
+  "help.q.nameA":
+    "Connettili, apri “Dispositivo” e scegli “Nome”. Sugli auricolari Bluetrum Studio non può cambiarlo. Dai loro un nome sul telefono: sull’iPhone vai in Impostazioni → Bluetooth, tocca la i accanto agli auricolari e poi “Nome”. Su Android apri le impostazioni Bluetooth e tocca l’ingranaggio accanto agli auricolari. Lo mostra solo quel telefono.",
   "help.q.side": "Un lato si sente piano, o sento un fruscio. È un difetto?",
   "help.q.sideA":
     "Può trattarsi di sporco, di un’impostazione o di un difetto. Studio ti aiuta a scoprire quale dei tre.",
