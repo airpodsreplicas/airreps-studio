@@ -37,6 +37,8 @@ import {
 import { type Said, StudioError, say } from "./say";
 import type { MessageKey } from "../i18n/en";
 import type { TextParams } from "../i18n/format";
+import { isOurDamage } from "../s52test/damage";
+import { S52_TEST } from "../s52test/enabled";
 
 const PAGE = 0x100;
 const SECTOR = 0x1000;
@@ -579,6 +581,17 @@ async function inspectPair(
   return { earbuds, refusal, complete: !oneForBoth && earbuds.every((e) => e.found === "present") };
 }
 
+/**
+ * Only for the S52 volunteers: chimes that their test version has damaged are not a set of
+ * somebody else, once `src/s52test/damage.ts` has proven it. Everything else stays refused.
+ */
+export function withOurDamage(race: RaceClient, check: SoundCheck): SoundCheck {
+  const { refusal } = check;
+  const earbuds = check.earbuds.map((e) => (S52_TEST && isOurDamage(race, e) ? { ...e, found: "damaged" as const } : e));
+  if (refusal?.text.key !== "sounds.refuse.other") return { ...check, earbuds };
+  return { ...check, earbuds, refusal: earbuds.map(whyNot).find((r) => r !== null) ?? null };
+}
+
 export interface SoundOptions {
   signal?: AbortSignal;
   onProgress?: (p: FotaProgress) => void;
@@ -679,7 +692,8 @@ export async function restoreSounds(
   report(progress("preflight", 1, say("sounds.checking")));
   const pair = await openPair(race, signal);
   // Always checked here again: the answer that led to this repair can be from another pair.
-  const before = await inspectPair(pair, image);
+  let before = await inspectPair(pair, image);
+  if (S52_TEST) before = withOurDamage(race, before);
   if (before.complete) return { alreadyThere: true, before };
   if (before.refusal) throw before.refusal;
 

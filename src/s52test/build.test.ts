@@ -8,9 +8,9 @@ const files = fs
 const code = (file: string) => fs.readFileSync(`src/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "");
 
 describe("the S52 test and the rest of Studio", () => {
-  it("meet in three places, all of them behind the switch", () => {
+  it("meet in four places, all of them behind the switch", () => {
     const users = files.filter((f) => /from "[^"]*s52test\//.test(code(f)));
-    expect(users.sort()).toEqual(["App.tsx", "lib/fota.ts", "navigation.ts"]);
+    expect(users.sort()).toEqual(["App.tsx", "lib/fota.ts", "lib/soundRestore.ts", "navigation.ts"]);
     for (const file of users) {
       const text = code(file);
       const names = [...text.matchAll(/import \{([^}]*)\} from "[^"]*s52test\/(?!enabled)[^"]*"/g)].flatMap((m) =>
