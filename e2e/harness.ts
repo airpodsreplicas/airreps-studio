@@ -8,7 +8,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
  * request to another host blocked. `CHROMIUM_PATH` picks a browser; `E2E_BASE` an app that
  * is already being served.
  */
-export type Demo = "tb" | "505" | "huilian" | "hr" | "bluetrum" | "huilian-presets-only" | "705.59-ultra";
+export type Demo = "tb" | "505" | "huilian" | "hr" | "bluetrum" | "huilian-presets-only" | "705.59-ultra" | "705.59-t8";
 
 export interface OpenOptions {
   demo?: Demo;

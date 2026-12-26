@@ -633,6 +633,20 @@ describe("collectDiagnostics: addresses the app was told about", () => {
     expect(diagnostics.log.at(-1)?.hex).toBe("055b0900002101xxxxxxxxxx66");
   });
 
+  it("leaves the lines that test firmware writes for the log as they are", () => {
+    const log = new SessionLog();
+    const lines = [
+      "055b0e0000210d40014c0010700c027a0101",
+      "055b100000210d4201021a045d012b0100013c02",
+      // How nods are corrected (v1.8T8 for S705): side, formula, right, left, calm, movements.
+      "055b0c0000210d430101010fdd08d600",
+    ];
+    lines.forEach((hex, i) => log.packet({ ts: NOW + i, dir: "rx", cmd: 0x2100, hex, proto: "race" }));
+    const { diagnostics } = collectDiagnostics(input({ log }));
+    expect(diagnostics.log.map((e) => e.hex)).toEqual(lines);
+    expect(diagnostics.redaction.masked).toBe(0);
+  });
+
   it("cannot recognise raw address bytes it was never told about (documented limit)", () => {
     // Six arbitrary bytes are indistinguishable from payload. The protocol rules
     // (identity NVKEYs, the 0x0Cxx Bluetooth block, Huilian/HR identity commands)

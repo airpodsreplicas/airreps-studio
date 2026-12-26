@@ -8,6 +8,7 @@ export function demoProfileAfter(run: Pick<FlashRun, "build" | "link" | "failure
   // Broken off before it was installed: the old version still runs.
   if (run.failure && !run.failure.maybe) return before;
   if (!run.build.name.startsWith("ULTRA") || run.build.soundsOnly) return before;
+  if (run.build.entryId === "s705-705.59-ultra-v180t8-tester") return "705.59-t8";
   if (before.startsWith("705.59")) return "705.59-ultra";
   return before.startsWith("865.") ? "865.10-ultra" : before;
 }

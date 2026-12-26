@@ -8,6 +8,7 @@ import {
   STOCK_CHIME_VOLUME_RAW,
 } from "../dspControls";
 import { COMMUNITY_FIRMWARES } from "../models";
+import { NOD_SETTING_ID } from "../nodCorrection";
 import { getPeqNvkeyMap, groupToPresetIndex, parsePeqGroups, presetIndexToGroup } from "../peq";
 import {
   AWS_PEER_TYPE,
@@ -30,6 +31,7 @@ export type DemoFirmwareProfile =
   | "865.10-arcade"
   | "705.59"
   | "705.59-ultra"
+  | "705.59-t8"
   | "505.190";
 
 /**
@@ -137,6 +139,13 @@ export class DemoTransport implements ByteTransport {
     rang: Array<"agent" | "partner">;
   }> = [];
   /**
+   * ULTRA v1.8T8 for S705 (`nodCorrection.ts`), modelled on its source: the angles in degrees and
+   * `side` (0 left, 1 right), the earbud that answers. All of it is lost with the connection.
+   */
+  readonly nod = { upright: 0, right: 0, left: 0, side: 1 };
+  /** Test hook: head movements sent between two commands. 0: the iPhone does not ask for any. */
+  headMovements = 214;
+  /**
    * Test hook for RACE 0x0431 behavior:
    * - `"ok"`: normal SHA-256 responses
    * - `"error"`: return non-zero 0x5B status without an indication
@@ -207,6 +216,21 @@ export class DemoTransport implements ByteTransport {
     return index < count;
   }
 
+  /** Whether `value` is one of the nod commands. Then the report goes out, in front of the usual answer. */
+  private nodCommand(value: number): boolean {
+    const step = value & 0x1f;
+    if (value < 0x40 || value > 0xc0 || step > 24) return false;
+    const { nod } = this;
+    const angle = nod.side === 0 ? nod.left : nod.right;
+    const changed = nod.upright || angle ? this.headMovements : 0;
+    const calm = nod.upright && this.headMovements ? 8 : 0;
+    if (value < 0x80) nod[value < 0x60 ? "right" : "left"] = (step - 12) * 5;
+    else if (value <= 0x81) nod.upright = step;
+    const report = [0x0d, 0x43, 0x01, nod.side, nod.upright, nod.right, nod.left, calm, changed, changed >> 8];
+    this.emit(buildRaceFrame(RACE_CMD.YFY_VENDOR, new Uint8Array(report), RACE_TYPE_RESPONSE));
+    return true;
+  }
+
   private sector(role: 0 | 1, addr: number): Uint8Array {
     const base = addr - (addr % 4096);
     let sec = this.flash[role].get(base);
@@ -222,7 +246,7 @@ export class DemoTransport implements ByteTransport {
   constructor(profile: DemoFirmwareProfile = "865.8") {
     this.profile = profile;
     const isS505 = profile === "505.190";
-    const isS705 = profile === "705.59" || profile === "705.59-ultra";
+    const isS705 = profile.startsWith("705.59");
     const model = isS505 ? "AirPods Pro 2 V5.2 TB" : isS705 ? "AirPods Pro 2 V5.3 TB" : "AirPods Pro 3 V7 TB";
     this.name = `${model} (Demo · ${profile})`;
     if (isS505) this.nvkeys.set(0x1002, new TextEncoder().encode("AB1562AE\0"));
@@ -251,7 +275,9 @@ export class DemoTransport implements ByteTransport {
               ? "V310.1.705.59"
               : profile === "705.59-ultra"
                 ? "V310.1.705.59.ULTRA"
-                : "V310.1.865.10";
+                : profile === "705.59-t8"
+                  ? "V310.1.705.59.ULTRA.v1.8T8"
+                  : "V310.1.865.10";
     this.nvkeys.set(0xfc06, enc.encode(fwTag));
     const defaultName = isS705 || isS505 ? "AirPods Pro" : "AirPods Pro 3";
     this.nvkeys.set(0xf203, enc.encode(defaultName));
@@ -273,6 +299,7 @@ export class DemoTransport implements ByteTransport {
       "865.10-arcade": "s865-865.10-arcade",
       "705.59": "s705-705.59-official",
       "705.59-ultra": "s705-705.59-ultra",
+      "705.59-t8": "s705-705.59-ultra-v180t8-tester",
     };
     const entryId = catalogIdByProfile[profile];
     if (entryId) {
@@ -355,8 +382,9 @@ export class DemoTransport implements ByteTransport {
       } else if (sub === 0x0f && payload.length >= 6) {
         const id = payload[1];
         const val = payload[4];
+        const nod = this.profile === "705.59-t8" && id === NOD_SETTING_ID && this.nodCommand(val);
         // Simulate unpatched 865.10 ignoring popup flag writes!
-        const ignored = this.profile === "865.10" && id === 3;
+        const ignored = nod || (this.profile === "865.10" && id === 3);
         if (!ignored && id > 0 && id < this.settings.length) {
           if (id === 10) {
             this.playPreset(val & 0x0f);

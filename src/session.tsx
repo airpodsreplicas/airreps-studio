@@ -28,6 +28,7 @@ import type { RestartNote } from "./connect/restart";
 import { useConnection } from "./connect/useConnection";
 import { MAIN_TAB_IDS, TAB_IDS, useNavigation, type TabId } from "./navigation";
 import { useI18n } from "./i18n";
+import { isNodTestBuild } from "./lib/nodCorrection";
 import { hasUpdateRecords } from "./lib/updateRecords";
 import { reportLog } from "./report/sessionLog";
 
@@ -47,7 +48,8 @@ export type DemoProfile =
  * without exposing a demo button in the UI.
  * Supports `?demo=tb`, `?demo=huilian`, `?demo=huilian-presets-only` (a Huilian model
  * without custom EQ), `?demo=hr`, `?demo=1`, `?demo=865.10`, `?demo=865.10-patched`,
- * `?demo=865.10-ultra`, `?demo=705.59-ultra`, `?demo=505` (AB1562), or bare `?demo`.
+ * `?demo=865.10-ultra`, `?demo=705.59-ultra`, `?demo=705.59-t8` (corrects nods),
+ * `?demo=505` (AB1562), or bare `?demo`.
  */
 export function parseDemoQuery(search: string): DemoProfile | null {
   const raw = new URLSearchParams(search).get("demo");
@@ -83,6 +85,7 @@ export function parseDemoQuery(search: string): DemoProfile | null {
   if (v === "865.10-arcade" || v === "arcade") return "865.10-arcade";
   if (v === "705.59") return "705.59";
   if (v === "705.59-ultra") return "705.59-ultra";
+  if (v === "705.59-t8") return "705.59-t8";
   if (v === "505" || v === "505.190") return "505.190";
   return "865.8";
 }
@@ -316,6 +319,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Without it, what an update reset is settled when the page that offers it opens.
     void import("./lib/afterUpdate").then((m) => m.lookAfterUpdate(connected)).catch(() => {});
   }, [sessionId]);
+
+  useEffect(() => {
+    const connected = sessionRef.current;
+    // One test build forgets in the case how it corrects nods. Nobody else loads this.
+    if (connected?.chipset !== "yfy" || !isNodTestBuild(connected.info.firmwareVersion)) return;
+    void import("./device/lab/nodStore").then((m) => (isFotaLocked() ? undefined : m.restoreNod(connected))).catch(() => {});
+  }, [sessionId, isFotaLocked]);
 
   const dismissToast = useCallback((id: number) => {
     setToasts((ts) => ts.filter((t) => t.id !== id));
