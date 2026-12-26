@@ -3,6 +3,7 @@ import type { Locator, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildDemoBluetrumFot, buildDemoFotaPackage } from "../src/demoFota";
 import { buildDemoHrFotaPackage } from "../src/lib/hrFota";
+import { SIDES, TEST_FILES } from "../src/s52/files";
 import { MESSAGES } from "../src/testing/messages";
 import "../src/testing/setup";
 import { openStudio, startBrowser, stopBrowser, type Demo, type OpenOptions } from "./harness";
@@ -502,7 +503,7 @@ describe("firmware update", () => {
     await close();
   }, TIMEOUT);
 
-  it("installs nothing on earbuds that would lose their sounds, and says why", async () => {
+  it("installs nothing on earbuds that would lose their sounds, and says why and what they can have", async () => {
     // Demo earbuds that report an S52, the maker's server, and a file made for them.
     const { page, errors, close } = await open({ ...PHONE });
     await page.route("**/assets/*.js", async (route) => {
@@ -524,7 +525,7 @@ describe("firmware update", () => {
         },
       }),
     );
-    const reason = page.getByText(/An update erases the chimes/);
+    const reason = page.getByText(MESSAGES.en["s52.offer.why"]);
     await page.goto(page.url().replace("?", "?demo=tb&"), { waitUntil: "load" });
     await page.getByText("52.29", { exact: true }).waitFor({ timeout: 20_000 });
     await reason.waitFor();
@@ -534,17 +535,32 @@ describe("firmware update", () => {
     await button(page, "Check for updates").click();
     await page.getByText("52.128", { exact: true }).waitFor();
     await reason.waitFor();
+    await page.getByText(/there is a test version under “All versions for your earbuds”/).waitFor();
     expect(await button(page, "Get this version").count()).toBe(0);
     await expectPlainScreen(page);
     await page.goBack();
 
-    await button(page, /Use my own file/).click();
-    await page.locator("main input[type=file]").setInputFiles(await fileFor("V130.6.52.128.PATCH-DEMO"));
-    await page.getByRole("heading", { level: 1, name: /^Install / }).waitFor();
-    await reason.waitFor();
-    expect(await button(page, "Install now").count()).toBe(0);
-    await button(page, "Choose another version").waitFor();
-    await expectPlainScreen(page);
+    // The one build in the list has a page of its own, which is the only way to install it.
+    await button(page, /All versions for your earbuds/).click();
+    await page.locator("main li").getByText("52.128 Test 1").first().waitFor();
+    await button(page, /^Choose 52\.128 Test 1/).click();
+    await page.getByRole("heading", { level: 1, name: MESSAGES.en["s52.title"] }).waitFor();
+    await page.goBack();
+    await page.goBack();
+
+    // Nor do its files get in any other way, or another one for these earbuds.
+    const guided = SIDES.map((side) => `public/firmware/${TEST_FILES[side].name}`);
+    for (const file of [...guided, await fileFor("V130.6.52.128.PATCH-DEMO")]) {
+      await button(page, /Use my own file/).click();
+      await page.locator("main input[type=file]").setInputFiles(file);
+      await page.getByRole("heading", { level: 1, name: /^Install / }).waitFor();
+      await reason.waitFor();
+      expect(await button(page, "Install now").count()).toBe(0);
+      await button(page, "Choose another version").waitFor();
+      await expectPlainScreen(page);
+      await page.goBack();
+      await page.goBack();
+    }
     expect(errors).toEqual([]);
     await close();
   }, TIMEOUT);

@@ -298,7 +298,8 @@ describe("iOS 26 and 27", () => {
     ["152.6.230.5", "included"],
     ["152.6.22.33", "none"],
     ["31.6.305.162", "none"],
-    ["130.6.52.29", "none"],
+    ["130.6.52.29", "test"],
+    ["130.6.52.127", "none"],
     ["A5G_BY_G23_M05_ST_007_20260122_R", "fix"],
   ])("%s: %s", async (number, verdict) => {
     const { page, close } = await openStudio({ tab: "help/iphone" });
@@ -311,7 +312,7 @@ describe("iOS 26 and 27", () => {
     const { page, close } = await openStudio({ ...PHONE, tab: "help/iphone" });
     const report = answer(page).getByRole("button", { name: "Report a problem" });
     const more = answer(page).getByRole("link", { name: "Read more on GitHub" });
-    await field(page).fill("130.6.52.29");
+    await field(page).fill("130.6.52.127");
     expect(await more.getAttribute("href")).toMatch(/\/issues\/78$/);
     expect(await report.count()).toBe(0);
     await field(page).fill("152.6.22.33");
