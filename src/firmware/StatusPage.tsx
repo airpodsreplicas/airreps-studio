@@ -22,6 +22,7 @@ import { canCheckSounds } from "../device/pages";
 import { detectHostOs } from "../lib/connectGuidance";
 import { hasNewerIosUpdate } from "../lib/maxLayout";
 import { replacementFor, type CommunityFirmwareEntry } from "../lib/models";
+import { S52Offer } from "../s52/Offer";
 import { useSession, type Session, type YfySession } from "../session";
 import type { ChimePlayer } from "../useChimePlayer";
 import { cx } from "../util";
@@ -141,6 +142,7 @@ function Recommended({
     );
   }
   if (!build) {
+    const guided = status.builds.find((b) => b.guide);
     return (
       <section className="card p-4 sm:p-6">
         <VersionPair reported={reported} channel={channel} target={null} askedLater={session.chipset === "bluetrum"} />
@@ -149,15 +151,18 @@ function Recommended({
         </h2>
         <p className="mt-1.5 text-[14px] leading-relaxed text-ink-2">
           {t(
-            updatesEraseSounds(session)
-              ? "firmware.officialWipesSounds"
-              : state !== "none"
-                ? "fw.status.chooseBody"
-                : hasMaker
-                  ? "fw.status.noneBodyMaker"
-                  : "fw.status.noneBody",
+            canCheckSounds(session)
+              ? "s52.offer.why"
+              : updatesEraseSounds(session)
+                ? "firmware.officialWipesSounds"
+                : state !== "none"
+                  ? "fw.status.chooseBody"
+                  : hasMaker
+                    ? "fw.status.noneBodyMaker"
+                    : "fw.status.noneBody",
           )}
         </p>
+        {guided && <S52Offer build={guided} noted={noted} locked={locked} onChoose={onChoose} />}
         {canCheckSounds(session) && <ChimesOffer session={session} locked={locked} />}
       </section>
     );

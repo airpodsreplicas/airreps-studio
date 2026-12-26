@@ -38,9 +38,7 @@ export const SOUNDS_EN = {
 
   "sounds.check.outlook": "Can they come back?",
   "sounds.check.outlookBody":
-    "Studio can probably put them back. This has not been tried on real earbuds yet, so Studio does not offer it here.",
-  "sounds.check.outlookSend":
-    "Send us the result. When you can try it, Studio says so under “{reports}”. If you add your GitHub name, we can also write to you there. Reports are deleted after {days} days. If there is no news by then, check again and send a new result.",
+    "Studio has the original chimes and can write them back to both earbuds. So far one owner has done this on a real pair, right after an update. It is still experimental.",
   "sounds.check.why.model":
     "These earbuds did not report the model this check is made for, so Studio did not compare their chimes.",
   "sounds.check.why.layout":

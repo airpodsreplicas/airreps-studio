@@ -1,9 +1,10 @@
+import { reportedVersion } from "../deviceView";
 import type { MessageKey } from "../i18n";
 import { extractProjectCode } from "../lib/airohaProject";
 import { isCatalogEntryCompatible, updateWipesSounds } from "../lib/fota";
 import { getBullSuperOtaLookup } from "../lib/bullSuper";
 import { projectOf, usableSerial } from "../lib/identityGuard";
-import { OFFERED_FIRMWARES, type CommunityFirmwareEntry } from "../lib/models";
+import { OFFERED_FIRMWARES, runsTesterBase, type CommunityFirmwareEntry } from "../lib/models";
 import type { Session } from "../session";
 import { modelOf } from "./builds";
 
@@ -53,7 +54,7 @@ export function fitsPair(session: Session | null, entry: CommunityFirmwareEntry)
   });
 }
 
-/** An update would erase the sounds of these earbuds for good, so Studio installs none. */
+/** An update erases the sounds of these earbuds, so the normal installer has none for them. */
 export const updatesEraseSounds = (session: Session | null): boolean => updateWipesSounds(pairFacts(session).project);
 
 /**
@@ -67,5 +68,11 @@ export function resetsText(session: Session): MessageKey | null {
 }
 
 export function buildsForPair(session: Session | null): CommunityFirmwareEntry[] {
-  return session && !updatesEraseSounds(session) ? OFFERED_FIRMWARES.filter((b) => fitsPair(session, b)) : [];
+  if (!session) return [];
+  const erases = updatesEraseSounds(session);
+  return OFFERED_FIRMWARES.filter((b) => {
+    if (!fitsPair(session, b)) return false;
+    // A build with a page of its own is for these very versions, and nothing leads there from others.
+    return b.guide ? runsTesterBase(b, reportedVersion(session)) : !erases;
+  });
 }

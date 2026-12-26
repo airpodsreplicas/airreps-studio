@@ -1,6 +1,6 @@
 /**
- * Asks the earbuds whether they still have the sounds they play themselves. It only reads: the
- * way to put sounds back (`restoreSounds`) was never tried on real earbuds and is not used here.
+ * Asks the earbuds whether they still have the sounds they play themselves. It only reads:
+ * putting them back is the work of the guided page for these earbuds, in `src/s52`.
  *
  * It takes a while, so it goes on when the owner looks at another page, and its answer is kept
  * for the connection.
@@ -53,7 +53,7 @@ export const isRunning = (check: ChimeCheck | null): check is Running =>
 
 export const errorKey = (error: unknown) => (error instanceof StudioError ? error.text.key : null);
 
-/** For logs and reports. What the engine says to the owner is about a repair, which nobody tried. */
+/** For logs and reports. What the engine says to the owner is about a repair, and this is a check. */
 export const errorNote = (error: unknown) =>
   error instanceof SoundRestoreError ? error.reason : String(error);
 
@@ -62,17 +62,17 @@ export const lostItsLink = (check: ChimeCheck) =>
   check.state === "failed" && errorKey(check.error) === "sounds.err.linkDropped";
 
 /** The check of this connection, or null when nobody asked for one yet. */
+export const chimeCheckOf = (session: Session): ChimeCheck | null =>
+  current && (current.sessionId === session.id || lostItsLink(current.check)) ? current.check : null;
+
+export function onChimeCheck(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function useChimeCheck(session: Session): ChimeCheck | null {
-  const get = () =>
-    current && (current.sessionId === session.id || lostItsLink(current.check)) ? current.check : null;
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    get,
-    get,
-  );
+  const get = () => chimeCheckOf(session);
+  return useSyncExternalStore(onChimeCheck, get, get);
 }
 
 /** Resolves with the answer, or with null when it was stopped or another check took over. */
@@ -117,4 +117,10 @@ export function stopChimeCheck(): void {
   if (!current || !isRunning(current.check)) return;
   current.stop.abort();
   set({ ...current, check: { state: "stopped" } });
+}
+
+/** Before something is written to the earbuds: what was read until then no longer holds. */
+export function forgetChimeCheck(): void {
+  current?.stop.abort();
+  set(null);
 }

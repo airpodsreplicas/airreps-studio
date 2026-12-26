@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   CircleHelp,
   Headphones,
   RotateCcw,
@@ -19,6 +20,8 @@ import { soundCheckLines } from "../../lib/soundRestore";
 import { currentPlace } from "../../navigation";
 import { ReportThisButton } from "../../report/ReportButtons";
 import { openReport } from "../../report/store";
+import { S52_PLACE } from "../../s52/place";
+import { S52Pointer } from "../../s52/Pointer";
 import { useSession, type YfySession } from "../../session";
 import {
   errorKey,
@@ -32,7 +35,7 @@ import {
   type Ended,
 } from "./check";
 import { Outcome, Result, SentNote } from "./Result";
-import { allFine, titleOf, worthAnotherTry } from "./verdict";
+import { allFine, canComeBack, titleOf, worthAnotherTry } from "./verdict";
 
 /** The engine's own texts for these speak of a repair that was cut off. */
 const FAILED: Partial<Record<MessageKey, MessageKey>> = {
@@ -175,6 +178,16 @@ export function ChimesPage({ session }: { session: YfySession }) {
         <Button key="next" icon={SlidersHorizontal} disabled={fotaLock} onClick={openVolume}>
           {t("common.openControls")}
         </Button>
+      ) : canComeBack(result) ? (
+        <Button
+          key="next"
+          variant="primary"
+          icon={AudioLines}
+          disabled={fotaLock}
+          onClick={() => setTab(S52_PLACE.tab, S52_PLACE.section)}
+        >
+          {t("s52.steps.chimes")}
+        </Button>
       ) : (
         // Sounds that are all there ask for nothing, but some owners still hear none.
         <SendButton key="next" check={check} title={titleOf(result)} primary={!fine && !toRun} />
@@ -200,6 +213,7 @@ export function ChimesPage({ session }: { session: YfySession }) {
   const nextIsLast = toRun || Boolean(ended?.sentAs);
   return (
     <DoubleTapGuard screen={running ? "running" : (check?.state ?? "new")}>
+      <S52Pointer />
       <section className="card grid gap-5 p-5 sm:p-7">
         <div aria-live="polite" className="grid gap-5">
           {content}

@@ -599,6 +599,38 @@ describe("Lab", () => {
     await close();
   });
 
+  it("corrects nods on the one test build that can, and nowhere else", async () => {
+    for (const width of [320, 1280]) {
+      const phone = width < 700;
+      const { page, errors, close } = await openStudio({ demo: "705.59-t8", tab: "lab", width, height: 800, touch: phone, locale: "ru-RU" });
+      const status = page.locator("[data-nod-status]");
+      const says = (what: string) => expect.poll(() => status.getAttribute("data-nod-status"), until).toBe(what);
+      const angle = (side: "left" | "right") => page.locator(`[data-nod=${side}]`);
+      await says("allOff");
+      await page.locator("[data-nod=right]").getByRole("slider").focus();
+      for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+      await says("now");
+      expect(await angle("right").locator("output").innerText()).toBe("+15°");
+      expect(await angle("right").innerText()).toMatch(/12:30.+6:30/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+      // Demo earbuds come out of the case with nothing. Studio sends the angle again by itself.
+      await page.reload();
+      await says("now");
+      expect(await angle("right").locator("output").innerText()).toBe("+15°");
+      await page.getByRole("button", { name: "Спросить наушники", exact: true }).click();
+      await says("works");
+      await page.getByRole("button", { name: "Выключить всё", exact: true }).click();
+      await says("allOff");
+      expect(errors).toEqual([]);
+      await close();
+    }
+    const { page, close } = await openStudio({ demo: "705.59-ultra", tab: "lab" });
+    await page.getByText(EN["lab.nvkeyTitle"], { exact: true }).waitFor();
+    expect(await page.locator("[data-nod-status]").count()).toBe(0);
+    await close();
+  });
+
   it("asks on the Back button of the browser too", async () => {
     const { page, close } = await openStudio({ demo: "tb", tab: "identity" });
     await page.getByRole("navigation", { name: EN["device.listAria"] }).getByText(EN["tabs.lab"], { exact: true }).click();

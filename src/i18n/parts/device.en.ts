@@ -556,6 +556,35 @@ export const DEVICE_EN = {
   "check.card.footerDemo": "Demo data, no real earbuds · {date}",
 
   // Advanced Lab
+  "lab.nod.title": "Head gestures test",
+  "lab.nod.intro":
+    "For people whose iPhone doesn’t recognise their nods. Test one earbud at a time and leave the other in the case.",
+  "lab.nod.upright": "Upright correction",
+  "lab.nod.uprightHelp":
+    "The earbuds find out how they sit in your ear and correct the movement themselves. Try this first.",
+  "lab.nod.angle": "Angle for each earbud",
+  "lab.nod.angleHelp":
+    "Imagine a clock in front of your face. Along which line does a nod work today? 12:30 to 6:30 is +15°, 10:30 to 4:30 is −45°.",
+  "lab.nod.line": "{from} to {to}",
+  "lab.nod.toZero": "Set to 0°",
+  "lab.nod.forgets": "The earbuds forget this in the case.",
+  "lab.nod.kept": "Studio keeps it in this browser and sends it again when this pair connects.",
+  "lab.nod.swap": "After you change the earbud, press “{button}”.",
+  "lab.nod.says": "What the earbuds say",
+  "lab.nod.answers": "Answered by",
+  "lab.nod.uprightWorks": "On and working",
+  "lab.nod.uprightWaits": "On, but not working yet",
+  "lab.nod.none": "The earbuds haven’t answered yet.",
+  "lab.nod.others": "The earbuds have other values than you set here. Press “{button}”.",
+  "lab.nod.allOff": "Everything is off. The iPhone gets your head movement unchanged.",
+  "lab.nod.now":
+    "Now let your iPhone ring, or open the head gestures there in the settings of the earbuds. Nod a few times, then press “{button}”.",
+  "lab.nod.works": "It is working. Movements corrected: {n}.",
+  "lab.nod.nothing":
+    "Nothing corrected yet. The earbuds only send head movement while the iPhone asks for it, for example while it rings.",
+  "lab.nod.wrongSide": "Nothing is corrected now, because the earbud that answers has an angle of 0°.",
+  "lab.nod.ask": "Ask the earbuds",
+  "lab.nod.off": "Everything off",
   "lab.tool.firmware": "Firmware",
   "lab.tool.values": "NVKEY",
   "lab.tool.packets": "Packets",

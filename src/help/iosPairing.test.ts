@@ -36,8 +36,10 @@ describe("iosVerdict", () => {
     ["V310.1.865.10", "fine"],
     ["31.6.82.8", "fine"],
     ["31.6.305.162", "none"],
-    // The V5.2 TB on the other board: iOS 27 refuses it, and nothing can be installed (#78).
-    ["130.6.52.29", "none"],
+    // The V5.2 TB on the other board: iOS 27 refuses it, and two of its versions have a test build (#78).
+    ["130.6.52.29", "test s52-52.128-ios27-tester"],
+    ["130.6.52.128", "test s52-52.128-ios27-tester"],
+    ["130.6.52.127", "none"],
     ["31.6.505.190", "fine"],
     ["S505", "fine"],
     ["31.6.999.1", "none"],
@@ -45,11 +47,11 @@ describe("iosVerdict", () => {
   ])("%s: %s", (text, expected) => expect(short(verdict(text))).toBe(expected));
 
   it("names the issue of the boards where the problem is known, and of no other", () => {
-    for (const number of ["130.6.52.29", "S52", "31.6.230.4", "31.6.400.5", "31.6.410.5"]) {
+    for (const number of ["130.6.52.127", "S52", "31.6.230.4", "31.6.400.5", "31.6.410.5"]) {
       expect(verdict(number), number).toEqual({ kind: "none", issue: 78 });
     }
     // A connected pair whose model Studio doesn't know.
-    const d = decodeFirmwareText("130.6.52.29");
+    const d = decodeFirmwareText("130.6.52.127");
     if (d.kind !== "pair") throw new Error("no pair");
     expect(iosVerdict({ ...d.subject, models: [] })).toEqual({ kind: "none", issue: 78 });
     for (const number of ["152.6.22.33", "31.6.305.162", "31.6.999.1"]) expect(verdict(number), number).toEqual({ kind: "none" });
@@ -74,7 +76,7 @@ describe("iosVerdict", () => {
       if (m.category === "max" || m.chipset === "airoha-hr" || m.id === "pro2-v52-tb") continue;
       expect(iosVerdict(subjectOfModel(m)).kind, m.id).toBe("fine");
     }
-    // Two boards, one of them refused by iOS 27, and no build to pick a number for.
+    // Two boards, one of them refused by iOS 27. Its number is typed in, not picked from a list.
     const v52 = SUPPORTED_MODELS.find((m) => m.id === "pro2-v52-tb")!;
     expect(iosVerdict(subjectOfModel(v52))).toEqual({ kind: "depends", boards: [] });
   });

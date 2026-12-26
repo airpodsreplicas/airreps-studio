@@ -160,6 +160,57 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
       },
     ],
   },
+  "s705-705.59-ultra-v180t8-tester": {
+    notes:
+      "Test build only for people whose iPhone doesn't recognise their nods. If nodding works for you, take Test 9 instead. It is Test 5, which runs on the earbuds of two owners, plus a correction for nods and shakes that you switch on and set in Studio. Until you do, everything is as in Test 5. It does not have the two fixes of Test 9 for two devices at once, and it is not a candidate for the final v1.8.0. Nobody has run it on real earbuds yet. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash v1.8.0 Test 9, ULTRA v1.7.0 or the official firmware.",
+    features: [
+      "Everything in ULTRA v1.8.0 Test 5",
+      "Lets you correct nods that your iPhone doesn't recognise (untested)",
+    ],
+    releaseNotes: [
+      {
+        title: "What is new",
+        items: [
+          "On some pairs a straight nod is not recognised, but a slanted one is, and each earbud needs a different slant. This build can turn the head movement that the earbuds send to the iPhone, so that a straight nod should count.",
+          "Upright correction: the earbuds work out for themselves how they sit, also when you turn the stem forward. You set nothing.",
+          "An angle for each earbud, from -60 to +60 degrees in steps of 5. It is the direction in which a nod works today: with a clock in front of your face, 12:30 to 6:30 is +15, and 10:30 to 4:30 is -45.",
+          "Everything is off until you switch it on in Studio, under Device, Advanced Lab, Head gestures test. The earbuds forget it in the case. Studio remembers it and sends it again when they connect.",
+        ],
+      },
+      {
+        title: "What nobody knows yet",
+        items: [
+          "How the iPhone reads the movement. If the upright correction fixes one earbud but not the other, the angle is the better way.",
+          "Whether plus and minus are the right way round. If an angle makes it worse, try the same number with the other sign once.",
+        ],
+      },
+      {
+        title: "From Test 5, confirmed by owners",
+        items: [
+          "The earbuds follow the volume of an Apple TV and remember it. While they don't know it yet, also after a night in the case, an Apple TV starts at about half.",
+          "On the iPhone, Messages, Voice Memos and Notes record from the first second, in call quality. If dictation on the iPhone's keyboard writes nothing, forget the earbuds on the iPhone and pair them again.",
+          "Apple mode switches itself on once if that is why the iPhone shows no model or serial number, and an iPhone and a Mac can connect at the same moment.",
+        ],
+      },
+      {
+        title: "Please check",
+        items: [
+          "Both earbuds show ULTRA.v1.8T8 in Studio after the update. Then put them in the case for 10 seconds and take them out again.",
+          "Test one earbud at a time and leave the other in the case. On the iPhone, open Head Gestures in the settings of the earbuds, or let someone call you. In Studio, open Device, Advanced Lab.",
+          "First the upright correction: switch it on, then nod and shake ten times each, straight and gently. Then the same with the stem turned forward.",
+          "Change to the other earbud, press Send again, and do the same. If both work now, you are done.",
+          "If not, switch the upright correction off and set the angles. Good values to start with are +15 on the right and -35 on the left. Then try 10 degrees more and 10 less.",
+          "At the end press Ask the earbuds, then Send your result. Say what worked on which side: how many of ten nods and of ten shakes. The log comes with it.",
+        ],
+      },
+      {
+        title: "Stop and go back if",
+        items: [
+          "an earbud restarts or doesn't start, head gestures get worse and stay so after Everything off, a call loses the microphone, or a device no longer connects.",
+        ],
+      },
+    ],
+  },
   "s705-705.59-ultra-v180t5-tester": {
     notes:
       "Test build of the next ULTRA: v1.8.0 Test 4, which runs on the earbuds of two owners, plus one change. The earbuds now remember the volume of an Apple TV. One owner tried it: the volume no longer jumps to about 85 % by itself, and swipes reach every level. Everything else is as in Test 4. Sounds and noise cancelling are the same. Flashing resets the earbuds' name and settings to defaults; pairing stays. To go back, flash ULTRA v1.7.0 or the official firmware.",
@@ -1170,12 +1221,42 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
   },
   "s505-505.190-icloud-tester": {
     notes:
-      "Test build with Apple iCloud Connect, ten 48 kHz chimes and the \"AirPods Pro\" name. It was withdrawn in v1.10.1 and is back to find more testers. If the buds glitch after the update: forget them on every device, put both in the case with the lid open, hold the button until the light turns amber and then white, and pair again. If the iPhone popup stays away, turn on iOS Connect Popup under Controls. To go back, flash the Chimes + Name pack above or the official firmware.",
+      "Test build with Apple iCloud Connect, ten 48 kHz chimes and the \"AirPods Pro\" name. It was withdrawn in v1.10.1 and is back to find more testers. The newest result, from an iPhone 16 Pro and a Mac: everything worked at once. Head Gestures are the same as with the official firmware: the earbuds still send your head movement to the iPhone, but one owner says nodding stopped working with iOS 26. If the buds glitch after the update: forget them on every device, put both in the case with the lid open, hold the button until the light turns amber and then white, and pair again. If the iPhone popup stays away, turn on iOS Connect Popup under Controls. To go back, flash the Chimes + Name pack above or the official firmware.",
     features: [
       "Pro 2 V5.2 TB (S505) dual L+R",
       "Apple iCloud Connect (beta)",
       "10 padded 48 kHz AirPods Pro chimes",
       "Default name fixed (AirPods Pro)",
+    ],
+  },
+  "s52-52.128-ios27-tester": {
+    notes:
+      "Test build for AirPods Pro 2 V5.2 TB with the S52 board on 130.6.52.128 or 130.6.52.29 that can't be paired by an iPhone on iOS 27. The earbuds turn newer iPhones away because of a version check; this build relaxes it the way the vendor did on newer models. One code byte differs from the official 130.6.52.128 and nothing else, so the tuning and the Bluetooth name stay stock. These earbuds have no room for an update and their sounds at the same time, so installing it erases every chime. The guided page checks both earbuds first, installs it, and then writes the maker's own chimes back. Earbuds on 130.6.52.29 show 130.6.52.128 afterwards, and there is no 130.6.52.29 file to go back to.",
+    features: [
+      "Pro 2 V5.2 TB with the S52 board, .29 and .128",
+      "Accepts newer iPhones (iOS 26/27)",
+      "One code byte changed",
+      "Guided page with checks, and the chimes back at the end",
+      "Does not include iCloud Connect",
+    ],
+    releaseNotes: [
+      {
+        title: "What one owner found (#78)",
+        items: [
+          "Started from 130.6.52.128, on a Windows computer. Both earbuds took the update at the first try, in 11 minutes.",
+          "All chimes were written back in 6 minutes. A comparison found no difference to the maker's file, and the chime plays in both ears.",
+          "The earbuds pair and play with an iPhone 17 Pro Max on iOS 27.2.1.",
+        ],
+      },
+      {
+        title: "Not confirmed yet",
+        items: [
+          "Nobody has started from 130.6.52.29.",
+          "Nobody has gone on after an update that was cut off.",
+          "Nobody has put chimes back that were lost to an earlier update.",
+          "Nobody has done it from an Android phone.",
+        ],
+      },
     ],
   },
   "s62-62.15-ultra-chimes-long": {

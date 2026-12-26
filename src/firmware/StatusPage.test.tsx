@@ -12,6 +12,7 @@ import type { InstalledCheck } from "./installedCheck";
 import { BuildList } from "./BuildList";
 import { StatusPage } from "./StatusPage";
 import { firmwareStatus, summaryOf } from "./summary";
+import { BUILD_ID } from "../s52/files";
 
 vi.mock("../session", () => ({ useSession: () => ({ fotaLock: false, pending: {} }) }));
 // They ask for things of their own, which this page does not depend on.
@@ -122,12 +123,97 @@ describe("earbuds whose model could not be read", () => {
 });
 
 describe("earbuds that lose their sounds to an update", () => {
-  it("are told why there is none, and only an S52 is offered the check for its chimes", async () => {
-    for (const board of [52, 25, 30, 32, 400, 410]) {
-      const html = page(await earbuds({ firmwareVersion: `130.6.${board}.3`, fotaCompany: null }));
-      expect(html, `S${board}`).toContain(en["firmware.officialWipesSounds"]);
-      expect(html.includes(en["sounds.check.open"]), `S${board}`).toBe(board === 52);
+  const board = (firmwareVersion: string) => earbuds({ firmwareVersion, fotaCompany: null });
+
+  it("are told why there is none", async () => {
+    for (const n of [25, 30, 32, 230, 400, 410]) {
+      const html = page(await board(`130.6.${n}.3`));
+      expect(html, `S${n}`).toContain(en["firmware.officialWipesSounds"]);
+      for (const only of ["s52.offer.why", "s52.offer.open", "s52.steps.chimes", "sounds.check.open"] as const) {
+        expect(html, `S${n} ${only}`).not.toContain(en[only]);
+      }
     }
+  });
+
+  it("are offered the build for iOS 27 and the check for their chimes when they are an S52 it was made for", async () => {
+    for (const version of ["130.6.52.29", "130.6.52.128"]) {
+      const html = page(await board(version));
+      expect(html).toContain(en["s52.offer.why"]);
+      expect(html).toContain(en["s52.offer.body"]);
+      expect(html).toContain(en["firmware.testerBuilds"]);
+      expect(html).toContain(en["s52.offer.open"]);
+      expect(html).toContain(en["sounds.check.open"]);
+      expect(html).not.toContain(en["fw.status.get"]);
+      // From an iPhone nothing can be sent.
+      const phone = page(await board(version), null, false);
+      expect(phone).toContain(en["s52.offer.title"]);
+      expect(phone).toContain(en["fw.status.notHere"]);
+      expect(phone).not.toContain(en["s52.offer.open"]);
+    }
+    for (const version of ["130.6.52.127", "130.6.52.130", "130.6.52.2"]) {
+      const html = page(await board(version));
+      expect(html, version).toContain(en["s52.offer.why"]);
+      expect(html, version).toContain(en["sounds.check.open"]);
+      expect(html, version).not.toContain(en["s52.offer.title"]);
+      expect(html, version).not.toContain(en["s52.offer.open"]);
+    }
+  });
+
+  it("see it as installed only where Studio has seen it, for the number says nothing", async () => {
+    const session = await board("130.6.52.128");
+    expect(firmwareStatus(session, null, null).channel).not.toBe("community-mod");
+    const build = buildsForPair(session)[0];
+    const html = text(
+      renderToStaticMarkup(
+        <I18nProvider initialLocale="en">
+          <StatusPage
+            session={session}
+            status={firmwareStatus(session, null, { build, at: Date.parse("2026-12-26T10:00:00Z"), found: false })}
+            flashers={{ current: null, tb: { maxOverride: null } } as unknown as Flashers}
+            chimes={{} as ChimePlayer}
+            onChoose={() => {}}
+            onOpen={() => {}}
+          />
+        </I18nProvider>,
+      ),
+    );
+    expect(html).toContain("52.128 Test 1");
+  });
+});
+
+describe("the build with a page of its own", () => {
+  const offers = async (info: Partial<YfySession["info"]>) => buildsForPair(await earbuds(info)).filter((b) => b.guide).map((b) => b.id);
+
+  it("is in the list of these two versions and of no others", async () => {
+    for (const firmwareVersion of ["130.6.52.29", "130.6.52.128", "V130.6.52.128"]) {
+      const all = buildsForPair(await earbuds({ firmwareVersion, fotaCompany: "S52_cc pro" }));
+      expect(all.map((b) => b.id), firmwareVersion).toEqual([BUILD_ID]);
+    }
+    const others: Partial<YfySession["info"]>[] = [
+      ...[25, 30, 32, 230, 400, 410].flatMap((n) => [29, 128].map((v) => ({ firmwareVersion: `130.6.${n}.${v}`, fotaCompany: `S${n}_cc pro` }))),
+      ...["130.6.52.127", "130.6.52.2", "130.6.52.280"].map((firmwareVersion) => ({ firmwareVersion, fotaCompany: "S52_cc pro" })),
+      // The other board of this model, and what happens when the number is not read.
+      { firmwareVersion: "31.6.505.190", fotaCompany: "S505_cc pro" },
+      { firmwareVersion: "31.6.505.128", fotaCompany: null },
+      { firmwareVersion: null, fotaCompany: "S52_cc pro" },
+      { firmwareVersion: null, fotaCompany: null },
+      { firmwareVersion: "V310.1.865.10" },
+      { firmwareVersion: "V310.1.705.59" },
+    ];
+    for (const info of others) expect(await offers(info), JSON.stringify(info)).toEqual([]);
+  });
+
+  it("has a button of its own only in the list for the earbuds it is for", async () => {
+    const list = (session: YfySession) =>
+      text(
+        renderToStaticMarkup(
+          <I18nProvider initialLocale="en">
+            <BuildList builds={buildsForPair(session)} reported={session.info.firmwareVersion} chimes={{} as ChimePlayer} onChoose={() => {}} />
+          </I18nProvider>,
+        ),
+      );
+    expect(list(await earbuds({ firmwareVersion: "130.6.52.29", fotaCompany: "S52_cc pro" }))).toContain("52.128 Test 1");
+    expect(list(await earbuds({ firmwareVersion: "31.6.505.190", fotaCompany: "S505_cc pro" }))).not.toContain("52.128");
   });
 });
 
@@ -154,6 +240,9 @@ describe("a test build", () => {
     for (const current of ["T7", "T9"]) {
       expect(page(await earbuds({ firmwareVersion: `V310.1.865.10.ULTRA.v1.8${current}` })), current).not.toMatch(/Get ULTRA/);
     }
+    // So does Test 8, which is only for nods.
+    expect(page(await earbuds({ firmwareVersion: "V310.1.705.59.ULTRA.v1.8T5" }))).toContain("Get ULTRA 1.8 Test 9");
+    expect(page(await earbuds({ firmwareVersion: "V310.1.705.59.ULTRA.v1.8T8" }))).not.toMatch(/Get ULTRA/);
   });
 });
 

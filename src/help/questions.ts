@@ -63,6 +63,7 @@ export const QUESTIONS: readonly Entry[] = [
     answer: "help.q.caseA",
     action: { label: "common.openControls", place: { tab: "controls", section: "wear" } },
   },
+  { id: "name", title: "help.q.name", answer: "help.q.nameA" },
   { id: "app", title: "help.q.app", answer: "help.q.appA", answerIos: "help.q.appIosA", action: { label: "help.do.which", place: page("which") } },
   { id: "stay", title: "help.q.stay", answer: "help.q.stayA" },
 ];

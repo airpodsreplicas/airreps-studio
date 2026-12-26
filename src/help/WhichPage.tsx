@@ -97,7 +97,8 @@ function Builds({ subject, live }: { subject: Subject; live: boolean }) {
   const lines = [...pairingLines(t, subject), ...buildLines(subject)];
   if (lines.length === 0) {
     let why: MessageKey = "help.which.noBuilds";
-    if (updateWipesSounds(subject.board)) why = "firmware.officialWipesSounds";
+    if (subject.board === "S52") why = "s52.offer.why";
+    else if (updateWipesSounds(subject.board)) why = "firmware.officialWipesSounds";
     else if (dependsOnVersion(subject)) why = live ? "help.which.buildsUnread" : "help.which.buildsDepend";
     return <p className="text-[13.5px] leading-snug text-ink-3">{t(why)}</p>;
   }

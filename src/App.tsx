@@ -48,6 +48,7 @@ import { followShortcuts, useInstallOffer } from "./platform/install";
 import { APP_COMMIT, APP_VERSION } from "./platform/version";
 import { ReportFooterLink, ReportHeaderButton, ReportThisButton } from "./report/ReportButtons";
 import { ReportHost } from "./report/ReportHost";
+import { isS52Page } from "./s52/place";
 import { useSetupLinks } from "./setups/link";
 import { closeSetup, sheet as setupSheet } from "./setups/state";
 
@@ -56,6 +57,7 @@ const ControlsTab = lazyView(() => import("./tabs/ControlsTab").then((m) => m.Co
 const IdentityTab = lazyView(() => import("./tabs/IdentityTab").then((m) => m.IdentityTab));
 const EqTab = lazyView(() => import("./tabs/EqTab").then((m) => m.EqTab));
 const FirmwareTab = lazyView(() => import("./tabs/FirmwareTab").then((m) => m.FirmwareTab), { needsAll: true });
+const S52Page = lazyView(() => import("./s52/S52Page").then((m) => m.S52Page));
 const HelpPages = lazyView(() => import("./help/HelpPages").then((m) => m.HelpPages));
 const LabTab = lazyView(() => import("./tabs/LabTab").then((m) => m.LabTab));
 const ModelsDrawer = lazyView(() => import("./components/ModelsDrawer").then((m) => m.ModelsDrawer));
@@ -349,7 +351,10 @@ function TabPanel() {
   const item = TABS[tab];
   const label = t(item.labelKey);
   let content;
-  if (tab === "home") {
+  if (isS52Page(tab, section)) {
+    // It has a way to connect of its own, at the step that needs it.
+    content = <S52Page />;
+  } else if (tab === "home") {
     content = session ? <HomeTab /> : <ConnectPanel />;
   } else if (item.needsDevice && !session) {
     content = <NeedsEarbuds icon={item.icon} section={label} />;

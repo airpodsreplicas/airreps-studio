@@ -58,6 +58,7 @@ const TEST_FACTS: Partial<Record<FirmwareAdvisory, MessageKey>> = {
   testerBuildMax: "firmware.advisoryTesterMax",
   testerBuildMaxFew: "firmware.advisoryTesterMaxFew",
   testerRoughStart: "firmware.advisoryTesterRough",
+  erasesChimes: "firmware.advisoryErasesChimes",
 };
 
 export function verdictTitle(v: IosVerdict, s: Subject): MessageKey {
@@ -186,10 +187,11 @@ function NextStep({
     return <ComputerStep hint={t("help.note.updateIos")} subject={subject} />;
   }
   if (live) {
+    const guide = verdict.kind === "test" ? verdict.entry.guide : undefined;
     return (
       <Next hint={t("help.next.firmwareBody")}>
-        <Button variant="primary" icon={HardDriveDownload} onClick={() => setTab("firmware")}>
-          {t("common.openFirmware")}
+        <Button variant="primary" icon={HardDriveDownload} onClick={() => setTab("firmware", guide)}>
+          {t(guide ? "s52.offer.open" : "common.openFirmware")}
         </Button>
       </Next>
     );

@@ -28,6 +28,7 @@ import { detectHostOs } from "../lib/connectGuidance";
 import { stableDeviceKey } from "../lib/deviceKey";
 import { COMMUNITY_FIRMWARES, type CommunityFirmwareEntry } from "../lib/models";
 import { reportLog } from "../report/sessionLog";
+import { S52Pointer } from "../s52/Pointer";
 import { useSession, type Session } from "../session";
 import { useChimePlayer } from "../useChimePlayer";
 
@@ -159,6 +160,8 @@ export function FirmwareTab() {
   const wanted = useRef<CommunityFirmwareEntry | null>(null);
   const choose = (build: CommunityFirmwareEntry) => {
     if (!current || fotaLock) return;
+    // Its own page downloads and checks everything itself.
+    if (build.guide) return open(build.guide);
     wanted.current = build;
     void current.loadBuild(build);
     ready();
@@ -323,6 +326,7 @@ export function FirmwareTab() {
     <>
       <div ref={area} data-firmware className="grid min-w-0 grid-cols-1 gap-3 sm:gap-5">
         <IosNotice />
+        <S52Pointer />
         {paused && !getReady && <PausedUpdate run={paused} />}
         {half && !getReady && (
           <SecondEarbudNote note={half} waits={waits} locked={fotaLock} onFinish={mustChoose ? undefined : finishPair} />

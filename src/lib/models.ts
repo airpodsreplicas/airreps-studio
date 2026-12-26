@@ -398,9 +398,10 @@ export interface ActivePartitionMap {
  *   - `testerBuildOne`: one or two owners run this tester build on real earbuds. The release notes say
  *     what they found.
  *   - `testerBuildMaxFew`: a Max tester build that only a few real headsets run, and that does what it is for.
- *   - `testerRoughStart`: a tester build that three real pairs run, and that misbehaved right after
- *     the update until the buds had been reset.
+ *   - `testerRoughStart`: a tester build that four real pairs run, and that misbehaved right after
+ *     the update for two of the three owners, until the buds had been reset.
  *   - `appleTvFullVolume`: loud enough to matter before the first song, so it is not left to the notes.
+ *   - `erasesChimes`: installing it erases the sounds, and its guided page puts them back.
  */
 export type FirmwareAdvisory =
   | "icloudBetaUnconfirmed"
@@ -416,7 +417,8 @@ export type FirmwareAdvisory =
   | "testerBuildMax"
   | "testerBuildMaxFew"
   | "testerRoughStart"
-  | "appleTvFullVolume";
+  | "appleTvFullVolume"
+  | "erasesChimes";
 
 /** Advisories that describe a role rather than a risk are shown in a neutral tone. */
 export const INFO_FIRMWARE_ADVISORIES: ReadonlySet<FirmwareAdvisory> = new Set([
@@ -452,6 +454,7 @@ export type FirmwareBenefit =
   | "recordsAtOnce"
   | "musicPlaysOn"
   | "playTakesOver"
+  | "nodCorrection"
   | "iosPairing"
   | "newerIphonesTest"
   | "previousUltra"
@@ -487,6 +490,11 @@ export interface CommunityFirmwareEntry {
    * it are still recognised and told about the newer one.
    */
   supersededBy?: string;
+  /**
+   * The page in Firmware that installs this build. The normal installer refuses it: these earbuds
+   * need more than an update. It is only offered to earbuds that run one of `fromVersions`.
+   */
+  guide?: "s52";
   /** Shown as a visible line on the catalog row and before flashing, in both languages. */
   advisories?: FirmwareAdvisory[];
   /** FOTA header SHA-256 (for dual-LR entries, Left bud header SHA-256). */
@@ -788,6 +796,21 @@ export const S705_ULTRA_V180_TEST9_BUILD = {
 } as const;
 
 /**
+ * Nod test for Pro 2 V5.3 TB (S705), beside the release candidate: `S705_ULTRA_V180_TEST5_BUILD` plus a
+ * correction of the head movement the earbuds send to an iPhone, for pairs whose straight nods iOS does
+ * not recognise (#76). One angle per earbud and an "upright" mode, both off after every start; Studio sets
+ * them with `src/lib/nodCorrection.ts`. It lacks the two fixes of Test 9 and is no candidate for v1.8.0.
+ * The earbuds report `V310.1.705.59.ULTRA.v1.8T8`. Never run on real earbuds when it was added.
+ */
+export const S705_ULTRA_V180_TEST8_BUILD = {
+  file: "V310.1.705.59_ultra_v1.8T8_TEST8_fota.bin",
+  fileSha256: "5fa8565cf632420ad2955e8e95290a3d91fc3af97b3855957cc8459c1290f0d6",
+  headerSha256: "488f2477f6175d64d696dbf45250aebd38273e355631f2f0ea3b90c5717801a7",
+  cm4Sha256: "88a5c870f6ee63d8f05d2c04fbc2f8f5e53f98aa78d8770de8d58139e21c9509",
+  rofsSha256: S705_ULTRA_V170_BUILD.rofsSha256,
+} as const;
+
+/**
  * Release candidate of ULTRA v1.8.0 for Pro 3 V7 TB (S865), in place of the sixth test build: Test 6 plus
  * the changes of `S705_ULTRA_V180_TEST9_BUILD`, from the same source. The earbuds report
  * `V310.1.865.10.ULTRA.v1.8T9`. Never run on real earbuds when it was added.
@@ -879,6 +902,45 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
       { chime: "volumeMin", url: v170Chime("YFY_NT_Slide_min.mp3") },
     ],
     benefits: ["playTakesOver", "appleTvVolume", "recordsAtOnce", "twoAppleDevices"],
+  },
+  {
+    id: "s705-705.59-ultra-v180t8-tester",
+    modelId: "pro2-v53-tb",
+    version: "V310.1.705.59.ULTRA.v1.8T8 (ULTRA v1.8.0 · Test 8)",
+    chip: "AB1571AM_Earbuds",
+    channel: "community-mod",
+    experimental: true,
+    tester: { fromVersions: ["310.1.705.59"] },
+    advisories: ["testerBuild"],
+    sha256: S705_ULTRA_V180_TEST8_BUILD.headerSha256,
+    activePartitions: {
+      cm4: {
+        addr: 0x001ca000,
+        length: 0x00195000,
+        sha256: S705_ULTRA_V180_TEST8_BUILD.cm4Sha256,
+      },
+      rofs: {
+        addr: 0x0046f000,
+        length: 0x00032000,
+        sha256: S705_ULTRA_V180_TEST8_BUILD.rofsSha256,
+      },
+    },
+    bundledUrl: `./firmware/${S705_ULTRA_V180_TEST8_BUILD.file}?v=${S705_ULTRA_V180_TEST8_BUILD.headerSha256.slice(0, 8)}`,
+    chimePreviews: [
+      { chime: "connect", url: v170Chime("YFY_NT_Connect_or_InEar.mp3") },
+      { chime: "disconnect", url: v170Chime("YFY_NT_Disconnected.mp3") },
+      { chime: "ancOn", url: v170Chime("YFY_NT_Noise_Anc_On.mp3") },
+      { chime: "ancOff", url: v170Chime("YFY_NT_Noise_Anc_Off.mp3") },
+      { chime: "transparency", url: v170Chime("YFY_NT_Noise_Trans.mp3") },
+      { chime: "adaptive", url: v170Chime("YFY_NT_Noise_Adaptive.mp3") },
+      { chime: "lowBattery", url: v170Chime("YFY_NT_Low_Bat.mp3") },
+      { chime: "findMy", url: v170Chime("Doorbell.mp3") },
+      { chime: "volumeUp", url: v170Chime("YFY_NT_Slide_up.mp3") },
+      { chime: "volumeDown", url: v170Chime("YFY_NT_Slide_normal.mp3") },
+      { chime: "volumeMax", url: v170Chime("YFY_NT_Slide_max.mp3") },
+      { chime: "volumeMin", url: v170Chime("YFY_NT_Slide_min.mp3") },
+    ],
+    benefits: ["nodCorrection", "appleTvVolume", "recordsAtOnce", "twoAppleDevices"],
   },
   {
     id: "s705-705.59-ultra-v180t5-tester",
@@ -1946,6 +2008,25 @@ export const COMMUNITY_FIRMWARES: CommunityFirmwareEntry[] = [
     bundledLeftUrl: "./firmware/S505_V310.6.505.190_icloud_beta_L_fota.bin?v=7d50a27f",
     bundledRightUrl: "./firmware/S505_V310.6.505.190_icloud_beta_R_fota.bin?v=d2c85920",
     benefits: ["icloud", "chimesAirPodsPro", "namePro"],
+  },
+  {
+    // The other board of this model. An update erases its sounds, so `src/s52` installs this one
+    // and puts them back. One owner has done all of it, from .128 (#78).
+    id: "s52-52.128-ios27-tester",
+    modelId: "pro2-v52-tb",
+    targetProject: "S52",
+    version: "V130.6.52.128.TST1 (Pro 2 V5.2 TB S52 · iOS 26/27 pairing)",
+    chip: "AB1562F",
+    channel: "community-mod",
+    experimental: true,
+    tester: { fromVersions: ["130.6.52.128", "130.6.52.29"] },
+    guide: "s52",
+    advisories: ["testerBuildOne", "erasesChimes"],
+    sha256: "ef100cf8419495fc199467a852fd1449aea9eaf075bc187faffd35603fc88590",
+    rightSha256: "92e32e27f399bf7c3c28a9e87f0f595c0e7762d72b90764628953ea96eee836f",
+    bundledLeftUrl: "./firmware/S52_V130.6.52.128_ios27_TEST1_L_fota.bin?v=ef100cf8",
+    bundledRightUrl: "./firmware/S52_V130.6.52.128_ios27_TEST1_R_fota.bin?v=92e32e27",
+    benefits: ["newerIphonesTest"],
   },
   {
     // The test build that found its confirmation: two real S62 pairs run it (AR-HX7R5K, 2026-12-23,

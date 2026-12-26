@@ -13,10 +13,11 @@ import { batteryParts, earbudsTogether, isLow } from "../home/pair";
 import { useNewsForPair } from "../help/useNewsForPair";
 import { useI18n, type MessageKey } from "../i18n";
 import { openReport } from "../report/store";
+import { S52_PLACE } from "../s52/place";
 import { useSession } from "../session";
 import { clearTesterResult, usePendingTesterResult } from "../testerResultStore";
 import { cx } from "../util";
-import { attentionFor, type AttentionFacts, type AttentionId } from "./attention";
+import { attentionFor, putAwayAs, type AttentionFacts, type AttentionId } from "./attention";
 import { useAttentionFacts } from "./useAttentionFacts";
 
 interface NoticeProps {
@@ -72,7 +73,7 @@ function Item({ id, facts, putAway }: { id: AttentionId; facts: Omit<AttentionFa
   const build = usePendingTesterResult();
   const run = useFlashRun();
   const news = useNewsForPair();
-  const { session, view } = facts;
+  const { session, view, s52 } = facts;
   const { note, waits } = facts.unfinished;
   const openFirmware = { label: t("common.openFirmware"), run: () => setTab("firmware") };
   switch (id) {
@@ -114,6 +115,20 @@ function Item({ id, facts, putAway }: { id: AttentionId; facts: Omit<AttentionFa
         />
       );
     }
+    case "s52Waits":
+      return (
+        s52 && (
+          <Notice
+            id={id}
+            tone="warn"
+            icon={TriangleAlert}
+            title={t(s52.title)}
+            body={t(s52.body)}
+            action={{ label: t(s52.action), run: () => setTab(S52_PLACE.tab, S52_PLACE.section) }}
+            onDismiss={putAway}
+          />
+        )
+      );
     case "onlyAsked":
       return (
         <Notice
@@ -228,12 +243,12 @@ function Item({ id, facts, putAway }: { id: AttentionId; facts: Omit<AttentionFa
 
 /** The notices put away on one connection. The next one may need them again. */
 function usePutAway(sessionId: number | null) {
-  const [state, setState] = useState<{ sessionId: number | null; ids: ReadonlySet<AttentionId> }>({
+  const [state, setState] = useState<{ sessionId: number | null; ids: ReadonlySet<string> }>({
     sessionId,
     ids: new Set(),
   });
-  const ids = state.sessionId === sessionId ? state.ids : new Set<AttentionId>();
-  return [ids, (id: AttentionId) => setState({ sessionId, ids: new Set([...ids, id]) })] as const;
+  const ids = state.sessionId === sessionId ? state.ids : new Set<string>();
+  return [ids, (id: string) => setState({ sessionId, ids: new Set([...ids, id]) })] as const;
 }
 
 /**
@@ -258,7 +273,7 @@ export function AttentionSlot(): ReactNode {
       data-attention-slot
     >
       {(all ? ids : ids.slice(0, 1)).map((id) => (
-        <Item key={id} id={id} facts={facts} putAway={() => put(id)} />
+        <Item key={id} id={id} facts={facts} putAway={() => put(putAwayAs(id, facts))} />
       ))}
       {rest > 0 && (
         <button

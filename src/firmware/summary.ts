@@ -41,7 +41,8 @@ function channelOf(
   // Early builds of the community kept the number of the official one.
   if (session.chipset === "yfy" && session.info.isUnpatched86510) return null;
   const matching = builds.filter((b) =>
-    [b.version, shownVersionAfterUpdate(b.version)].some((v) => sameVersion(reported, v)),
+    // A test build goes on earbuds that show this number already, so it says nothing about them.
+    [b.version, b.tester ? null : shownVersionAfterUpdate(b.version)].some((v) => sameVersion(reported, v)),
   );
   const channels = new Set(matching.map((b) => b.channel));
   return channels.size === 1 ? matching[0].channel : null;
