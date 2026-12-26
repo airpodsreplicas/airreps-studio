@@ -192,6 +192,7 @@ describe("the check for missing chimes", () => {
   const sameSide = (buds: S52Buds) => buds.flash[1].set([0x4c], 0xe825);
   const refusals: [string, (b: S52Buds) => void, MessageKey, MessageKey][] = [
     ["an update that waits", (b) => b.note(1, 0x0311, 0x0101, 0x0311), "sounds.check.missing", "sounds.check.why.update"],
+    ["sounds that were put back and are gone all the same", (b) => b.note(0, 0x0311, 0x0101, 0x0322), "sounds.check.missing", "sounds.check.why.update"],
     ["the same side twice", sameSide, "sounds.check.unsure", "sounds.check.why.sides"],
     ["the same side twice with an update that waits", (b) => {
       sameSide(b);
@@ -222,6 +223,15 @@ describe("the check for missing chimes", () => {
     // Nobody asked to write anything, so no text says that nothing was written.
     expect(text).not.toContain("Nothing was written");
     expect(link.changes).toEqual([]);
+  });
+
+  it("has nothing to add when the maker's app has put the sounds back", async () => {
+    const buds = new S52Buds(IMAGE);
+    buds.flash.forEach((_, i) => buds.note(i as 0 | 1, 0x0311, 0x0101, 0x0322));
+    const { check, text } = await pageAfter(buds);
+    expect(text).toContain(en["sounds.check.present"]);
+    expect(text).not.toContain(en["sounds.check.why.updateOnly"]);
+    expect(rowStateOf(check)).toBe("identity.check.rowOk");
   });
 
   it("asks for the result when the sounds are fine but an update was left open", async () => {

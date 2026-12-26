@@ -405,7 +405,7 @@ export interface EarbudSounds {
   reported: { company: string | null; module: string | null };
   updateArea: Partition | null;
   soundPartition: Partition | null;
-  /** Last note about an update: `0xffff` none, `0x0101` done. */
+  /** Last note about an update: `0xffff` none, `0x0101` done, `0x0322` done with its sounds. */
   updateState: number | null;
   /** The earbud's own checksum of a sector agrees with reading that sector. */
   hashFits: boolean;
@@ -423,6 +423,17 @@ export interface SoundCheck {
 }
 
 const NO_UPDATE_WAITING = [0xffff, 0x0101];
+/** The maker's app writes this at the very end, once it has put the sounds back. */
+const SOUNDS_PUT_BACK = 0x0322;
+
+/**
+ * Nothing about an update is left to do. `SOUNDS_PUT_BACK` counts only when they really are
+ * there: how an earbud gets that note and no sounds is not known, and the maker's app would
+ * begin a whole update then, not write the sounds.
+ */
+const isAtRest = ({ updateState, found }: Pick<EarbudSounds, "updateState" | "found">) =>
+  updateState !== null &&
+  (NO_UPDATE_WAITING.includes(updateState) || (updateState === SOUNDS_PUT_BACK && found === "present"));
 
 const sideOf = ({ module }: FirmwareHeader): "left" | "right" =>
   module.endsWith("_L") ? "left" : "right";
@@ -456,7 +467,7 @@ function whyNot(e: EarbudSounds): SoundRestoreError | null {
     return no("sounds.refuse.layout", `update area ${partitionText(updateArea)}`);
   }
   if (!e.hashFits) return no("sounds.refuse.layout", "checksum of the memory map");
-  if (updateState === null || !NO_UPDATE_WAITING.includes(updateState)) {
+  if (!isAtRest(e)) {
     return no("sounds.refuse.update", `state ${stateText(updateState)}`);
   }
   if (e.found === "other") return no("sounds.refuse.other", `${e.wrong.length} sectors differ`);
