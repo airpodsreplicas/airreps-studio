@@ -19,16 +19,25 @@ const HARMLESS: readonly number[] = [
   RACE_CMD.STORAGE_ERASE_STATUS,
 ];
 
-/** Throws when this command changes flash outside of `from` to `to`, on either earbud. */
-export function requireInside(frame: Uint8Array, from: number, to: number): void {
+interface Command {
+  cmd: number;
+  payload: Uint8Array;
+  /** For the earbud that is not connected itself. */
+  passedOn: boolean;
+}
+
+function commandIn(frame: Uint8Array, passedOn = false): Command {
   const cmd = frame[4] | (frame[5] << 8);
-  if (cmd === RACE_CMD.RELAY_PASS_TO_DST) {
-    // [type, number of the other earbud, the command for it]
-    requireInside(frame.subarray(HEADER + 2), from, to);
-    return;
-  }
-  if (cmd >> 8 !== 0x04 || HARMLESS.includes(cmd)) return;
-  const p = frame.subarray(HEADER);
+  const payload = frame.subarray(HEADER);
+  // [type, number of the other earbud, the command for it]
+  return cmd === RACE_CMD.RELAY_PASS_TO_DST ? commandIn(payload.subarray(2), true) : { cmd, payload, passedOn };
+}
+
+/** The command in this frame. Throws when it changes flash outside of `from` to `to`, on either earbud. */
+export function requireInside(frame: Uint8Array, from: number, to: number): Command {
+  const command = commandIn(frame);
+  const { cmd, payload: p } = command;
+  if (cmd >> 8 !== 0x04 || HARMLESS.includes(cmd)) return command;
   const at = p.length >= 7 ? new DataView(p.buffer, p.byteOffset, p.byteLength).getUint32(3, true) : NaN;
   const [count, storage, size, fits] =
     cmd === RACE_CMD.STORAGE_PARTITION_ERASE
@@ -39,13 +48,28 @@ export function requireInside(frame: Uint8Array, from: number, to: number): void
   if (!fits || count !== 1 || storage !== 0 || at % size !== 0 || at < from || at + size > to) {
     throw new RangeError(`Refused to change flash outside the space of the update: 0x${cmd.toString(16)} at ${at}`);
   }
+  return command;
+}
+
+interface Watch {
+  /** What the earbuds are told, right before it is sent. */
+  onCommand: (cmd: number, passedOn: boolean) => void;
+  /** The fence has held a command back. To the update that looks like an earbud without an answer. */
+  onRefused: (why: Error) => void;
 }
 
 /** Puts the fence up on a connection. Returns the function that takes it away. */
-export function fence(race: RaceClient, from: number, to: number): () => void {
+export function fence(race: RaceClient, from: number, to: number, { onCommand, onRefused }: Watch): () => void {
   const send = race.sendRaw;
   race.sendRaw = async (frame) => {
-    requireInside(frame, from, to);
+    let command: Command;
+    try {
+      command = requireInside(frame, from, to);
+    } catch (why) {
+      onRefused(why as Error);
+      throw why;
+    }
+    onCommand(command.cmd, command.passedOn);
     return send.call(race, frame);
   };
   return () => {

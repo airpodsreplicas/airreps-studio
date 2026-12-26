@@ -2,12 +2,15 @@
  * What was done in this browser and what the owner answered, for the report at the end and for
  * the steps without earbuds: they are in the case then, or restarting. It says nothing about the
  * earbuds that they don't say themselves, so losing it costs only the answers. No serial number,
- * name or address goes in here.
+ * name or address goes in here, only the short fingerprint by which Studio knows a pair again.
+ *
+ * Every pair has a journal of its own: the answers for one say nothing about the next.
  */
 import { useSyncExternalStore } from "react";
 import { reportLog } from "../report/sessionLog";
 import { REPORT_LIMITS } from "../report/schema";
 import { readStore, writeStore } from "../util";
+import type { Pair } from "./files";
 import { TEXT } from "./texts";
 
 export type Happened =
@@ -27,12 +30,14 @@ export type Happened =
   | "more";
 
 export interface Journal {
+  /** The fingerprints this pair had. An update can reset the serial number they are made from. */
+  pair: string[];
   events: { at: number; what: Happened }[];
   /** Facts of both earbuds, from the first check and from the last one. */
   before: string[] | null;
   after: string[] | null;
-  /** The owner has the files with the chimes as they were. */
-  kept: boolean;
+  /** The owner has copies of these: checksums of what is in place of the maker's chimes. */
+  kept: Partial<Pair<string>> | null;
   /** The owner has a copy of the whole memory of both earbuds. */
   hasDump: boolean | null;
   chime: "both" | "one" | "none" | null;
@@ -41,11 +46,15 @@ export interface Journal {
 }
 
 const KEY = "studio.s52test";
+/** The journals of other pairs, the newest first. */
+const OTHERS_KEY = `${KEY}.others`;
+const MAX_OTHERS = 5;
 const EMPTY: Journal = {
+  pair: [],
   events: [],
   before: null,
   after: null,
-  kept: false,
+  kept: null,
   hasDump: null,
   chime: null,
   iphone: null,
@@ -54,19 +63,21 @@ const EMPTY: Journal = {
 /** More than one whole test with several tries. */
 const MAX_EVENTS = 60;
 
-function load(): Journal {
+function load(key: string): Journal[] {
   try {
-    const stored = JSON.parse(readStore(KEY) ?? "null") as Partial<Journal> | null;
-    return stored && Array.isArray(stored.events) ? { ...EMPTY, ...stored } : EMPTY;
+    const stored = [JSON.parse(readStore(key) ?? "[]")].flat() as (Partial<Journal> | null)[];
+    return stored
+      .filter((j) => j && Array.isArray(j.events) && Array.isArray(j.pair))
+      .map((j) => ({ ...EMPTY, ...j }));
   } catch {
-    return EMPTY;
+    return [];
   }
 }
 
 let journal: Journal | null = null;
 const listeners = new Set<() => void>();
 
-export const readJournal = (): Journal => (journal ??= load());
+export const readJournal = (): Journal => (journal ??= load(KEY)[0] ?? EMPTY);
 
 export function patchJournal(patch: Partial<Journal>): void {
   journal = { ...readJournal(), ...patch };
@@ -79,7 +90,26 @@ export function note(what: Happened, now = Date.now()): void {
   patchJournal({ events: [...readJournal().events, { at: now, what }].slice(-MAX_EVENTS) });
 }
 
-export const startOver = (): void => patchJournal(EMPTY);
+/** What the owner says about the earbuds. What was sent before doesn't have it. */
+export const answer = (said: Partial<Pick<Journal, "chime" | "iphone">>): void =>
+  patchJournal({ ...said, sentAs: null });
+
+export const startOver = (): void => patchJournal({ ...EMPTY, pair: readJournal().pair });
+
+/**
+ * Goes on with the journal of this pair, by its fingerprint. `null` when it has none: then
+ * nothing says that it is another one. What must not depend on that is asked from the earbuds.
+ */
+export function openJournal(pair: string | null): void {
+  const now = readJournal();
+  if (pair === null || now.pair.includes(pair)) return;
+  // Earbuds that come back from the installation are the same ones, whatever they are called now.
+  if (now.pair.length === 0 || waitsForEarbuds(now)) return patchJournal({ pair: [...now.pair, pair] });
+  const others = load(OTHERS_KEY);
+  const known = others.find((j) => j.pair.includes(pair));
+  writeStore(OTHERS_KEY, JSON.stringify([now, ...others.filter((j) => j !== known)].slice(0, MAX_OTHERS)));
+  patchJournal(known ?? { ...EMPTY, pair: [pair] });
+}
 
 export function useJournal(): Journal {
   return useSyncExternalStore(
@@ -110,6 +140,9 @@ export const didNotInstall = (j: Journal): boolean => lastInstall(j) === "not-in
 export const chimesWritten = (j: Journal): boolean =>
   lastOf(j, "install-start", "chimes-start", "chimes-done", "more") === "chimes-done";
 
+/** An install has begun, and the chimes were not complete again since. */
+export const installBegun = (j: Journal): boolean => lastOf(j, "install-start", "chimes-done") === "install-start";
+
 /** Only the chimes are being put back. No test version was involved. */
 export const onlyChimes = (j: Journal): boolean =>
   !wasInstalled(j) && ["chimes-start", "chimes-done"].includes(lastOf(j, "install-start", "chimes-start", "chimes-done", "more") ?? "");
@@ -120,16 +153,36 @@ export const isUnderWay = (j: Journal): boolean =>
 
 const clock = (at: number) => new Date(at).toISOString().slice(5, 19).replace("T", " ");
 
-/** For the report. The answers come first: a long story is cut off at the end. */
+/** Room for the first look at the earbuds is only made when this much is left for the times. */
+const TIMES_MIN = 300;
+const ERROR_MAX = 300;
+
+/**
+ * For the report, which has only so much room. In this order: what went wrong, the answers and
+ * the newest facts of both earbuds always, then their first ones, and of the times the last.
+ */
 export function journalText(j: Journal, error = ""): string {
   const none = TEXT.report.unanswered;
-  return [
-    ...(error ? [error] : []),
+  const newest = j.after ? ["after:", ...j.after] : j.before ? ["before:", ...j.before] : [];
+  const lines = [
+    ...(error ? [error.slice(0, ERROR_MAX)] : []),
     `chime: ${j.chime ?? none}; iPhone: ${j.iphone ?? none}; 2 MB copy: ${j.hasDump === null ? none : j.hasDump ? "yes" : "no"}`,
-    ...(j.before ? ["before:", ...j.before] : []),
-    ...(j.after ? ["after:", ...j.after] : []),
-    `times (UTC): ${j.events.map((e) => `${clock(e.at)} ${e.what}`).join(", ")}`,
-  ]
-    .join("\n")
-    .slice(0, REPORT_LIMITS.contextMessageMax);
+    ...newest,
+  ];
+  const left = () => REPORT_LIMITS.contextMessageMax - lines.join("\n").length - 1;
+  const before = j.after && j.before ? ["before:", ...j.before] : [];
+  if (before.join("\n").length + 1 + TIMES_MIN <= left()) lines.push(...before);
+
+  const title = "times (UTC): ";
+  const times: string[] = [];
+  let room = left() - title.length - 2;
+  for (const e of [...j.events].reverse()) {
+    const text = `${clock(e.at)} ${e.what}`;
+    room -= text.length + 2;
+    if (room < 0) break;
+    times.unshift(text);
+  }
+  const cut = times.length < j.events.length ? "… " : "";
+  lines.push(`${title}${cut}${times.join(", ")}`);
+  return lines.join("\n").slice(0, REPORT_LIMITS.contextMessageMax);
 }

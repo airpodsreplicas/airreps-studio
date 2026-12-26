@@ -11,6 +11,7 @@ import { english } from "../i18n/format";
 import { identityCheckRunning } from "../identityCheckStore";
 import { preloadViews } from "../lazyView";
 import { installUpdate, nothingInstalled } from "../lib/afterUpdate";
+import { stableDeviceKey } from "../lib/deviceKey";
 import { assignLeftRightImages } from "../lib/flashGates";
 import type { FotaProgress } from "../lib/fota";
 import { flashYfy1562TwsFota } from "../lib/hrFota";
@@ -30,13 +31,20 @@ import { reportLog } from "../report/sessionLog";
 import type { useSession, YfySession } from "../session";
 import { fence } from "./fence";
 import { fileAddress, PACKAGE_SPACE, SIDES, TEST_FILES, TEST_VERSION, type Pair, type Side, type TestFile } from "./files";
-import { decide, inspect, passFor, UPDATE_BATTERY, type Inspection, type Way } from "./inspect";
-import { note, patchJournal, readJournal, waitsForEarbuds } from "./journal";
+import { COPY_COMPLETE, decide, inspect, passFor, UPDATE_BATTERY, type Inspection, type Way } from "./inspect";
+import { installBegun, note, openJournal, patchJournal, readJournal, waitsForEarbuds } from "./journal";
 import { takeBack, type TestPass } from "./pass";
 import { TEXT } from "./texts";
 
-/** An error with a text of this folder. */
-export class TestError extends Error {}
+/** An error with a text of this folder. `detail` is for logs and reports. */
+export class TestError extends Error {
+  constructor(
+    message: string,
+    readonly detail = message,
+  ) {
+    super(message);
+  }
+}
 
 /** What to show for anything thrown here or by an engine. */
 export function wordsOf(error: unknown): string {
@@ -46,8 +54,11 @@ export function wordsOf(error: unknown): string {
 }
 
 /** For logs and reports: with the step, address or status behind it. */
-export const detailOf = (error: unknown): string =>
-  error instanceof SoundRestoreError ? error.reason : error instanceof Error ? error.message : String(error);
+export function detailOf(error: unknown): string {
+  if (error instanceof SoundRestoreError) return error.reason;
+  if (error instanceof TestError) return error.detail;
+  return error instanceof Error ? error.message : String(error);
+}
 
 export type JobKind = "check" | "copy" | "install" | "sounds";
 
@@ -59,6 +70,11 @@ export interface Job {
   stopping: boolean;
   /** Too late to stop: the earbuds have been told to install. */
   final: boolean;
+  /**
+   * An earbud has a complete copy of the test version and has noted that. It can install it at
+   * its next restart from then on, and until then its chimes can't be written.
+   */
+  holdsCopy: boolean;
 }
 
 interface TestData {
@@ -165,13 +181,14 @@ async function run(
   if (flow.job) return false;
   const { signal } = (abort = new AbortController());
   const letSleep = keepScreenAwake();
-  set({ sessionId, job: { kind, line, percent: 0, stopping: false, final: false }, failure: null });
+  set({ sessionId, job: { kind, line, percent: 0, stopping: false, final: false, holdsCopy: false }, failure: null });
   try {
     await work(signal);
     set({ job: null });
     return true;
   } catch (error) {
-    const stopped = signal.aborted;
+    // The test can stop itself too, and says why.
+    const stopped = signal.aborted && !(error instanceof TestError);
     if (!stopped) reportLog.error("s52-test", `${kind}: ${detailOf(error)}`);
     set({ job: null, failure: { kind, error: stopped ? new TestError(TEXT.error.stopped) : error, stopped } });
     return false;
@@ -191,15 +208,29 @@ export function linesOf(i: Inspection): string[] {
 
 async function look(session: YfySession, signal?: AbortSignal, onProgress?: (p: FotaProgress) => void): Promise<Inspection> {
   const { sounds, packages } = await loadAll();
-  const found = await inspect(session, sounds, packages, { signal, onProgress });
+  const begunHere = installBegun(readJournal());
+  const found = await inspect(session, sounds, packages, { signal, onProgress, begunHere });
   const lines = linesOf(found);
   reportLog.event("s52-test", lines.join("; "));
   patchJournal(readJournal().before ? { after: lines } : { before: lines });
   return found;
 }
 
+/** What an earbud has in place of its chimes, by the checksum it worked out itself. */
+const chimesOf = (i: Inspection, side: Side) => i.earbuds.find((e) => e.side === side)?.chimes;
+
+/** Whether these are copies of what is on the earbuds now. Those of another pair are not. */
+async function areCopies(copies: Pair<Uint8Array>, i: Inspection): Promise<boolean> {
+  for (const side of SIDES) if ((await sha256(copies[side])) !== chimesOf(i, side)) return false;
+  return true;
+}
+
+/** Every pair has its own journal. Without a serial number this one goes on. */
+export const recognise = (session: YfySession): void => openJournal(stableDeviceKey(session));
+
 export const check = (session: YfySession): Promise<boolean> =>
   run("check", session, TEXT.check.files, async (signal) => {
+    recognise(session);
     set({ inspection: null, prefer: null });
     await loadAll();
     progress(TEXT.check.running(1), 2);
@@ -207,7 +238,9 @@ export const check = (session: YfySession): Promise<boolean> =>
     signal.throwIfAborted();
     note("check");
     if (waitsForEarbuds(readJournal())) note(decide(found).installed === 2 ? "installed" : "not-installed");
-    set({ inspection: found });
+    const { copies } = flow;
+    const useless = copies && !(await areCopies(copies, found));
+    set({ inspection: found, ...(useless && { copies: null, saved: [] }) });
   });
 
 export const copy = (session: YfySession): Promise<boolean> =>
@@ -217,8 +250,10 @@ export const copy = (session: YfySession): Promise<boolean> =>
       onProgress: ({ percent }) => progress(TEXT.save.running, percent),
     });
     const of = (side: Side) => copies.find((c) => c.side === side)!.bytes;
+    const both = { left: of("left"), right: of("right") };
+    if (flow.inspection && !(await areCopies(both, flow.inspection))) throw new TestError(TEXT.error.copyDiffers);
     note("copied");
-    set({ copies: { left: of("left"), right: of("right") }, saved: [] });
+    set({ copies: both, saved: [] });
   });
 
 /** What the page passes in from the session. */
@@ -246,6 +281,7 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
     const { race } = session;
     let pass: TestPass | null = null;
     let openFence = () => {};
+    let refused: Error | null = null;
     let started = false;
     let sent = false;
     setFotaLock(true);
@@ -266,7 +302,21 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
         set({ inspection: found });
         throw new TestError(TEXT.error.changed);
       }
-      openFence = fence(race, start, start + PACKAGE_SPACE);
+      const holdsCopy = { connected: connected.updateState === COPY_COMPLETE, other: other.updateState === COPY_COMPLETE };
+      const show = () => set({ job: flow.job && { ...flow.job, holdsCopy: holdsCopy.connected || holdsCopy.other } });
+      show();
+      openFence = fence(race, start, start + PACKAGE_SPACE, {
+        onCommand: (cmd, passedOn) => {
+          // The first one clears the note, the second one writes it.
+          if (cmd !== RACE_CMD.FOTA_START_TRANSACTION && cmd !== RACE_CMD.FOTA_WRITE_STATE) return;
+          holdsCopy[passedOn ? "other" : "connected"] = cmd === RACE_CMD.FOTA_WRITE_STATE;
+          show();
+        },
+        onRefused: (why) => {
+          refused = why;
+          abort?.abort();
+        },
+      });
 
       // From here on the earbuds change, and nothing read before counts anymore.
       set({ inspection: null });
@@ -305,11 +355,11 @@ export const install = (session: YfySession, { setFotaLock, expectRestart }: Hos
     } catch (error) {
       expectRestart(null);
       if (started) {
-        await cancelUpdate(session, signal.aborted ? 0 : 1);
+        await cancelUpdate(session, signal.aborted && !refused ? 0 : 1);
         // One of the two can have it all the same. Then only the earbuds can tell.
         if (!sent || nothingInstalled(error)) note("install-stopped");
       }
-      throw error;
+      throw refused ? new TestError(TEXT.error.outside, (refused as Error).message) : error;
     } finally {
       takeBack(pass);
       openFence();

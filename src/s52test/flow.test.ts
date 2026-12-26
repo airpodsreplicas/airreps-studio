@@ -6,7 +6,7 @@ import { RACE_CMD, RaceClient } from "../lib/race";
 import { S52_SOUND_IMAGE, SOUND_END, SOUND_START } from "../lib/soundRestore";
 import type { SimEvent, SimFault, SimOptions } from "../lib/testing/budSimulator";
 import { S52Buds, S52Link } from "../lib/testing/soundSimulator";
-import { YfyDevice } from "../lib/yfy";
+import { YFY_SETTING_ID, YfyDevice } from "../lib/yfy";
 import { REPORT_LIMITS } from "../report/schema";
 import type { YfySession } from "../session";
 import { demoSession } from "../testing/demoSession";
@@ -34,10 +34,15 @@ const {
   FOTA_START_TRANSACTION: BEGIN,
 } = RACE_CMD;
 
+/** With a serial number, so that the page can tell two pairs apart. */
+class TestBuds extends S52Buds {
+  serial: string | null = "H1TEST00Q1L2";
+}
+
 const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
 /** All that belongs to neither the update nor the sounds, but the notes the earbuds write themselves. */
-const everythingElse = (buds: S52Buds) =>
-  buds.flash.map((f) => createHash("sha256").update(f.subarray(0, SOUND_START)).update(f.subarray(UPDATE_START + PACKAGE_SPACE, 0x1ff000)).digest("hex"));
+const everythingElse = (buds: S52Buds, start = UPDATE_START) =>
+  buds.flash.map((f) => createHash("sha256").update(f.subarray(0, SOUND_START)).update(f.subarray(start + PACKAGE_SPACE, 0x1ff000)).digest("hex"));
 
 /** What the server sends. A test can swap a file for another. */
 let served: Record<string, Uint8Array>;
@@ -90,7 +95,7 @@ const LIKE_REAL: Partial<SimOptions> = {
 };
 
 /** The page in a browser. `reopen` is a closed tab: only what was stored is left. */
-async function openPage(buds: S52Buds) {
+async function openPage(buds: TestBuds) {
   const load = async () => {
     vi.resetModules();
     return {
@@ -130,8 +135,8 @@ async function openPage(buds: S52Buds) {
     async reopen() {
       page = await load();
     },
-    connect(fault?: (e: SimEvent) => SimFault, options: Partial<SimOptions> = {}) {
-      link = new S52Link(buds, { ...LIKE_REAL, fault, ...options });
+    connect(fault?: (e: SimEvent) => SimFault, options: Partial<SimOptions> = {}, Link = S52Link) {
+      link = new Link(buds, { ...LIKE_REAL, fault, ...options });
       const race = new RaceClient(link);
       const { version } = buds.firmware(buds.connected);
       session = {
@@ -141,9 +146,11 @@ async function openPage(buds: S52Buds) {
         race,
         yfy: new YfyDevice(race),
         peq: new PeqController(race, "ab1562"),
-        info: { ...(base as YfySession).info, firmwareVersion: `130.6.52.${version}`, fotaCompany: "S52_cc pro" },
+        info: { ...(base as YfySession).info, firmwareVersion: `130.6.52.${version}`, fotaCompany: "S52_cc pro", serial: buds.serial },
       } as YfySession;
     },
+    /** "Save a copy" is done: what the button there notes. */
+    keep: () => page.patchJournal({ kept: verdict()!.toSave }),
     step: () => page.currentStep(page.readFlow(), page.readJournal(), verdict()),
     steps: () => page.stepsFor(page.readFlow(), page.readJournal(), verdict()),
     problem: () => page.readFlow().failure && page.wordsOf(page.readFlow().failure!.error),
@@ -156,10 +163,10 @@ async function openPage(buds: S52Buds) {
 type Page = Awaited<ReturnType<typeof openPage>>;
 
 /** Nothing outside of the two places that the engines may write to, and each only by its own. */
-function expectInside({ changes }: Page) {
+function expectInside({ changes }: Page, start = UPDATE_START) {
   for (const { from, to } of changes.update) {
-    expect(from).toBeGreaterThanOrEqual(UPDATE_START);
-    expect(to).toBeLessThanOrEqual(UPDATE_START + PACKAGE_SPACE);
+    expect(from).toBeGreaterThanOrEqual(start);
+    expect(to).toBeLessThanOrEqual(start + PACKAGE_SPACE);
   }
   for (const { from, to } of changes.sounds) {
     expect(from).toBeGreaterThanOrEqual(SOUND_START);
@@ -176,6 +183,10 @@ function expectFinished(buds: S52Buds) {
   for (const { bud, packageFor } of buds.installs) expect(SIDE[packageFor]).toBe(bud);
 }
 
+/** The error that a job of the page ended with. */
+const detail = ({ page }: Page) => page.detailOf(page.readFlow().failure!.error);
+const states = ({ page }: Page) => page.readFlow().inspection!.earbuds.map((e) => e.updateState);
+
 /** Does what the page asks for until both earbuds are finished. */
 async function goOn(owner: Page) {
   for (let i = 0; i < 6; i++) {
@@ -191,42 +202,49 @@ async function goOn(owner: Page) {
 }
 
 /** Up to the moment before the install button. */
-async function ready(buds: S52Buds, fault?: (e: SimEvent) => SimFault, options?: Partial<SimOptions>): Promise<Page> {
+async function ready(buds: TestBuds, fault?: (e: SimEvent) => SimFault, options?: Partial<SimOptions>): Promise<Page> {
   const owner = await openPage(buds);
   owner.connect(fault, options);
   expect(await owner.check(), owner.problem() ?? "").toBe(true);
   expect(owner.verdict()).toMatchObject({ next: "install", or: null, installed: 0, begun: false, failed: [] });
-  owner.page.patchJournal({ kept: true });
+  owner.keep();
   expect(owner.step()).toBe("agree");
   return owner;
 }
 
 /** An S52 whose sounds another update has erased. */
-function silentPair(options?: ConstructorParameters<typeof S52Buds>[1]) {
-  const buds = new S52Buds(SOUNDS, options);
+function silentPair(options?: ConstructorParameters<typeof S52Buds>[1]): TestBuds {
+  const buds = new TestBuds(SOUNDS, options);
   buds.update();
   return buds;
 }
+
+/** The fault for one command, counted from 0. */
+const nth = (cmd: number, role: 0 | 1, at: number, how: SimFault = "drop") => {
+  let seen = 0;
+  return (e: SimEvent) => (e.cmd === cmd && e.role === role && seen++ === at ? how : undefined);
+};
 
 describe("the whole test", () => {
   it.each([
     { version: 128, connected: 0 },
     { version: 29, connected: 1 },
   ] as const)("brings .$version to the test version and the chimes back, earbud $connected connected", async ({ version, connected }) => {
-    const buds = new S52Buds(SOUNDS, { version });
+    const buds = new TestBuds(SOUNDS, { version });
     buds.connected = connected;
     const owner = await openPage(buds);
     const rest = everythingElse(buds);
     expect(owner.step()).toBe("check");
     owner.connect();
     expect(await owner.check(), owner.problem() ?? "").toBe(true);
-    expect(owner.verdict()).toEqual({ next: "install", or: null, installed: 0, begun: false, failed: [] });
+    expect(owner.verdict()).toEqual({ next: "install", or: null, installed: 0, begun: false, failed: [], blocked: [], toSave: {} });
 
     expect(owner.step()).toBe("save");
     expect(await owner.copy()).toBe(true);
     const { copies } = owner.page.readFlow();
     expect(same(copies!.left, SOUNDS) && same(copies!.right, SOUNDS)).toBe(true);
-    owner.page.patchJournal({ kept: true, hasDump: true });
+    owner.keep();
+    owner.page.patchJournal({ hasDump: true });
     expect(owner.step()).toBe("agree");
     // Up to here nothing was written.
     expect(owner.link.changes).toEqual([]);
@@ -281,7 +299,7 @@ describe("the whole test", () => {
   });
 
   it("does not touch the firmware, the settings or anything else on the way", async () => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     const owner = await ready(buds);
     const rest = everythingElse(buds);
     // The last thing before the earbuds install it themselves.
@@ -295,10 +313,6 @@ describe("the whole test", () => {
 });
 
 describe("an update that is cut off", () => {
-  const nth = (cmd: number, role: 0 | 1, at: number, how: SimFault = "drop") => {
-    let seen = 0;
-    return (e: SimEvent) => (e.cmd === cmd && e.role === role && seen++ === at ? how : undefined);
-  };
   it.each([
     ["when it starts", nth(BEGIN, 0, 0)],
     ["at the first erase", nth(ERASE, 0, 0)],
@@ -317,7 +331,7 @@ describe("an update that is cut off", () => {
     ["before the second command to install: one earbud has it", nth(COMMIT, 0, 0, "drop-before")],
     ["after the second command to install", nth(COMMIT, 0, 0)],
   ])("goes on in a new tab: %s", async (_, fault) => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     const owner = await ready(buds);
     owner.connect(fault);
     expect(await owner.check()).toBe(true);
@@ -331,7 +345,7 @@ describe("an update that is cut off", () => {
   });
 
   it("says that only one earbud has it, and installs on both again", async () => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     const owner = await ready(buds, nth(COMMIT, 1, 0));
     expect(await owner.install()).toBe(false);
     expect(buds.installs).toEqual([{ bud: 1, packageFor: "R" }]);
@@ -348,7 +362,7 @@ describe("an update that is cut off", () => {
   });
 
   it("can be left alone: the chimes come back without the test version", async () => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     const owner = await ready(buds, nth(WRITE, 0, 1500));
     expect(await owner.install()).toBe(false);
     owner.connect();
@@ -367,8 +381,20 @@ describe("an update that is cut off", () => {
     expectInside(owner);
   });
 
+  it("has nothing to save anymore once the first chimes are erased", async () => {
+    const buds = new TestBuds(SOUNDS, { updateStart: [SOUND_START, SOUND_START] });
+    const owner = await ready(buds, nth(ERASE, 0, 0));
+    expect(await owner.install()).toBe(false);
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    // No page of the test is there yet, so the earbuds alone don't show who has erased it.
+    expect(owner.verdict()).toMatchObject({ next: "sounds", or: "install", begun: false });
+    owner.page.prefer("install");
+    expect(owner.step()).toBe("agree");
+  });
+
   it("stops when the owner asks for it, and tells the earbuds", async () => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     let writes = 0;
     const owner: Page = await ready(buds, (e) => {
       if (e.cmd === WRITE && ++writes === 700) owner.page.stopJob();
@@ -382,6 +408,417 @@ describe("an update that is cut off", () => {
     expect(writes).toBeLessThan(710);
     expect(await owner.check()).toBe(true);
     expect(owner.verdict()).toMatchObject({ next: "install", or: "sounds", begun: true });
+  });
+});
+
+/**
+ * The earbuds of the first volunteer, exactly as they answer: `.128` from the maker's app, the
+ * space for updates right on the first chime, and no note. Two questions of the connection get
+ * an answer without a value, and the version is in a third one.
+ */
+class FirstPairLink extends S52Link {
+  protected override answer(role: 0 | 1, cmd: number, p: Uint8Array, relayed: boolean, lost: boolean) {
+    const [RESPONSE, INDICATION] = [0x5b, 0x5d];
+    if (cmd === RACE_CMD.GET_SDK_VERSION) return { type: RESPONSE, p: new Uint8Array([3]) };
+    if (cmd === RACE_CMD.NVKEY_READ && p[0] === 0x06 && p[1] === 0xfc) return { type: RESPONSE, p: new Uint8Array([0, 0]) };
+    if (cmd === RACE_CMD.FOTA_GET_VERSION) {
+      const text = new TextEncoder().encode("130.6.52.128");
+      return { type: INDICATION, p: new Uint8Array([0, 1, 0xff, text.length, ...text]) };
+    }
+    if (cmd === RACE_CMD.YFY_VENDOR && p[0] === 0x0a) {
+      const settings = new Uint8Array(40).fill(0xff);
+      settings.set([0x0a, 0, 1]);
+      settings[YFY_SETTING_ID.POPUP_OFF] = 0;
+      return { type: RESPONSE, p: settings };
+    }
+    return super.answer(role, cmd, p, relayed, lost);
+  }
+}
+
+describe("the pair of the first volunteer", () => {
+  const START = 0x138000;
+  const firstPair = () => {
+    const buds = new TestBuds(SOUNDS, { version: 128, updateStart: [START, START] });
+    buds.serial = null;
+    return buds;
+  };
+  /** A connection with everything that Studio asks for when it is made. */
+  async function connect(owner: Page, fault?: (e: SimEvent) => SimFault) {
+    owner.connect(fault, {}, FirstPairLink);
+    const { info } = await ended(owner.session.yfy.handshakeAndRead());
+    Object.assign(owner.session, { info });
+    return info;
+  }
+
+  it("is known by its other answers and may take part", async () => {
+    const buds = firstPair();
+    const owner = await openPage(buds);
+    const rest = everythingElse(buds, START);
+    expect(await connect(owner)).toMatchObject({ firmwareVersion: "130.6.52.128", fotaCompany: "S52_cc pro", serial: null });
+    expect(await owner.check(), owner.problem() ?? "").toBe(true);
+    const { inspection } = owner.page.readFlow();
+    expect(owner.page.linesOf(inspection!)).toEqual([
+      "left (connected): S52_cc pro AB1562F_L 130.6.52.128, update state 0xffff, update area 0x138000+0x0c7000 storage 0, sound area 0x138000+0x0b9000 storage 0, sounds present, 0 of 97 sectors differ, runs maker, battery 80",
+      "right (other): S52_cc pro AB1562F_R 130.6.52.128, update state 0xffff, update area 0x138000+0x0c7000 storage 0, sound area 0x138000+0x0b9000 storage 0, sounds present, 0 of 97 sectors differ, runs maker, battery 80",
+    ]);
+    expect(owner.verdict()).toEqual({ next: "install", or: null, installed: 0, begun: false, failed: [], blocked: [], toSave: {} });
+
+    // The long read that this link did not survive is not needed: the file is the same.
+    expect(owner.step()).toBe("save");
+    owner.keep();
+    expect(owner.step()).toBe("agree");
+    expect(owner.link.changes).toEqual([]);
+    expect(await owner.install(), owner.problem() ?? "").toBe(true);
+    await owner.reopen();
+    await connect(owner);
+    expect(await owner.check()).toBe(true);
+    expect(owner.verdict()).toMatchObject({ next: "sounds", installed: 2 });
+    expect(await owner.putBack(), owner.problem() ?? "").toBe(true);
+    expect(owner.verdict()).toMatchObject({ next: "done" });
+    expectFinished(buds);
+    expectInside(owner, START);
+    expect(everythingElse(buds, START)).not.toEqual(rest);
+    expect(owner.changes.update[0]).toMatchObject({ from: START });
+  });
+
+  it.each([
+    ["at the first erase", nth(ERASE, 0, 0)],
+    ["while the first earbud is written", nth(WRITE, 0, 1500)],
+    ["while the second earbud is written", nth(WRITE, 1, 2500)],
+    ["between the two commands to install", nth(COMMIT, 1, 0)],
+  ])("goes on after its link was lost %s", async (_, fault) => {
+    const buds = firstPair();
+    const owner = await openPage(buds);
+    await connect(owner);
+    expect(await owner.check()).toBe(true);
+    owner.keep();
+    await connect(owner, fault);
+    expect(await owner.check()).toBe(true);
+    expect(await owner.install()).toBe(false);
+    await owner.reopen();
+    for (let i = 0; i < 4 && owner.verdict()?.next !== "done"; i++) {
+      await connect(owner, i === 1 ? nth(WRITE, 1, 700) : undefined);
+      expect(await owner.check(), owner.problem() ?? "").toBe(true);
+      await (owner.verdict()!.next === "install" ? owner.install() : owner.putBack());
+    }
+    expectFinished(buds);
+    expectInside(owner, START);
+  });
+
+  it("gets its chimes back without the test version", async () => {
+    const buds = firstPair();
+    buds.update(START);
+    const owner = await openPage(buds);
+    await connect(owner);
+    expect(await owner.check()).toBe(true);
+    expect(owner.verdict()).toMatchObject({ next: "sounds", or: "install", blocked: [] });
+    expect(await owner.putBack(), owner.problem() ?? "").toBe(true);
+    for (const bud of BUDS) expect(same(buds.flash[bud].subarray(SOUND_START, SOUND_END), SOUNDS)).toBe(true);
+    // Now they are the maker's, and there is nothing left to save.
+    expect(owner.verdict()).toMatchObject({ next: "install", toSave: {} });
+  });
+});
+
+describe("what the earbuds have noted", () => {
+  it("counts the last note of the maker's app as finished", async () => {
+    const buds = new TestBuds(SOUNDS);
+    for (const bud of BUDS) buds.note(bud, 0x0311, 0x0101, 0x0322);
+    const owner = await ready(buds);
+    expect(states(owner)).toEqual([0x0322, 0x0322]);
+    expect(await owner.install(), owner.problem() ?? "").toBe(true);
+    await goOn(owner);
+    expectFinished(buds);
+  });
+
+  it.each([
+    ["both", [0, 1]],
+    ["the connected one", [0]],
+    ["the other one", [1]],
+  ] as const)("begins again when the start-up program did not take it on %s", async (_, refusing) => {
+    const buds = new TestBuds(SOUNDS);
+    const real = buds.install.bind(buds);
+    buds.install = (bud, file) => ((refusing as readonly number[]).includes(bud) ? void buds.addNote(bud, 0x0102) : real(bud, file));
+    const owner = await ready(buds);
+    await owner.install();
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    // The chimes can't be written with that note, so the one way on is the library's own.
+    expect(owner.verdict()).toMatchObject({ next: "install", or: null, begun: true, installed: 2 - refusing.length, failed: [], blocked: ["failed"] });
+    expect(owner.step()).toBe("agree");
+    expect(await owner.putBack()).toBe(false);
+    expect(owner.changes.sounds).toEqual([]);
+    buds.install = real;
+    owner.connect();
+    await owner.check();
+    expect(await owner.install(), owner.problem() ?? "").toBe(true);
+    await goOn(owner);
+    expectFinished(buds);
+  });
+
+  it.each([
+    ["a complete copy", 0x0311, "copied"],
+    ["a failure", 0x0102, "failed"],
+    ["something nobody knows", 0x0201, "unknown"],
+  ])("never installs again on two earbuds that have it, with a note of %s", async (_, state, block) => {
+    for (const noted of [[0, 1], [0], [1]] as (0 | 1)[][]) {
+      stored.clear();
+      const buds = new TestBuds(SOUNDS);
+      const owner = await ready(buds);
+      expect(await owner.install()).toBe(true);
+      for (const bud of noted) buds.addNote(bud, state);
+      owner.connect();
+      expect(await owner.check()).toBe(true);
+      expect(owner.verdict()).toMatchObject({ next: null, or: null, installed: 2, begun: false, blocked: [block] });
+      // The installation is done: what is in the way belongs to the next step.
+      expect(owner.step()).toBe("chimes");
+      expect(owner.page.readJournal().events.at(-1)!.what).toBe("installed");
+      expect(await owner.install()).toBe(false);
+      await owner.check();
+      expect(await owner.putBack()).toBe(false);
+      expect(owner.link.changes).toEqual([]);
+      // The note can be gone after the next restart. Then it goes on.
+      for (const bud of noted) buds.addNote(bud, 0x0101);
+      await goOn(owner);
+      expectFinished(buds);
+      // Later, with all chimes there, a note does not change that it is finished.
+      for (const bud of noted) buds.addNote(bud, state);
+      owner.connect();
+      await owner.check();
+      expect(owner.verdict()).toMatchObject({ next: "done" });
+    }
+  });
+
+  it.each([
+    ["is in the case", (b: TestBuds) => void (b.charging = true), ["case"]],
+    ["has little power left", (b: TestBuds) => void (b.battery = [60, 18]), ["battery"]],
+    ["is empty and in the case", (b: TestBuds) => void ((b.charging = true), (b.battery = [18, 60])), ["case", "battery"]],
+  ])("says what the chimes need when an earbud %s after the installation", async (_, change, blocked) => {
+    const buds = new TestBuds(SOUNDS);
+    const owner = await ready(buds);
+    expect(await owner.install()).toBe(true);
+    change(buds);
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    expect(owner.verdict()).toMatchObject({ next: null, installed: 2, blocked });
+    expect(owner.step()).toBe("chimes");
+    buds.charging = false;
+    // Enough for the chimes, not for another installation.
+    buds.battery = [30, 30];
+    await goOn(owner);
+    expectFinished(buds);
+  });
+});
+
+describe("a stop in the middle", () => {
+  it.each([
+    ["the first earbud is written", 0, false, [0xffff, 0xffff]],
+    ["the second earbud is written", 1, true, [0x0311, 0xffff]],
+  ] as const)("says what is still possible while %s", async (_, role, holdsCopy, notes) => {
+    const buds = new TestBuds(SOUNDS);
+    let n = 0;
+    let said: boolean | undefined;
+    const owner: Page = await ready(buds, (e) => {
+      if (e.cmd === WRITE && e.role === role && ++n === 700) {
+        said = owner.page.readFlow().job!.holdsCopy;
+        owner.page.stopJob();
+      }
+      return undefined;
+    });
+    expect(await owner.install()).toBe(false);
+    expect(said).toBe(holdsCopy);
+    expect(await owner.check()).toBe(true);
+    expect(states(owner)).toEqual(notes);
+    expect(owner.verdict()).toMatchObject({ next: "install", or: holdsCopy ? null : "sounds", begun: true });
+    expect(await owner.putBack()).toBe(!holdsCopy);
+  });
+
+  it("goes on when an earbud installs its copy by itself after that", async () => {
+    const buds = new TestBuds(SOUNDS);
+    let n = 0;
+    const owner: Page = await ready(buds, (e) => {
+      if (e.cmd === WRITE && e.role === 1 && ++n === 700) owner.page.stopJob();
+      return undefined;
+    });
+    await owner.install();
+    buds.install(0, "L");
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    // Now it holds back nothing, and the chimes can come first too.
+    expect(owner.verdict()).toMatchObject({ next: "install", or: "sounds", installed: 1 });
+    await goOn(owner);
+    expectFinished(buds);
+  });
+});
+
+describe("chimes that look like a set nobody knows", () => {
+  /** The earbuds trade places while the first one is written, and a page of the other file ends up in the wrong one. */
+  async function mixedUp() {
+    const buds = new TestBuds(SOUNDS);
+    let n = 0;
+    const owner = await ready(buds, (e) => {
+      if (e.cmd === WRITE && e.role === 0 && n++ === 128) buds.connected = 1;
+      return undefined;
+    });
+    expect(await owner.install()).toBe(false);
+    owner.link.close();
+    owner.connect();
+    return { buds, owner };
+  }
+
+  it("are damaged ones when all that is wrong is from this test", async () => {
+    for (const way of ["install", "sounds"] as const) {
+      stored.clear();
+      const { buds, owner } = await mixedUp();
+      expect(await owner.check()).toBe(true);
+      expect(owner.page.readFlow().inspection!.earbuds.map((e) => e.found)).toContain("damaged");
+      expect(owner.verdict()).toMatchObject({ failed: [], blocked: [] });
+      expect(await (way === "install" ? owner.install() : owner.putBack()), owner.problem() ?? "").toBe(true);
+      await goOn(owner);
+      expectFinished(buds);
+      expectInside(owner);
+    }
+  });
+
+  it("stay untouched without an installation that was begun here", async () => {
+    const { owner } = await mixedUp();
+    owner.page.startOver();
+    expect(await owner.check()).toBe(true);
+    expect(owner.verdict()).toMatchObject({ next: null, failed: ["sounds"], blocked: ["chimes"] });
+    expect(await owner.putBack()).toBe(false);
+    expect(owner.changes.sounds).toEqual([]);
+  });
+
+  it("stay untouched when one page is from somewhere else", async () => {
+    for (const found of BUDS) {
+      stored.clear();
+      const { buds, owner } = await mixedUp();
+      // Another number in the list of chimes: a set of somebody else.
+      buds.flash[found].set(SOUNDS, SOUND_START);
+      buds.flash[found][SOUND_START + 0x10] ^= 1;
+      expect(await owner.check()).toBe(true);
+      expect(owner.page.readFlow().inspection!.begunHere).toBe(true);
+      expect(owner.verdict()).toMatchObject({ next: null, blocked: ["chimes"] });
+      expect(owner.verdict()!.failed).toContain("sounds");
+      expect(await owner.install()).toBe(false);
+      await owner.check();
+      expect(await owner.putBack()).toBe(false);
+      expect(owner.link.changes).toEqual([]);
+    }
+  });
+});
+
+describe("a second pair in the same browser", () => {
+  const second = () => {
+    const buds = silentPair();
+    buds.serial = "H1TEST00Q1L3";
+    return buds;
+  };
+  async function saved(buds: TestBuds) {
+    const owner = await openPage(buds);
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    owner.page.prefer("install");
+    expect(owner.step()).toBe("save");
+    expect(await owner.copy()).toBe(true);
+    owner.keep();
+    expect(owner.step()).toBe("agree");
+    owner.page.answer({ chime: "none" });
+    return owner;
+  }
+
+  it("has its own journal and its own copy to save", async () => {
+    const first = silentPair();
+    const owner = await saved(first);
+    const other = await openPage(second());
+    other.connect();
+    expect(await other.check()).toBe(true);
+    other.page.prefer("install");
+    expect(other.step()).toBe("save");
+    expect(other.page.readJournal()).toMatchObject({ kept: null, chime: null });
+    expect(other.page.readJournal().events.map((e) => e.what)).toEqual(["check"]);
+
+    // Back to the first one, which goes on where it was.
+    await owner.reopen();
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    owner.page.prefer("install");
+    expect(owner.step()).toBe("agree");
+    expect(owner.page.readJournal().chime).toBe("none");
+  });
+
+  it("does not pass for the first one when it has no serial number", async () => {
+    const owner = await saved(silentPair());
+    const buds = silentPair();
+    buds.serial = null;
+    buds.flash[1][0x150000] ^= 1;
+    const other = await openPage(buds);
+    other.connect();
+    expect(await other.check()).toBe(true);
+    other.page.prefer("install");
+    expect(other.step()).toBe("save");
+    expect(owner.page.readFlow().copies).not.toBeNull();
+  });
+
+  it("does not get the copies that were read from the first one", async () => {
+    const buds = silentPair();
+    const owner = await saved(buds);
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    expect(owner.page.readFlow().copies).not.toBeNull();
+    buds.flash[1][0x150000] ^= 1;
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    expect(owner.page.readFlow().copies).toBeNull();
+    owner.page.prefer("install");
+    expect(owner.step()).toBe("save");
+  });
+
+  it("is not what comes back from the installation with another serial number", async () => {
+    const buds = new TestBuds(SOUNDS);
+    const owner = await ready(buds);
+    expect(await owner.install()).toBe(true);
+    const story = owner.page.readJournal().events.length;
+    buds.serial = "RESET0000001";
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    expect(owner.page.readJournal().events.length).toBe(story + 2);
+    // And the old one again, once the owner has put it back.
+    buds.serial = "H1TEST00Q1L2";
+    owner.connect();
+    expect(await owner.check()).toBe(true);
+    expect(owner.page.readJournal().events.length).toBe(story + 3);
+  });
+
+  it("keeps no serial number in the browser", async () => {
+    await saved(silentPair());
+    const other = await openPage(second());
+    other.connect();
+    await other.check();
+    const text = [...stored.values()].join();
+    expect(text).toContain('"pair":["');
+    expect(text).not.toContain("H1TEST");
+    expect(other.page.journalText(other.page.readJournal())).not.toContain(other.page.readJournal().pair[0]);
+  });
+});
+
+describe("the text of the report", () => {
+  it("keeps both earbuds and what happened last when it is cut", async () => {
+    const buds = new TestBuds(SOUNDS, { version: 29 });
+    const owner = await ready(buds);
+    const { journalText, readJournal, note } = owner.page;
+    for (let i = 0; i < 70; i++) note(i % 2 ? "install-stopped" : "install-start", 1e12 + i * 6e4);
+    note("installed", 1.1e12);
+    for (const error of ["", `install: ${"x".repeat(2000)}`]) {
+      await owner.check();
+      const text = journalText(readJournal(), error);
+      const { before, after, events } = readJournal();
+      expect(text.length).toBeLessThanOrEqual(REPORT_LIMITS.contextMessageMax);
+      for (const line of [...after!, ...(error ? [] : before!)]) expect(text).toContain(line);
+      expect(text).toContain("chime: not answered");
+      expect(text.slice(-5)).toBe(events.at(-1)!.what);
+      expect(text).toContain("… ");
+      expect(text).toContain("installed, ");
+    }
   });
 });
 
@@ -440,7 +877,10 @@ describe("an owner who lost the chimes before", () => {
     expect(owner.verdict()).toMatchObject({ next: "sounds", or: "install", failed: [] });
     owner.page.prefer("install");
     expect(owner.step()).toBe("save");
-    owner.page.patchJournal({ kept: true });
+    // What is there now is on the earbuds only.
+    expect(await owner.copy()).toBe(true);
+    owner.keep();
+    expect(owner.step()).toBe("agree");
     expect(await owner.install(), owner.problem() ?? "").toBe(true);
     await goOn(owner);
     expectFinished(buds);
@@ -449,28 +889,43 @@ describe("an owner who lost the chimes before", () => {
 
 describe("earbuds the test version must not go on", () => {
   /** Checks, tries to install all the same, and looks whether anything was changed. */
-  async function refused(buds: S52Buds, options: Partial<SimOptions> = {}) {
+  async function refused(buds: TestBuds, options: Partial<SimOptions> = {}) {
     const owner = await openPage(buds);
     const before = buds.flash.map((f) => f.slice());
     owner.connect(undefined, options);
     await owner.check();
     const verdict = owner.verdict();
     const step = owner.step();
+    expect(verdict?.next ?? null).toBeNull();
     expect(await owner.install()).toBe(false);
     expect(owner.link.changes).toEqual([]);
     expect(buds.installs).toEqual([]);
     for (const bud of BUDS) expect(same(buds.flash[bud], before[bud])).toBe(true);
     expect(owner.link.count(COMMIT)).toBe(0);
-    return { verdict, step };
+    return { failed: verdict?.failed ?? null, step };
   }
-  const blocked = (...failed: string[]) => ({ next: null, or: null, installed: 0, begun: false, failed });
 
-  it.each([0x0311, 0x0201, 0x0322, 0x0000])("with the note 0x%s from another update", async (state) => {
+  it.each([
+    ["a complete copy of another update", 0x0311, "copied"],
+    ["a failure of another update", 0x0102, "failed"],
+    ["another update that was cut off", 0x0201, "unknown"],
+    ["something nobody knows", 0x0000, "unknown"],
+  ])("with a note of %s", async (_, state, note) => {
     for (const bud of BUDS) {
-      const buds = new S52Buds(SOUNDS);
+      const buds = new TestBuds(SOUNDS);
       buds.addNote(bud, state);
-      expect(await refused(buds)).toEqual({ verdict: blocked("state"), step: "check" });
+      expect(await refused(buds)).toEqual({ failed: ["state"], step: "check" });
+      const owner = await openPage(buds);
+      owner.connect();
+      await owner.check();
+      expect(owner.verdict()!.blocked).toEqual([note]);
     }
+  });
+
+  it("with a note that the chimes were put back, but without the chimes", async () => {
+    const buds = silentPair();
+    buds.note(1, 0x0311, 0x0101, 0x0322);
+    expect(await refused(buds)).toEqual({ failed: ["state"], step: "check" });
   });
 
   it.each([
@@ -481,61 +936,61 @@ describe("earbuds the test version must not go on", () => {
     ["not at the start of a sector", 0x13a100],
   ])("with the space for the update %s, also on one earbud only", async (_, start) => {
     for (const updateStart of [[start, start], [UPDATE_START, start], [start, UPDATE_START]] as [number, number][]) {
-      expect(await refused(new S52Buds(SOUNDS, { updateStart }))).toEqual({ verdict: blocked("space"), step: "check" });
+      expect(await refused(new TestBuds(SOUNDS, { updateStart }))).toEqual({ failed: ["space"], step: "check" });
     }
   });
 
   it("with another version", async () => {
-    expect((await refused(new S52Buds(SOUNDS, { version: 127 }))).verdict).toEqual(blocked("version"));
+    expect((await refused(new TestBuds(SOUNDS, { version: 127 }))).failed).toEqual(["version"]);
     // Says .128, but the code is neither the maker's nor ours.
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     buds.flash[1][0x040e47] = 0x12;
-    expect((await refused(buds)).verdict).toEqual(blocked("version"));
+    expect((await refused(buds)).failed).toEqual(["version"]);
   });
 
   it("with another model", async () => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     for (const flash of buds.flash) flash.set(new TextEncoder().encode("S25_cc pro"), 0xe809);
-    expect((await refused(buds)).verdict).toBeNull();
-    const like = new S52Buds(SOUNDS);
+    expect((await refused(buds)).failed).toBeNull();
+    const like = new TestBuds(SOUNDS);
     for (const flash of like.flash) flash.set(new TextEncoder().encode("S52_cc max"), 0xe809);
-    expect((await refused(like)).verdict).toEqual(blocked("model"));
+    expect((await refused(like)).failed).toEqual(["model"]);
   });
 
   it("with chimes that nobody could bring back", async () => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     // Another set: the list has a sound with another number.
     buds.flash[1][SOUND_START + 0x10] ^= 1;
-    expect(await refused(buds)).toEqual({ verdict: blocked("sounds"), step: "check" });
+    expect(await refused(buds)).toEqual({ failed: ["sounds"], step: "check" });
   });
 
   it("with too little battery, or with an earbud in the case", async () => {
     for (const battery of [[49, 90], [90, 49]] as [number, number][]) {
-      const buds = new S52Buds(SOUNDS);
+      const buds = new TestBuds(SOUNDS);
       buds.battery = battery;
-      expect((await refused(buds)).verdict).toEqual(blocked("battery"));
+      expect((await refused(buds)).failed).toEqual(["battery"]);
     }
-    const unknown = new S52Buds(SOUNDS);
+    const unknown = new TestBuds(SOUNDS);
     unknown.battery = [127, 90];
-    expect((await refused(unknown)).verdict).toEqual(blocked("battery"));
-    const inCase = new S52Buds(SOUNDS);
+    expect((await refused(unknown)).failed).toEqual(["battery"]);
+    const inCase = new TestBuds(SOUNDS);
     inCase.charging = true;
-    expect((await refused(inCase)).verdict).toEqual(blocked("case"));
+    expect((await refused(inCase)).failed).toEqual(["case"]);
   });
 
   it("when left and right are not clear", async () => {
     // Both say left, but the firmware of the connected one is the right one.
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     buds.connected = 1;
-    expect((await refused(buds, { nvkeySide: "left" })).verdict).toEqual(blocked("sides"));
-    expect((await refused(new S52Buds(SOUNDS), { nvkeySide: undefined })).verdict).toEqual(blocked("sides"));
-    const twice = new S52Buds(SOUNDS);
+    expect((await refused(buds, { nvkeySide: "left" })).failed).toEqual(["sides"]);
+    expect((await refused(new TestBuds(SOUNDS), { nvkeySide: undefined })).failed).toEqual(["sides"]);
+    const twice = new TestBuds(SOUNDS);
     twice.flash[1].set(twice.flash[0].subarray(0xe000, 0xf000), 0xe000);
-    expect((await refused(twice)).verdict).toEqual(blocked("sides"));
+    expect((await refused(twice)).failed).toEqual(["sides"]);
   });
 
   it("when only one earbud answers", async () => {
-    expect((await refused(new S52Buds(SOUNDS), { partnerAway: () => "gone" })).verdict).toBeNull();
+    expect((await refused(new TestBuds(SOUNDS), { partnerAway: () => "gone" })).failed).toBeNull();
   });
 });
 
@@ -547,7 +1002,7 @@ describe("files that are not the right ones", () => {
     ["no sound file", () => void delete served[S52_SOUND_IMAGE.file]],
   ])("stops at %s before the earbuds are asked anything", async (_, swap) => {
     swap();
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     const owner = await openPage(buds);
     owner.connect();
     expect(await owner.check()).toBe(false);
@@ -559,7 +1014,7 @@ describe("files that are not the right ones", () => {
 
 describe("earbuds that change after the check", () => {
   it("are looked at again before anything is written", async () => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     const owner = await ready(buds);
     buds.battery = [80, 40];
     expect(await owner.install()).toBe(false);
@@ -570,7 +1025,7 @@ describe("earbuds that change after the check", () => {
   });
 
   it("get the file for their side when they have traded places", async () => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     const owner = await ready(buds);
     buds.connected = 1;
     expect(await owner.install(), owner.problem() ?? "").toBe(true);
@@ -583,7 +1038,7 @@ describe("earbuds that change after the check", () => {
     ["while the first earbud is written", WRITE, 900],
     ["when the second one starts", BEGIN, 1],
   ])("never install the file of the other side when they trade places %s", async (_, cmd, at) => {
-    const buds = new S52Buds(SOUNDS);
+    const buds = new TestBuds(SOUNDS);
     let n = 0;
     const owner = await ready(buds, (e) => {
       if (e.cmd === cmd && n++ === at) buds.connected = 1;
@@ -602,7 +1057,7 @@ describe("earbuds that change after the check", () => {
     // The engine asks again where the update goes. A wrong answer then would end on the settings.
     for (const role of BUDS) {
       stored.clear();
-      const buds = new S52Buds(SOUNDS);
+      const buds = new TestBuds(SOUNDS);
       const owner = await ready(buds, (e) => {
         // Right after the last look, which has read the same.
         const begun = stored.get("studio.s52test")?.includes("install-start");
@@ -612,7 +1067,10 @@ describe("earbuds that change after the check", () => {
       const rest = everythingElse(buds);
       expect(await owner.install()).toBe(false);
       expect(buds.updateStart[role]).toBe(0x12e000);
-      expect(owner.page.detailOf(owner.page.readFlow().failure!.error)).toContain("Refused to change flash outside");
+      // Not an earbud that does not answer, and nobody has stopped it either.
+      expect(owner.problem()).toBe(TEXT.error.outside);
+      expect(detail(owner)).toContain("Refused to change flash outside");
+      expect(owner.page.readFlow().failure!.stopped).toBe(false);
       expect(buds.installs).toEqual([]);
       expect(everythingElse(buds)).toEqual(rest);
       expectInside(owner);
@@ -621,7 +1079,7 @@ describe("earbuds that change after the check", () => {
 });
 
 it("does one thing at a time", async () => {
-  const owner = await openPage(new S52Buds(SOUNDS));
+  const owner = await openPage(new TestBuds(SOUNDS));
   owner.connect();
   const [first, second] = await ended(Promise.all([owner.page.check(owner.session), owner.page.copy(owner.session)]));
   expect([first, second]).toEqual([true, false]);

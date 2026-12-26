@@ -17,6 +17,8 @@ import {
   markSaved,
   prefer,
   putChimesBack,
+  readFlow,
+  recognise,
   stopJob,
   useFlow,
   verdictFor,
@@ -24,13 +26,15 @@ import {
   type Flow,
   type JobKind,
 } from "./flow";
-import { CHECK_IDS, type Inspection, type Verdict, type Way } from "./inspect";
+import { CHECK_IDS, noteOf, type Inspection, type Verdict, type Way } from "./inspect";
 import {
+  answer,
   didNotInstall,
   isUnderWay,
   journalText,
   note,
   patchJournal,
+  readJournal,
   startOver,
   useJournal,
   waitsForEarbuds,
@@ -102,7 +106,7 @@ function Working({ flow, ask }: { flow: Flow; ask?: boolean }) {
       <ProgressBar percent={Math.max(job.percent, 2)} label={job.line} animated />
       {asking && !job.final && !job.stopping ? (
         <div role="alertdialog" aria-label={TEXT.install.stop} className="grid gap-3">
-          <P>{TEXT.install.stopAsk}</P>
+          <P>{job.holdsCopy ? TEXT.install.stopAskCopied : TEXT.install.stopAsk}</P>
           <Buttons>
             <Button autoFocus onClick={() => setAsking(false)}>
               {TEXT.install.stopNo}
@@ -151,15 +155,54 @@ const factsOf = (i: Inspection) =>
       ].join(", "),
     );
 
-function Rows({ failed, only }: { failed: Verdict["failed"]; only?: boolean }) {
-  const ids = only ? failed : CHECK_IDS;
+const notesOf = (i: Inspection) => i.earbuds.map(noteOf);
+
+/** Notes of earlier tries come with words of their own. Of two, the one that has more to say. */
+function stateHelp(i: Inspection): string {
+  const notes = notesOf(i);
+  const known = (["copied", "failed", "chimesBack"] as const).find((n) => notes.includes(n));
+  return known && !notes.includes("unknown") ? TEXT.check.note[known] : TEXT.check.help.state;
+}
+
+function Rows({ failed, inspection }: { failed: Verdict["failed"]; inspection: Inspection }) {
   return (
     <ul className="divide-y divide-line">
-      {ids.map((id) => {
+      {CHECK_IDS.map((id) => {
+        const help = id === "state" ? stateHelp(inspection) : TEXT.check.help[id];
         const ok = !failed.includes(id);
-        return <CheckItem key={id} ok={ok} title={TEXT.check.title[id]} detail={ok ? undefined : TEXT.check.help[id]} />;
+        return <CheckItem key={id} ok={ok} title={TEXT.check.title[id]} detail={ok ? undefined : help} />;
       })}
     </ul>
+  );
+}
+
+/** What an earlier try has left. Not for notes of another update: the check has words for those. */
+function Earlier({ verdict, inspection }: { verdict: Verdict; inspection: Inspection }) {
+  if (verdict.installed === 2 || verdict.failed.includes("state")) return null;
+  const notes = notesOf(inspection);
+  const said: string[] = [];
+  if (notes.includes("copied")) said.push(TEXT.found.copied);
+  if (notes.includes("failed")) said.push(TEXT.found.failed);
+  if (verdict.installed === 1) said.push(TEXT.found.one);
+  if (said.length === 0 && verdict.begun) said.push(TEXT.found.begun);
+  return said.map((text) => (
+    <p key={text} className="notice notice-warn">
+      {text}
+    </p>
+  ));
+}
+
+/** For everybody who can't go on, or does not want to. */
+function SendResult({ journal, about }: { journal: Journal; about: string }) {
+  return (
+    <>
+      {journal.sentAs && <p className="notice notice-ok">{TEXT.report.sent(journal.sentAs)}</p>}
+      <Buttons>
+        <Button icon={Send} aria-haspopup="dialog" onClick={() => sendReport(journal, `S52 test. ${about}`)}>
+          {journal.sentAs ? TEXT.report.again : TEXT.report.send}
+        </Button>
+      </Buttons>
+    </>
   );
 }
 
@@ -189,26 +232,34 @@ function CheckStep({ pair, flow, journal, verdict }: View) {
       </>
     );
   }
+  const inspection = flow.inspection!;
+  const untouched = !verdict.begun && !inspection.begunHere;
   return (
     <>
       <p className="text-[15px] font-medium text-ink">{TEXT.check.bad}</p>
-      <List items={factsOf(flow.inspection!)} />
-      <Rows failed={verdict.failed} />
+      <P>{untouched ? TEXT.check.unchanged : TEXT.check.onlyRead}</P>
+      <Earlier verdict={verdict} inspection={inspection} />
+      <List items={factsOf(inspection)} />
+      <Rows failed={verdict.failed} inspection={inspection} />
       {again}
+      <P>{TEXT.check.sendWhy}</P>
+      <SendResult journal={journal} about={TEXT.check.bad} />
     </>
   );
 }
 
-function SaveStep({ pair, flow, journal }: View) {
+function SaveStep({ pair, flow, journal, verdict }: View) {
   const { setTab } = useSession();
   const [ticked, setTicked] = useState(false);
   if (!pair) return <Connect text={TEXT.connect.again} />;
   if (flow.job) return <Working flow={flow} />;
   const { copies, saved } = flow;
+  const toSave = verdict?.toSave ?? {};
+  const needed = Object.keys(toSave).length > 0;
   return (
     <>
-      <P>{copies ? TEXT.save.ready : TEXT.save.why}</P>
-      {copies ? (
+      <P>{!needed ? TEXT.save.notNeeded : copies ? TEXT.save.ready : TEXT.save.why}</P>
+      {!needed ? null : copies ? (
         <>
           <Buttons>
             {SIDES.map((side) => (
@@ -252,12 +303,12 @@ function SaveStep({ pair, flow, journal }: View) {
           </>
         )}
       </fieldset>
-      {copies && (
+      {(copies || !needed) && (
         <Buttons>
           <Button
             variant="primary"
-            disabled={!ticked || journal.hasDump === null}
-            onClick={() => patchJournal({ kept: true })}
+            disabled={(needed && !ticked) || journal.hasDump === null}
+            onClick={() => patchJournal({ kept: toSave })}
           >
             {TEXT.save.next}
           </Button>
@@ -279,13 +330,13 @@ function OtherWay({ way, label, why }: { way: Way; label: string; why: string })
   );
 }
 
-function AgreeStep({ pair, flow, verdict }: View) {
+function AgreeStep({ pair, flow, journal, verdict }: View) {
   const { setFotaLock, expectRestart } = useSession();
   const [ticked, setTicked] = useState<string[]>([]);
   if (!pair || !verdict) return <Connect text={TEXT.connect.again} />;
   return (
     <>
-      {verdict.begun && <p className="notice notice-warn">{verdict.installed === 1 ? TEXT.found.one : TEXT.found.begun}</p>}
+      <Earlier verdict={verdict} inspection={flow.inspection!} />
       <P>{TEXT.agree.intro}</P>
       <List items={TEXT.agree.points} />
       <div className="grid gap-2.5">
@@ -307,6 +358,8 @@ function AgreeStep({ pair, flow, verdict }: View) {
           {verdict.begun ? TEXT.agree.continue : TEXT.agree.install}
         </Button>
       </Buttons>
+      <P>{verdict.begun ? TEXT.agree.noBegun : TEXT.agree.no}</P>
+      {notesOf(flow.inspection!).includes("failed") && <SendResult journal={journal} about={TEXT.install.notInstalled} />}
       {waysOf(verdict, flow.prefer).or === "sounds" && (
         <OtherWay way="sounds" label={TEXT.agree.instead} why={TEXT.agree.insteadWhy} />
       )}
@@ -341,7 +394,33 @@ function InstallStep({ pair, flow }: View) {
   );
 }
 
-function ChimesStep({ pair, flow, verdict }: View) {
+/** The test version is installed, and something is in the way of the last step on the earbuds. */
+function ChimesBlocked({ pair, verdict, journal }: { pair: YfySession; verdict: Verdict; journal: Journal }) {
+  const { blocked } = verdict;
+  // An earbud in the case or without power is all there is to it. With the rest nobody knows.
+  const simple = blocked.every((b) => b === "case" || b === "battery");
+  return (
+    <>
+      <p className="text-[15px] font-medium text-ink">{TEXT.chimes.blocked}</p>
+      <List items={blocked.map((b) => TEXT.chimes.help[b])} />
+      {!simple && (
+        <>
+          <P>{TEXT.chimes.meanwhile}</P>
+          <P>{TEXT.chimes.dont}</P>
+        </>
+      )}
+      <Buttons>
+        <Button variant="primary" onClick={() => void check(pair)}>
+          {TEXT.check.again}
+        </Button>
+      </Buttons>
+      <P>{TEXT.chimes.send}</P>
+      <SendResult journal={journal} about={TEXT.chimes.blocked} />
+    </>
+  );
+}
+
+function ChimesStep({ pair, flow, journal, verdict }: View) {
   const { setFotaLock, expectRestart } = useSession();
   if (flow.job) {
     return (
@@ -352,6 +431,7 @@ function ChimesStep({ pair, flow, verdict }: View) {
     );
   }
   if (!pair || !verdict) return <Connect text={TEXT.connect.again} />;
+  if (verdict.next === null) return <ChimesBlocked pair={pair} verdict={verdict} journal={journal} />;
   const installed = verdict.installed === 2;
   const oddState = installed && flow.inspection?.earbuds.some((e) => e.updateState !== 0x0101);
   const install = waysOf(verdict, flow.prefer).or === "install";
@@ -418,7 +498,7 @@ function ListenStep() {
         steps={TEXT.listen.steps}
         ask={TEXT.listen.ask}
         answers={CHIME}
-        onAnswer={(chime) => patchJournal({ chime })}
+        onAnswer={(chime) => answer({ chime })}
       />
     </>
   );
@@ -429,7 +509,7 @@ const IphoneStep = () => (
     steps={TEXT.iphone.steps}
     ask={TEXT.iphone.ask}
     answers={IPHONE}
-    onAnswer={(iphone) => patchJournal({ iphone })}
+    onAnswer={(iphone) => answer({ iphone })}
   />
 );
 
@@ -453,7 +533,7 @@ function ReportStep({ journal, verdict }: View) {
         )}
       </dl>
       <Buttons>
-        <Button onClick={() => patchJournal({ chime: null, iphone: null })}>{TEXT.report.change}</Button>
+        <Button onClick={() => answer({ chime: null, iphone: null })}>{TEXT.report.change}</Button>
       </Buttons>
       <P className="text-[13px]">{TEXT.report.what}</P>
       {journal.sentAs && <p className="notice notice-ok">{TEXT.report.sent(journal.sentAs)}</p>}
@@ -479,7 +559,7 @@ function ReportStep({ journal, verdict }: View) {
         <Buttons>
           <Button onClick={startOver}>{TEXT.report.over}</Button>
         </Buttons>
-        <P className="text-[13px]">{TEXT.report.overWhy}</P>
+        <P className="text-[13px]">{tested ? TEXT.report.overDone : TEXT.report.overWhy}</P>
       </div>
     </>
   );
@@ -610,10 +690,13 @@ export function S52TestPage() {
 
   // Halfway through, a new connection is asked at once how far its earbuds are. Not one that
   // was worked on already: the reason why that ended is still on the screen.
-  const askNow = pair && !flow.job && flow.sessionId !== pair.id && (isUnderWay(journal) || waitsForEarbuds(journal));
+  const idle = !flow.job;
   useEffect(() => {
-    if (askNow) void check(pair);
-  }, [askNow, pair]);
+    if (!pair || !idle) return;
+    recognise(pair);
+    const known = readJournal();
+    if (readFlow().sessionId !== pair.id && (isUnderWay(known) || waitsForEarbuds(known))) void check(pair);
+  }, [pair, idle]);
 
   return (
     <div lang="en" dir="ltr">
@@ -621,7 +704,7 @@ export function S52TestPage() {
         <div className="grid max-w-[720px] gap-3">
           {session && !pair && <p className="notice notice-bad">{TEXT.connect.wrongModel}</p>}
           {flow.failure && !flow.job && <Failure failure={flow.failure} journal={journal} />}
-          {didNotInstall(journal) && verdict?.installed === 0 && (
+          {didNotInstall(journal) && verdict?.installed === 0 && !notesOf(flow.inspection!).includes("failed") && (
             <p className="notice notice-warn">{TEXT.install.notInstalled}</p>
           )}
           <DoubleTapGuard screen={`${step} ${flow.job?.kind ?? ""}`}>
