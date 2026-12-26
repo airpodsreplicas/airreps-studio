@@ -347,7 +347,7 @@ describe("firmware catalog honesty", () => {
 });
 
 describe("tester builds", () => {
-  // The 5.2 TB iCloud build runs on three real pairs, so it carries its own text. See below.
+  // The 5.2 TB iCloud build runs on four real pairs, so it carries its own text. See below.
   const ROUGH = "s505-505.190-icloud-tester";
   // Two owners run this one and confirmed what it is for (#36), so its text says that.
   const FEW_REAL = "h22-22.131-ios27-tester";
@@ -432,8 +432,8 @@ describe("tester builds", () => {
       expect(testerBuildForSha(pkg.headerSha256)).toBe(build);
     }
     for (const locale of ["en", "zh"] as const) {
-      expect(MESSAGES[locale]["firmware.advisoryTesterRough"]).toMatch(/three real pairs|三副真实耳机/);
-      expect(MESSAGES[locale]["firmware.testerAckRough"]).toMatch(/three real pairs|三副真实耳机/);
+      expect(MESSAGES[locale]["firmware.advisoryTesterRough"]).toMatch(/four real pairs|四副真实耳机/);
+      expect(MESSAGES[locale]["firmware.testerAckRough"]).toMatch(/four real pairs|四副真实耳机/);
     }
     // The headset build with the same module stays blocked.
     expect(COMMUNITY_FIRMWARES.some((f) => f.targetProject === "H25" && /icloud/i.test(f.id))).toBe(false);

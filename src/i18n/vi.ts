@@ -889,7 +889,7 @@ export const VI: Dictionary = {
   "firmware.advisoryTesterMaxFew":
     "Thử nghiệm: đến nay mới chỉ có hai chiếc tai nghe chụp tai thực tế chạy phiên bản này. Cả hai chiếc đều ghép đôi lại được với iOS 27, nhưng không chiếc nào tự động chuyển đổi giữa iPhone và máy Mac. Nếu cập nhật thất bại thì không thể cứu được AirPods Max. Chỉ thử nếu bạn chấp nhận được điều đó.",
   "firmware.advisoryTesterRough":
-    "Thử nghiệm: đến nay mới chỉ có ba cặp tai nghe thực tế, của hai người dùng, chạy phiên bản này. Cả hai người đều gặp vấn đề ngay sau khi cập nhật. Âm thanh hai bên bị lệch nhau, các chế độ nghe bị lẫn lộn hoặc Studio không kết nối được. Đặt lại tai nghe đã giải quyết được vấn đề.",
+    "Thử nghiệm: đến nay mới chỉ có bốn cặp tai nghe thực tế, của ba người dùng, chạy phiên bản này. Với một người, mọi thứ hoạt động ngay. Hai người còn lại gặp vấn đề ngay sau khi cập nhật: âm thanh hai bên bị lệch nhau, các chế độ nghe bị lẫn lộn hoặc Studio không kết nối được. Đặt lại tai nghe đã giải quyết được vấn đề.",
   "firmware.advisoryAppleTv":
     "Với Apple TV, âm lượng có thể ở mức tối đa trong chốc lát khi bắt đầu phát. Hãy bắt đầu phát trước rồi mới đeo tai nghe.",
   "firmware.advisoryBeforeFlash": "Những điều nên biết trước khi cài",
@@ -919,7 +919,7 @@ export const VI: Dictionary = {
     "Tai nghe chụp tai của bạn đang chạy {from}. Sau khi cập nhật, tai nghe sẽ hiện {to} và dùng bản hiệu chỉnh khử tiếng ồn mặc định của phiên bản đó. Không có tệp nào của nhà sản xuất để quay lại {from}. Vì vậy, trước tiên hãy sao lưu bản hiệu chỉnh của riêng bạn.",
   "firmware.testerVersionChangeLink": "Cách sao lưu",
   "firmware.testerAckRough":
-    "Tôi hiểu rằng đây là phiên bản thử nghiệm, đến nay mới chỉ có ba cặp tai nghe thực tế chạy phiên bản này, và tôi có thể cần đặt lại tai nghe một hoặc hai lần sau khi cập nhật. Tôi muốn thử.",
+    "Tôi hiểu rằng đây là phiên bản thử nghiệm, đến nay mới chỉ có bốn cặp tai nghe thực tế chạy phiên bản này, và tôi có thể cần đặt lại tai nghe một hoặc hai lần sau khi cập nhật. Tôi muốn thử.",
   "firmware.testerSendResult": "Gửi kết quả",
   "appleModeHint.title": "iPhone của bạn có thể đang ẩn một số tính năng",
   "appleModeHint.body":

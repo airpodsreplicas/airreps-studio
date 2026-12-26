@@ -794,7 +794,7 @@ export const ZH: Record<MessageKey, string> = {
   "firmware.advisoryTesterMaxFew":
     "实验版：目前只有两副真实的头戴耳机在运行此版本。两副都能重新与 iOS 27 配对，但都不能在 iPhone 和 Mac 之间自动切换。如果更新失败，Max 无法恢复。请只在能接受这一点时测试。",
   "firmware.advisoryTesterRough":
-    "实验版：目前只有三副真实耳机在运行此版本。它们的两位用户在刚更新后都遇到了问题：两只耳机播放不同步、降噪模式混乱，或 Studio 无法连接。重置后恢复正常。",
+    "实验版：目前只有四副真实耳机（来自三位用户）在运行此版本。其中一位用户更新后一切正常。另外两位在刚更新后遇到了问题：两只耳机播放不同步、降噪模式混乱，或 Studio 无法连接。重置后恢复正常。",
   "firmware.advisoryAppleTv": "连接 Apple TV 时，播放开始的瞬间可能会是最大音量。请先开始播放，再戴上耳机。",
   "firmware.advisoryBeforeFlash": "安装前请了解",
   "firmware.auditionChimes": "试听提示音",
@@ -815,7 +815,7 @@ export const ZH: Record<MessageKey, string> = {
   "firmware.testerVersionChange":
     "你的头戴耳机运行 {from}。更新后会显示 {to}，并使用该版本的默认降噪调校。厂商没有提供 {from} 的文件，无法退回。所以请先保存一份你自己的调校。",
   "firmware.testerVersionChangeLink": "怎样保存",
-  "firmware.testerAckRough": "我了解这是实验版，目前只有三副真实耳机在运行它，更新后我的耳机可能需要重置一两次。我愿意测试它。",
+  "firmware.testerAckRough": "我了解这是实验版，目前只有四副真实耳机在运行它，更新后我的耳机可能需要重置一两次。我愿意测试它。",
   "firmware.testerSendResult": "发送测试结果",
   "appleModeHint.title": "iPhone 可能隐藏了部分功能",
   "appleModeHint.body": "这副耳机的 Apple 模式已关闭。iPhone 可能会把型号和序列号显示为“未知”，并缺少实时翻译等功能。可以在 iPhone 检查中开启它。",

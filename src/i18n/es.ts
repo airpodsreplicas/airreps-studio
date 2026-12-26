@@ -911,7 +911,7 @@ export const ES: Dictionary = {
   "firmware.advisoryTesterMaxFew":
     "Experimental: hasta ahora, solo dos pares reales de auriculares de diadema usan esta versión. Los dos vuelven a emparejarse con iOS 27, pero ninguno cambia automáticamente entre iPhone y Mac. Si falla una actualización, los AirPods Max no se pueden recuperar. Pruébala solo si puedes aceptar ese riesgo.",
   "firmware.advisoryTesterRough":
-    "Experimental: hasta ahora, solo tres pares reales tienen esta versión. Las dos personas que los usan tuvieron problemas justo después de la actualización. Los auriculares sonaban desincronizados, los modos de escucha estaban intercambiados o Studio no podía conectarse. Se solucionó al restablecer los auriculares.",
+    "Experimental: hasta ahora, solo cuatro pares reales, de tres personas, tienen esta versión. A una persona le funcionó todo desde el principio. Las otras dos tuvieron problemas justo después de la actualización: los auriculares sonaban desincronizados, los modos de escucha estaban intercambiados o Studio no podía conectarse. Se solucionó al restablecer los auriculares.",
   "firmware.advisoryAppleTv":
     "Con un Apple TV, el volumen puede estar un momento al máximo cuando empieza la reproducción. Inicia la reproducción antes de ponerte los auriculares.",
   "firmware.advisoryBeforeFlash": "Lo que conviene saber antes de instalarla",
@@ -941,7 +941,7 @@ export const ES: Dictionary = {
     "Tus auriculares de diadema tienen {from}. Después de la actualización mostrarán {to} y usarán la calibración predeterminada de cancelación de ruido de esa versión. No hay ningún archivo del fabricante para volver a {from}. Por eso, guarda primero una copia de tu propia calibración.",
   "firmware.testerVersionChangeLink": "Cómo guardarla",
   "firmware.testerAckRough":
-    "Entiendo que esta es una versión experimental, que hasta ahora solo la usan tres pares reales y que es posible que tenga que restablecer mis auriculares una o dos veces después de la actualización. Quiero probarla.",
+    "Entiendo que esta es una versión experimental, que hasta ahora solo la usan cuatro pares reales y que es posible que tenga que restablecer mis auriculares una o dos veces después de la actualización. Quiero probarla.",
   "firmware.testerSendResult": "Enviar el resultado",
   "appleModeHint.title": "Puede que tu iPhone esté ocultando funciones",
   "appleModeHint.body":

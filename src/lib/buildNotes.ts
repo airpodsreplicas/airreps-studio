@@ -1170,7 +1170,7 @@ const BUILD_NOTES: Record<string, BuildNotes> = {
   },
   "s505-505.190-icloud-tester": {
     notes:
-      "Test build with Apple iCloud Connect, ten 48 kHz chimes and the \"AirPods Pro\" name. It was withdrawn in v1.10.1 and is back to find more testers. If the buds glitch after the update: forget them on every device, put both in the case with the lid open, hold the button until the light turns amber and then white, and pair again. If the iPhone popup stays away, turn on iOS Connect Popup under Controls. To go back, flash the Chimes + Name pack above or the official firmware.",
+      "Test build with Apple iCloud Connect, ten 48 kHz chimes and the \"AirPods Pro\" name. It was withdrawn in v1.10.1 and is back to find more testers. The newest result, from an iPhone 16 Pro and a Mac: everything worked at once. If the buds glitch after the update: forget them on every device, put both in the case with the lid open, hold the button until the light turns amber and then white, and pair again. If the iPhone popup stays away, turn on iOS Connect Popup under Controls. To go back, flash the Chimes + Name pack above or the official firmware.",
     features: [
       "Pro 2 V5.2 TB (S505) dual L+R",
       "Apple iCloud Connect (beta)",
