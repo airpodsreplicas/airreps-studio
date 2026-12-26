@@ -397,7 +397,7 @@ describe("the row that opens the page", () => {
 });
 
 describe("putting the sounds back", () => {
-  it("has no way in from the app until it was tried on real earbuds", () => {
+  it("has no way in from a normal build until it was tried on real earbuds", () => {
     const files = fs
       .readdirSync("src", { recursive: true, encoding: "utf8" })
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !/lib.(soundRestore\.ts|testing)/.test(f));
@@ -407,6 +407,7 @@ describe("putting the sounds back", () => {
         fs.readFileSync(`src/${f}`, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""),
       ),
     );
-    expect(users).toEqual([]);
+    // The build for the S52 volunteers. No other one has this folder in it, see s52test/build.test.ts.
+    expect(users).toEqual(["s52test/flow.ts"]);
   });
 });

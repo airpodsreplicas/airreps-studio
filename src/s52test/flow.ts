@@ -1,0 +1,349 @@
+/**
+ * The work behind the page: check, copy, install, put the chimes back. It lives outside of the
+ * components, so it goes on while another page is open, and it survives the restart of the
+ * earbuds in the middle.
+ *
+ * The update and the chimes are written by the engines every other model uses, unchanged. What
+ * is added here only ever stops them: the check in front, the pass, and the fence.
+ */
+import { useSyncExternalStore } from "react";
+import { english } from "../i18n/format";
+import { identityCheckRunning } from "../identityCheckStore";
+import { preloadViews } from "../lazyView";
+import { installUpdate, nothingInstalled } from "../lib/afterUpdate";
+import { assignLeftRightImages } from "../lib/flashGates";
+import type { FotaProgress } from "../lib/fota";
+import { flashYfy1562TwsFota } from "../lib/hrFota";
+import { capturePreFlashSettings } from "../lib/postFlashSettings";
+import { buildRaceFrame, RACE_CMD, RACE_TYPE_REQUEST, toHex } from "../lib/race";
+import type { Said } from "../lib/say";
+import {
+  copySoundArea,
+  loadSoundImage,
+  requireSoundImage,
+  restoreSounds,
+  soundCheckLines,
+  SoundRestoreError,
+} from "../lib/soundRestore";
+import { keepScreenAwake } from "../lib/wakeLock";
+import { reportLog } from "../report/sessionLog";
+import type { useSession, YfySession } from "../session";
+import { fence } from "./fence";
+import { fileAddress, PACKAGE_SPACE, SIDES, TEST_FILES, TEST_VERSION, type Pair, type Side, type TestFile } from "./files";
+import { decide, inspect, passFor, UPDATE_BATTERY, type Inspection, type Way } from "./inspect";
+import { note, patchJournal, readJournal, waitsForEarbuds } from "./journal";
+import { takeBack, type TestPass } from "./pass";
+import { TEXT } from "./texts";
+
+/** An error with a text of this folder. */
+export class TestError extends Error {}
+
+/** What to show for anything thrown here or by an engine. */
+export function wordsOf(error: unknown): string {
+  const text = (error as Partial<Said> | null)?.text;
+  if (text) return english(text.key, text.params);
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** For logs and reports: with the step, address or status behind it. */
+export const detailOf = (error: unknown): string =>
+  error instanceof SoundRestoreError ? error.reason : error instanceof Error ? error.message : String(error);
+
+export type JobKind = "check" | "copy" | "install" | "sounds";
+
+export interface Job {
+  kind: JobKind;
+  /** What is going on, in words. */
+  line: string;
+  percent: number;
+  stopping: boolean;
+  /** Too late to stop: the earbuds have been told to install. */
+  final: boolean;
+}
+
+interface TestData {
+  packages: Pair<Uint8Array>;
+  sounds: Uint8Array;
+}
+
+export interface Flow {
+  /** The connection the last job was for. */
+  sessionId: number | null;
+  job: Job | null;
+  failure: { kind: JobKind; error: unknown; stopped: boolean } | null;
+  /** The last answer of the earbuds. Gone as soon as anything was written. */
+  inspection: Inspection | null;
+  /** The chimes as they were, for the owner to save. */
+  copies: Pair<Uint8Array> | null;
+  /** Which of the two the owner has saved. */
+  saved: Side[];
+  /** The owner took the other way of `Verdict.or`. */
+  prefer: Way | null;
+}
+
+const EMPTY: Flow = { sessionId: null, job: null, failure: null, inspection: null, copies: null, saved: [], prefer: null };
+let flow: Flow = EMPTY;
+let abort: AbortController | null = null;
+/** All files, in memory from the first check on: nothing is downloaded once something is erased. */
+let data: TestData | null = null;
+const listeners = new Set<() => void>();
+
+function set(patch: Partial<Flow>): void {
+  flow = { ...flow, ...patch };
+  listeners.forEach((l) => l());
+}
+
+export const readFlow = (): Flow => flow;
+
+export function useFlow(): Flow {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    readFlow,
+    readFlow,
+  );
+}
+
+export const markSaved = (side: Side): void => set({ saved: [...flow.saved.filter((s) => s !== side), side] });
+
+export const prefer = (way: Way | null): void => set({ prefer: way });
+
+export function stopJob(): void {
+  if (!flow.job || flow.job.final) return;
+  abort?.abort();
+  set({ job: { ...flow.job, stopping: true, line: TEXT.install.stopping } });
+}
+
+const progress = (line: string, percent = 0) => {
+  if (flow.job && !flow.job.stopping) set({ job: { ...flow.job, line, percent } });
+};
+const engineProgress = (p: FotaProgress) => progress(p.text ? english(p.text.key, p.text.params) : p.message, p.percent);
+
+const sha256 = async (bytes: Uint8Array) =>
+  toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes.slice())));
+
+async function requireTestFile(file: TestFile, bytes: Uint8Array): Promise<void> {
+  if ((await sha256(bytes)) !== file.sha256) throw new TestError(TEXT.error.wrongFile(file.name));
+}
+
+async function download(file: TestFile): Promise<Uint8Array> {
+  let bytes: Uint8Array;
+  try {
+    const res = await fetch(fileAddress(file), { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } catch (e) {
+    reportLog.error("s52-test", `${file.name}: ${String(e)}`);
+    throw new TestError(TEXT.error.offline);
+  }
+  await requireTestFile(file, bytes);
+  return bytes;
+}
+
+/** The files, and the rest of Studio: after the restart any part of it can be needed. */
+async function loadAll(): Promise<TestData> {
+  if (data) return data;
+  const [left, right, sounds] = await Promise.all([
+    download(TEST_FILES.left),
+    download(TEST_FILES.right),
+    loadSoundImage(),
+    preloadViews(),
+  ]);
+  data = { packages: { left, right }, sounds };
+  return data;
+}
+
+/** One job at a time. Resolves with whether it was finished. */
+async function run(
+  kind: JobKind,
+  { id: sessionId }: YfySession,
+  line: string,
+  work: (signal: AbortSignal) => Promise<void>,
+): Promise<boolean> {
+  if (flow.job) return false;
+  const { signal } = (abort = new AbortController());
+  const letSleep = keepScreenAwake();
+  set({ sessionId, job: { kind, line, percent: 0, stopping: false, final: false }, failure: null });
+  try {
+    await work(signal);
+    set({ job: null });
+    return true;
+  } catch (error) {
+    const stopped = signal.aborted;
+    if (!stopped) reportLog.error("s52-test", `${kind}: ${detailOf(error)}`);
+    set({ job: null, failure: { kind, error: stopped ? new TestError(TEXT.error.stopped) : error, stopped } });
+    return false;
+  } finally {
+    letSleep();
+  }
+}
+
+/** Both earbuds in two lines, with what only this test asks about. */
+export function linesOf(i: Inspection): string[] {
+  const lines = soundCheckLines({ earbuds: [...i.earbuds], refusal: i.soundRefusal, complete: i.soundsComplete });
+  return lines.map((line, n) => {
+    const e = i.earbuds[n];
+    return e ? `${line}, runs ${e.runs ?? "unknown"}${e.holdsPackage ? ", holds package" : ""}, battery ${e.battery}` : line;
+  });
+}
+
+async function look(session: YfySession, signal?: AbortSignal, onProgress?: (p: FotaProgress) => void): Promise<Inspection> {
+  const { sounds, packages } = await loadAll();
+  const found = await inspect(session, sounds, packages, { signal, onProgress });
+  const lines = linesOf(found);
+  reportLog.event("s52-test", lines.join("; "));
+  patchJournal(readJournal().before ? { after: lines } : { before: lines });
+  return found;
+}
+
+export const check = (session: YfySession): Promise<boolean> =>
+  run("check", session, TEXT.check.files, async (signal) => {
+    set({ inspection: null, prefer: null });
+    await loadAll();
+    progress(TEXT.check.running(1), 2);
+    const found = await look(session, signal, ({ bud = 1, percent }) => progress(TEXT.check.running(bud), percent));
+    signal.throwIfAborted();
+    note("check");
+    if (waitsForEarbuds(readJournal())) note(decide(found).installed === 2 ? "installed" : "not-installed");
+    set({ inspection: found });
+  });
+
+export const copy = (session: YfySession): Promise<boolean> =>
+  run("copy", session, TEXT.save.running, async (signal) => {
+    const copies = await copySoundArea(session.race, {
+      signal,
+      onProgress: ({ percent }) => progress(TEXT.save.running, percent),
+    });
+    const of = (side: Side) => copies.find((c) => c.side === side)!.bytes;
+    note("copied");
+    set({ copies: { left: of("left"), right: of("right") }, saved: [] });
+  });
+
+/** What the page passes in from the session. */
+export type Host = Pick<ReturnType<typeof useSession>, "setFotaLock" | "expectRestart">;
+
+/** Same as after any other update that was stopped, so that the next one starts clean. */
+async function cancelUpdate({ race }: YfySession, reason: 0 | 1): Promise<void> {
+  if (!race.transport.connected) return;
+  await race
+    .request(
+      buildRaceFrame(RACE_CMD.FOTA_STOP, new Uint8Array([0x07, 0x01, 0xff, reason])),
+      (f) => f.cmd === RACE_CMD.FOTA_STOP && f.type !== RACE_TYPE_REQUEST,
+      3000,
+    )
+    .catch(() => {});
+}
+
+/**
+ * Installs the test version on both earbuds. The pair is looked at once more right before, and
+ * only that answer counts: it is what the pass is issued for and what the fence is built from.
+ */
+export const install = (session: YfySession, { setFotaLock, expectRestart }: Host): Promise<boolean> =>
+  run("install", session, TEXT.install.settings, async (signal) => {
+    if (identityCheckRunning()) throw new TestError(TEXT.error.busy);
+    const { race } = session;
+    let pass: TestPass | null = null;
+    let openFence = () => {};
+    let started = false;
+    let sent = false;
+    setFotaLock(true);
+    try {
+      const { packages, sounds } = await loadAll();
+      for (const side of SIDES) await requireTestFile(TEST_FILES[side], packages[side]);
+      // Without these the chimes could not come back afterwards.
+      await requireSoundImage(sounds);
+      const snapshot = await capturePreFlashSettings(session, signal);
+
+      progress(TEXT.install.checking, 1);
+      const found = await look(session, signal);
+      const [connected, other] = found.earbuds;
+      pass = passFor(found, race, session);
+      const start = connected.updateArea?.start;
+      if (!pass || start === undefined || other.updateArea?.start !== start) {
+        // The page shows what is in the way now.
+        set({ inspection: found });
+        throw new TestError(TEXT.error.changed);
+      }
+      openFence = fence(race, start, start + PACKAGE_SPACE);
+
+      // From here on the earbuds change, and nothing read before counts anymore.
+      set({ inspection: null });
+      note("install-start");
+      started = true;
+      const sides = assignLeftRightImages(connected.side, packages);
+      const { commit } = await flashYfy1562TwsFota(
+        race,
+        sides.agent,
+        sides.partner,
+        found.peer,
+        [
+          { label: "Primary", value: connected.battery },
+          { label: "Partner", value: other.battery },
+        ],
+        {
+          signal,
+          onProgress: engineProgress,
+          minBatteryPercent: UPDATE_BATTERY,
+          expectedDeviceVersion: session.info.firmwareVersion,
+          expectedDeviceCompany: session.info.fotaCompany,
+          agentLabel: `${sides.agentSide} bud`,
+          partnerLabel: `${sides.partnerSide} bud`,
+          agentSide: sides.agentSide,
+          s52TestPass: pass,
+        },
+      );
+      takeBack(pass);
+      signal.throwIfAborted();
+
+      set({ job: flow.job && { ...flow.job, line: TEXT.install.sending, percent: 99, final: true } });
+      expectRestart({ build: `S52 ${TEST_VERSION} iOS 27 test` });
+      note("install-sent");
+      sent = true;
+      await installUpdate(session, commit, snapshot);
+    } catch (error) {
+      expectRestart(null);
+      if (started) {
+        await cancelUpdate(session, signal.aborted ? 0 : 1);
+        // One of the two can have it all the same. Then only the earbuds can tell.
+        if (!sent || nothingInstalled(error)) note("install-stopped");
+      }
+      throw error;
+    } finally {
+      takeBack(pass);
+      openFence();
+      setFotaLock(false);
+    }
+  });
+
+/** Writes the maker's chimes to both earbuds, with the engine and all limits it has of its own. */
+export async function putChimesBack(session: YfySession, { setFotaLock }: Host): Promise<boolean> {
+  const done = await run("sounds", session, TEXT.check.files, async (signal) => {
+    setFotaLock(true);
+    let started = false;
+    try {
+      const { sounds } = await loadAll();
+      const battery = await session.yfy.readBatterySnapshot();
+      set({ inspection: null });
+      note("chimes-start");
+      started = true;
+      await restoreSounds(session.race, sounds, battery, { signal, onProgress: engineProgress });
+      note("chimes-done");
+      patchJournal({ chime: null });
+    } catch (error) {
+      if (started) note("chimes-stopped");
+      throw error;
+    } finally {
+      setFotaLock(false);
+    }
+  });
+  // The last look is for the report. Without it the chimes are there all the same.
+  if (done) await check(session);
+  return done;
+}
+
+/** What to do next on this connection, or `null` while nobody has asked its earbuds. */
+export function verdictFor(session: YfySession | null, { inspection }: Flow) {
+  return session && inspection?.sessionId === session.id ? decide(inspection) : null;
+}

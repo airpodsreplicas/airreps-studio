@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { closeTopDialog, onDialogChange } from "./components/useDialog";
+import { S52_TEST } from "./s52test/enabled";
+import { isTestPage } from "./s52test/place";
 
 export type TabId = "home" | "controls" | "eq" | "firmware" | "identity" | "lab" | "help";
 
@@ -249,7 +251,7 @@ export function useNavigation(opts: {
   /** Opens a section, always at its top. Leaving Firmware during an update is refused. */
   const go = useCallback(
     (tab: TabId, section: string | null = null) => {
-      if (optsRef.current.isLocked() && tab !== "firmware") return;
+      if (optsRef.current.isLocked() && tab !== "firmware" && !(S52_TEST && isTestPage(tab, section))) return;
       const next = { tab, section };
       const open = () => {
         if (!samePlace(next, placeRef.current)) push(next);

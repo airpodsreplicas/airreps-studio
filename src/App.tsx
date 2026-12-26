@@ -48,6 +48,8 @@ import { followShortcuts, useInstallOffer } from "./platform/install";
 import { APP_COMMIT, APP_VERSION } from "./platform/version";
 import { ReportFooterLink, ReportHeaderButton, ReportThisButton } from "./report/ReportButtons";
 import { ReportHost } from "./report/ReportHost";
+import { S52_TEST } from "./s52test/enabled";
+import { S52TestFrame } from "./s52test/Frame";
 import { useSetupLinks } from "./setups/link";
 import { closeSetup, sheet as setupSheet } from "./setups/state";
 
@@ -373,6 +375,7 @@ function TabPanel() {
       </>
     );
   }
+  if (S52_TEST) content = <S52TestFrame>{content}</S52TestFrame>;
   const inTabs = MAIN_TAB_IDS.includes(tab);
   return (
     <div

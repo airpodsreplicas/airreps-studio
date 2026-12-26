@@ -3,14 +3,20 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { readFileSync } from "node:fs";
 import { studioPlatform } from "./src/platform/build";
+import { s52TestFiles } from "./src/s52test/plugin";
 
 const pkg = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
 ) as { version: string };
 
+/** The build for the volunteers who try the iOS 27 fix on S52 earbuds, see src/s52test/. */
+const s52Test = process.env.VITE_S52_TEST === "1";
+
 export default defineConfig({
   base: "./",
+  define: { __S52_TEST__: s52Test },
   plugins: [
+    s52Test && s52TestFiles(),
     react(),
     tailwindcss(),
     // Version and commit go into problem reports, so maintainers know the exact build.

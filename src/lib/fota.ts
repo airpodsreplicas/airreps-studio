@@ -56,6 +56,8 @@ import {
   rejectStagedCopy,
   stagedPageReader,
 } from "./fotaResume";
+import { S52_TEST } from "../s52test/enabled";
+import { type TestPass, passLifts } from "../s52test/pass";
 
 export const FLYCC_AB157X_BASE_URL =
   "http://twsfota.198509.xyz/tws_fota_bin/AB157x/";
@@ -644,6 +646,8 @@ export interface FlashOptions {
    * erased; any mismatch or unreadable value refuses the flash. Single-unit AB1562 route only.
    */
   maxLayoutGuard?: MaxFlashGuard;
+  /** Means nothing outside the build for the S52 volunteers, see `src/s52test/pass.ts`. */
+  s52TestPass?: TestPass;
 }
 
 /** Shared by every Airoha flasher: an unknown device project is a refusal. */
@@ -655,6 +659,9 @@ export function requireProjectMatch(pkg: FotaPackageInfo, options: FlashOptions)
     options.expectedDeviceCompany,
     options.recoveryProjectConfirmation,
   );
+  if (S52_TEST && passLifts(options.s52TestPass, pkg, projectMatch)) {
+    return { ok: true, deviceProject: projectMatch.deviceProject, pkgProject: projectMatch.pkgProject };
+  }
   if (!projectMatch.ok) {
     throw refusalError({ ...refusal("flash.model.bothUnknown"), ...projectMatch });
   }
