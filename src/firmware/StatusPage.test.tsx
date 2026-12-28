@@ -6,7 +6,7 @@ import type { ChimePlayer } from "../useChimePlayer";
 import { OFFERED_FIRMWARES, SUPPORTED_MODELS } from "../lib/models";
 import { tigerBuilderDemo } from "../testing/demo";
 import { MESSAGES } from "../testing/messages";
-import { buildsForPair, resetsText } from "./compatible";
+import { buildsForPair, fitsPair, resetsText } from "./compatible";
 import type { Flashers } from "./flashers";
 import type { InstalledCheck } from "./installedCheck";
 import { BuildList } from "./BuildList";
@@ -118,6 +118,42 @@ describe("earbuds whose model could not be read", () => {
     for (const row of rows) {
       const names = SUPPORTED_MODELS.filter((m) => row.includes(`>${m.name}</span>`) && row.includes(` for ${m.name}"`));
       expect(names, row.slice(0, 400)).toHaveLength(1);
+    }
+  });
+});
+
+describe("earbuds that borrowed the version number of another model", () => {
+  it("get no version for that model, and are told why", async () => {
+    const real = await earbuds({ firmwareVersion: "31.3.45.121", fotaCompany: "S45_cc ultra" });
+    expect(firmwareStatus(real, null, null).recommendation.build?.id).toBe("s45-45.153-ultra-chimes");
+
+    const copy = await earbuds({ firmwareVersion: "31.3.45.121", fotaCompany: "Airoha_L" });
+    const status = firmwareStatus(copy, null, null);
+    expect(status).toMatchObject({ builds: [], recommendation: { state: "none", build: null } });
+    expect(summaryOf(status)).toMatchObject({ installed: "45.121", recommended: null });
+    expect(OFFERED_FIRMWARES.filter((b) => fitsPair(copy, b))).toEqual([]);
+    const html = page(copy);
+    expect(html).toContain(en["fw.status.boardUnknown"]);
+    expect(html).not.toContain(en["fw.status.get"]);
+  });
+
+  it("are told that and nothing else, whichever number they borrowed", async () => {
+    for (const firmwareVersion of ["130.6.52.29", "130.6.52.128", "130.6.400.10", "310.1.865.10", null]) {
+      const copy = await earbuds({ firmwareVersion, fotaCompany: "Airoha_L" });
+      const status = firmwareStatus(copy, null, null);
+      expect(status, String(firmwareVersion)).toMatchObject({ builds: [], recommendation: { state: "none" } });
+      const html = page(copy);
+      expect(html).toContain(en["fw.status.boardUnknown"]);
+      // Neither what is true for the model they name, nor the versions of every model.
+      for (const other of [
+        "s52.offer.why",
+        "s52.offer.open",
+        "sounds.check.open",
+        "firmware.officialWipesSounds",
+        "fw.row.anyModel",
+      ] as const) {
+        expect(html, `${firmwareVersion} ${other}`).not.toContain(en[other]);
+      }
     }
   });
 });

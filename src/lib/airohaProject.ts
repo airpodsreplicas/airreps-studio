@@ -31,6 +31,17 @@ export function extractProjectCode(version: string | null | undefined): string |
 }
 
 /**
+ * Earbuds that name a company, but no project in front of it ("Airoha_L" instead of
+ * "S45_cc ultra"). The maker's own update lists have the project there for every board, more than
+ * 300 entries, and a pair without one (AR-4QHTK8) borrowed the version number of another model:
+ * it named another chip and answered none of the update commands. The number then says nothing
+ * about what these earbuds are. AB157x earbuds name no company at all, and that is fine.
+ */
+export function borrowsVersion(company: string | null | undefined): boolean {
+  return Boolean(company?.trim()) && extractProjectCode(company) === null;
+}
+
+/**
  * Projects built from two independent chips, one per ear cup, with different left and
  * right images. They report as an AirPods Max style headset but must be flashed as a pair.
  */

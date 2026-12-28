@@ -68,6 +68,8 @@ describe("the pass for the two packages of the guided page", () => {
       ["130.6.25.1", "S25_cc pro"],
       ["130.6.230.1", "S230_cc pro"],
       ["310.1.865.10", "S865_cc ultra"],
+      // The number of an S52, borrowed by something else.
+      ["130.6.52.128", "Airoha_L"],
       [null, null],
     ]) {
       expect(allowed(left, { s52Pass, expectedDeviceVersion, expectedDeviceCompany })).toBe(false);

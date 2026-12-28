@@ -38,7 +38,7 @@ import {
   sayWith,
   whyOf,
 } from "./flashText";
-import { extractProjectCode, isDualCupProject, knownChipForProject } from "./airohaProject";
+import { borrowsVersion, extractProjectCode, isDualCupProject, knownChipForProject } from "./airohaProject";
 import {
   type MaxFlashGuard,
   evaluateMaxLayout,
@@ -208,6 +208,10 @@ export function checkFotaProjectMatch(
     extractProjectCode(deviceCompanyHint) ?? extractProjectCode(deviceVersion);
   const pkgProject =
     extractProjectCode(pkgVersion) ?? extractProjectCode(fallbackPkgHint);
+  // First: nothing lifts this one, and what follows trusts the version number.
+  if (borrowsVersion(deviceCompanyHint)) {
+    return { ok: false, deviceProject, pkgProject, ...refusal("flash.model.borrowed", {}, deviceCompanyHint ?? undefined) };
+  }
   if (updateWipesSounds(pkgProject)) {
     return {
       ok: false,

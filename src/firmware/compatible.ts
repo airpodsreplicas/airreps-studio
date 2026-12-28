@@ -1,6 +1,6 @@
 import { reportedVersion } from "../deviceView";
 import type { MessageKey } from "../i18n";
-import { extractProjectCode } from "../lib/airohaProject";
+import { borrowsVersion, extractProjectCode } from "../lib/airohaProject";
 import { isCatalogEntryCompatible, updateWipesSounds } from "../lib/fota";
 import { getBullSuperOtaLookup } from "../lib/bullSuper";
 import { projectOf, usableSerial } from "../lib/identityGuard";
@@ -31,12 +31,16 @@ export function pairFacts(session: Session | null): PairFacts {
   return facts;
 }
 
+/** The version number belongs to another model, so no build for that model may go on these earbuds. */
+export const boardUnknown = (session: Session | null): boolean =>
+  session?.chipset === "yfy" && borrowsVersion(session.info.fotaCompany);
+
 /**
  * TigerBuilder earbuds whose version was not read, or says no model. The catalog can't be
  * narrowed down for them, so builds for every model count as fitting.
  */
 export const modelUnread = (session: Session): boolean =>
-  session.chipset === "yfy" && pairFacts(session).project === null;
+  session.chipset === "yfy" && pairFacts(session).project === null && !boardUnknown(session);
 
 /**
  * Boards the maker's own server has no file for, whatever version it is asked about (checked
@@ -57,6 +61,7 @@ export function makerHasNothing(session: Session | null): boolean {
 
 /** Whether a catalog build is made for the connected earbuds. The rule itself is in `lib/fota`. */
 export function fitsPair(session: Session | null, entry: CommunityFirmwareEntry): boolean {
+  if (boardUnknown(session)) return false;
   const facts = pairFacts(session);
   const model = modelOf(entry.modelId);
   return isCatalogEntryCompatible({

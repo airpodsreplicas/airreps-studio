@@ -152,6 +152,24 @@ describe("what a stopped Huilian update means for the earbud", () => {
     expect(earbud.sent).not.toContain(HUILIAN_OTA_CMD.PREPARE);
   });
 
+  it("nothing was written, and no step said so, when it is cancelled during the prepare command", async () => {
+    const { earbud, flash, progress } = await setUp();
+    const stop = new AbortController();
+    const write = earbud.write.bind(earbud);
+    earbud.write = async (data) => {
+      await write(data);
+      if (data[2] === HUILIAN_OTA_CMD.PREPARE) {
+        // The answer is there before the cancellation.
+        await new Promise((done) => setTimeout(done, 5));
+        stop.abort();
+      }
+    };
+    await expect(flash({ signal: stop.signal })).rejects.toEqual(saying("flash.cancelledEarly"));
+    expect(earbud.sent).toContain(HUILIAN_OTA_CMD.PREPARE);
+    expect(earbud.sent).not.toContain(HUILIAN_OTA_CMD.METADATA);
+    expect(progress.map((p) => p.stage)).not.toContain("metadata");
+  });
+
   it.each([
     ["at the prepare command, which it does not receive", "before", HUILIAN_OTA_CMD.PREPARE],
     ["right after the prepare command", "after", HUILIAN_OTA_CMD.PREPARE],

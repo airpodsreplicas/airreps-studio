@@ -59,7 +59,7 @@ import { rememberTesterInstall } from "../testerResultStore";
 import { sentences } from "../util";
 import { bringsNewSounds } from "./benefits";
 import { buildLabel, MIN_BATTERY, modelName, olderBase, shortVersion, testerBase } from "./builds";
-import { buildsForPair, fitsPair } from "./compatible";
+import { boardUnknown, buildsForPair, fitsPair } from "./compatible";
 import { fetchWithProgress } from "./download";
 import type { Confirmation, FlashCheck, Flasher, Loading } from "./flasher";
 import { followAiroha } from "./progress";
@@ -517,6 +517,8 @@ export function useTbFlasher() {
   const unreadable = pkg !== null && !shaOk;
   /** Why the file is not for these earbuds, or that the owner vouched for it. */
   const modelDetail = () => {
+    // Another file does not help these earbuds, so nothing here may ask for one.
+    if (pkg && boardUnknown(session)) return t("flash.model.borrowed");
     if (!projectOk && updateWipesSounds(projectMatch?.deviceProject ?? projectMatch?.pkgProject)) {
       return noUpdates();
     }

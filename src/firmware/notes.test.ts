@@ -5,7 +5,7 @@ import { SETTINGS_BACKUP_FORMAT, backupSettingsFromCurrent, type SettingsBackupS
 import { parseYfyCheckDevice, parseYfySettings, type YfySettings } from "../lib/yfy";
 import type { Session } from "../session";
 import { findInstall, installedOn, rememberFound, rememberInstall } from "./installs";
-import { forgetTuning, keepTuning, keptTuning } from "./earbudTuning";
+import { forgetTuning, keepTuning, keptTuning, spareTuning } from "./earbudTuning";
 import {
   askedEarbud,
   findNote,
@@ -421,14 +421,34 @@ describe("the sound tuning read before an update was cut off", () => {
     expect(keptTuning({ ...pair, product: "H2S Pro" }, later)("left", true)).toBeNull();
   });
 
-  it("survives a broken store and keeps no more than a few", () => {
+  it("survives a broken store and does not grow forever", () => {
     for (const broken of ["{", "{}", "null", '[{"eq2p":3},null,{"eq2p":"AA=="}]']) {
       store.set("airreps.huilianTuning", broken);
       expect(keptTuning(pair)("left", true), broken).toBeNull();
     }
-    for (let i = 0; i < 10; i++) keepTuning({ ...pair, key: `p${i}` }, "left", L);
-    expect(JSON.parse(store.get("airreps.huilianTuning")!)).toHaveLength(6);
-    expect(keptTuning({ ...pair, key: "p9" })("left", true)).toEqual(L);
+    keepTuning(pair, "left", L);
+    // A seller with a shelf of pairs, none of which confirmed its restart.
+    for (let i = 0; i < 24; i++) keepTuning({ ...pair, key: `p${i}` }, "left", R);
+    expect(keptTuning(pair)("left", true)).toEqual(L);
+    for (let i = 24; i < 90; i++) keepTuning({ ...pair, key: `p${i}` }, "left", R);
+    expect(JSON.parse(store.get("airreps.huilianTuning")!)).toHaveLength(40);
+    expect(keptTuning({ ...pair, key: "p89" })("left", true)).toEqual(R);
+  });
+
+  it("goes last when the earbud was cut off, and first when only its restart was not confirmed", () => {
+    keepTuning(pair, "left", L);
+    for (let i = 0; i < 90; i++) {
+      keepTuning({ ...pair, key: `p${i}` }, "left", R);
+      spareTuning({ ...pair, key: `p${i}` }, "left", R);
+    }
+    expect(JSON.parse(store.get("airreps.huilianTuning")!)).toHaveLength(40);
+    expect(keptTuning(pair)("left", true)).toEqual(L);
+    // It still helps an earbud that did not come back from its restart.
+    expect(keptTuning({ ...pair, key: "p89" })("left", true)).toEqual(R);
+    expect(keptTuning({ ...pair, key: "p0" })("left", true)).toBe("unsure");
+    // The next try erases it again, and then it is the only one.
+    keepTuning({ ...pair, key: "p89" }, "left", R);
+    expect(JSON.parse(store.get("airreps.huilianTuning")!)[0].spare).toBeUndefined();
   });
 });
 

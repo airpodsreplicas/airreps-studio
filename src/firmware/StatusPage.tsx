@@ -30,7 +30,7 @@ import { BuildBenefits } from "./BuildBenefits";
 import { BuildDetails } from "./BuildDetails";
 import { buildLabel, olderBase, shortVersion } from "./builds";
 import { ChimeAudition } from "./ChimeAudition";
-import { makerHasNothing, modelUnread, pairFacts, resetsText, updatesEraseSounds } from "./compatible";
+import { boardUnknown, makerHasNothing, modelUnread, pairFacts, resetsText, updatesEraseSounds } from "./compatible";
 import { longDate } from "./dates";
 import { FirmwareAdvisories } from "./FirmwareAdvisories";
 import "./firmware.css";
@@ -151,17 +151,19 @@ function Recommended({
         </h2>
         <p className="mt-1.5 text-[14px] leading-relaxed text-ink-2">
           {t(
-            canCheckSounds(session)
-              ? "s52.offer.why"
-              : updatesEraseSounds(session)
-                ? "firmware.officialWipesSounds"
-                : state !== "none"
-                  ? "fw.status.chooseBody"
-                  : makerHasNothing(session)
-                    ? "fw.status.noneAnywhere"
-                    : hasMaker
-                      ? "fw.status.noneBodyMaker"
-                      : "fw.status.noneBody",
+            boardUnknown(session)
+              ? "fw.status.boardUnknown"
+              : canCheckSounds(session)
+                ? "s52.offer.why"
+                : updatesEraseSounds(session)
+                  ? "firmware.officialWipesSounds"
+                  : state !== "none"
+                    ? "fw.status.chooseBody"
+                    : makerHasNothing(session)
+                      ? "fw.status.noneAnywhere"
+                      : hasMaker
+                        ? "fw.status.noneBodyMaker"
+                        : "fw.status.noneBody",
           )}
         </p>
         {guided && <S52Offer build={guided} noted={noted} locked={locked} onChoose={onChoose} />}

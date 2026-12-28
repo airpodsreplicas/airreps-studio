@@ -31,6 +31,8 @@ describe("the pages in Device", () => {
       expect(readDevicePage(withFirmware(version), "chimes"), version).toBeNull();
     }
     expect(canCheckSounds(null)).toBe(false);
+    // The number of an S52 on earbuds of another maker.
+    expect(canCheckSounds({ ...s52, info: { ...s52.info, fotaCompany: "Airoha_L" } } as typeof session)).toBe(false);
   });
 
   it("opens the list for an address this pair has no page for", async () => {

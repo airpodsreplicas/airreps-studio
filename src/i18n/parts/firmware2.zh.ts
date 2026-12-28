@@ -36,6 +36,8 @@ export const FIRMWARE2_ZH: Record<keyof typeof FIRMWARE2_EN, string> = {
   "fw.status.noneBody": "Studio 只提供专为你的型号制作的版本。",
   "fw.status.noneAnywhere":
     "厂商服务器上也没有专为这款耳机提供的更新。你不会因此缺少什么：“控制”和“声音”无需更新即可使用。",
+  "fw.status.boardUnknown":
+    "这副耳机使用的是某个 TigerBuilder 型号的版本号，但没有说明自己用的是哪种主板，而 TigerBuilder 耳机都会说明。那个型号的固件可能导致这副耳机无法使用，所以 Studio 不提供任何版本。",
   "fw.status.noneBodyMaker": "Studio 只提供专为你的型号制作的版本。厂商可能有自己的更新。请查询厂商服务器。",
   "fw.unread.title": "Studio 无法读取耳机的型号",
   "fw.unread.body": "Studio 从耳机上的版本判断型号。没有读到版本时，Studio 不推荐任何版本。",

@@ -14,11 +14,12 @@ import {
   checkFotaProjectMatch,
   classifyAirohaChipFamily,
   parseFotaPackage,
+  requireProjectMatch,
   resolveDeviceChipFamily,
 } from "./fota";
 import { MESSAGES } from "../testing/messages";
 import { resolveModel } from "../util";
-import { getFlyccFotaUrls, knownChipForProject } from "./airohaProject";
+import { borrowsVersion, getFlyccFotaUrls, knownChipForProject } from "./airohaProject";
 
 const base: YfyFlashPlanInput = {
   deviceProject: "S865",
@@ -366,6 +367,31 @@ describe("device chip family for the \"Target chip matches\" check", () => {
     expect(fs.readFileSync("src/firmware/useTbFlasher.ts", "utf8")).toMatch(
       /project: deviceProjectForChipCheck\(\{ connectedProject, projectMatch \}\)/,
     );
+  });
+
+  it("refuses earbuds that borrowed the version number of another model", async () => {
+    // As a real pair reported it: the number of an AirPods 3 V1E TB, another chip, no board.
+    const reported = "31.3.45.121";
+    const file = "S45_V31.6.45.153_ultra_chimes_L_fota.bin";
+    const pkg = await bundled(file);
+    const real = checkFotaProjectMatch(reported, pkg.version, file, "S45_cc ultra");
+    expect(real).toEqual({ ok: true, deviceProject: "S45", pkgProject: "S45" });
+    for (const confirmed of [null, "S45"]) {
+      const copy = checkFotaProjectMatch(reported, pkg.version, file, "Airoha_L", confirmed);
+      expect(copy).toMatchObject({ ok: false, deviceProject: "S45", text: { key: "flash.model.borrowed" } });
+      expect(copy.recoveryToken).toBeUndefined();
+      expect(checkFotaProjectMatch(null, pkg.version, file, "Airoha_L", confirmed).ok).toBe(false);
+    }
+    // Also before the refusal the guided page for the S52 can lift.
+    const s52 = checkFotaProjectMatch("130.6.52.128", "V130.6.52.128", null, "Airoha_L");
+    expect(s52).toMatchObject({ ok: false, text: { key: "flash.model.borrowed" } });
+    // The engine asks the same question before it sends anything.
+    expect(() => requireProjectMatch(pkg, { expectedDeviceVersion: reported, expectedDeviceCompany: "Airoha_L", onProgress: () => {} })).toThrow();
+    // No company at all is how AB157x earbuds answer.
+    for (const none of [null, "", " "]) expect(borrowsVersion(none)).toBe(false);
+    for (const named of ["S45_cc ultra", "S45_ultra", "S235_Gbuds 2", "S52_GreenBuds", "H25_cc ultra max", "S505"]) {
+      expect(borrowsVersion(named), named).toBe(false);
+    }
   });
 
   it("refuses an update that erases sounds Studio cannot put back", () => {

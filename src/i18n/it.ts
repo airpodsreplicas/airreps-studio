@@ -2420,6 +2420,8 @@ export const IT: Dictionary = {
   "fw.status.noneBody": "Studio offre solo versioni fatte proprio per il tuo modello.",
   "fw.status.noneAnywhere":
     "Nemmeno il server del produttore ha un aggiornamento proprio per questi auricolari. Non ti manca nulla: “Comandi” e “Suono” funzionano anche senza.",
+  "fw.status.boardUnknown":
+    "Questi auricolari usano il numero di versione di un modello TigerBuilder, ma non dicono quale scheda hanno. Gli auricolari TigerBuilder lo dicono. Il firmware di quel modello potrebbe renderli inutilizzabili, quindi Studio non ne offre nessuno.",
   "fw.status.noneBodyMaker":
     "Studio offre solo versioni fatte proprio per il tuo modello. Il produttore potrebbe avere un suo aggiornamento. Controlla il server del produttore.",
   "fw.unread.title": "Studio non è riuscito a leggere di che modello si tratta",
@@ -3253,6 +3255,8 @@ export const IT: Dictionary = {
     "Questo file non indica per quale modello è fatto. Quindi Studio non può confermare che sia adatto ai tuoi auricolari ({device}). Non è stato scritto nulla.",
   "flash.model.wrong":
     "Questo firmware è per un altro modello ({file}). I tuoi auricolari sono {device}. Installarlo potrebbe renderli inutilizzabili. Non è stato scritto nulla.",
+  "flash.model.borrowed":
+    "Questi auricolari usano il numero di versione di un altro modello e non dicono quale scheda hanno. Installare questo file potrebbe renderli inutilizzabili. Non è stato scritto nulla.",
   "flash.model.wipesSounds":
     "L’installazione di questo file cancella gli avvisi sonori e tutti gli altri suoni di questi auricolari, quindi Studio non lo installa. Non è stato scritto nulla.",
   "flash.maxLayout.checking":

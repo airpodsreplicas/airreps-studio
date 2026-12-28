@@ -32,7 +32,7 @@ import { buildLabel } from "./builds";
 import { fitsPair } from "./compatible";
 import { fetchWithProgress } from "./download";
 import type { Confirmation, FlashCheck, Flasher, Loading } from "./flasher";
-import { forgetTuning, keepTuning, keptTuning } from "./earbudTuning";
+import { forgetTuning, keepTuning, keptTuning, spareTuning } from "./earbudTuning";
 import { keptFile } from "./keptFile";
 import { beginRun, currentRun, STEP, type RunProgress, type Step, type WhichEarbud } from "./run";
 import { runDevice } from "./runDevice";
@@ -437,7 +437,7 @@ export function useHuilianFlasher() {
       const next = whenWritten(before, which, heard.waits);
       // What is still cut off is the earbud from before, and that is the one to recognize.
       note(next, next?.cutOff && found ? found.note.pair : pair);
-      if (restarted) forgetTuning(pair, which, tuning);
+      (restarted ? forgetTuning : spareTuning)(pair, which, tuning);
       return nextEarbud(state);
     };
     const onProgress = (p: HuilianOtaProgress) => {

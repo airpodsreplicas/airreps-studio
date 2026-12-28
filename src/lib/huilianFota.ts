@@ -2268,6 +2268,9 @@ export async function flashHuilianOta(
       throw stopped("refused", `55 AA 81: ${hexStatus(prepResp.status)}`);
     }
 
+    // Before the report too: who keeps a note of it takes the earbud for half-written from there on.
+    throwIfAborted();
+
     // Stage 3: Send CRC-16/CCITT + length metadata (`55 AA 82`)
     emit({
       stage: "metadata",

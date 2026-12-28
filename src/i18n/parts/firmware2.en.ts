@@ -39,6 +39,8 @@ export const FIRMWARE2_EN = {
   "fw.status.noneBody": "Studio only offers versions made for exactly your model.",
   "fw.status.noneAnywhere":
     "The maker’s server has no update for exactly these earbuds either. Nothing is missing: Controls and Sound work without one.",
+  "fw.status.boardUnknown":
+    "These earbuds use the version number of a TigerBuilder model, but they don’t say which board they have. TigerBuilder earbuds do. Firmware for that model could leave them unusable, so Studio offers none.",
   "fw.status.noneBodyMaker":
     "Studio only offers versions made for exactly your model. The maker may have an update of its own. Check the maker’s server.",
   "fw.unread.title": "Studio could not read which model this is",

@@ -10,14 +10,16 @@ import type { WhichEarbud } from "./run";
 import { matchOf, type PairId } from "./secondEarbud";
 
 const KEY = "airreps.huilianTuning";
-/** Two earbuds of a few pairs. */
-const MAX_COPIES = 6;
+/** Two earbuds of twenty pairs, at most 2 kB each. */
+const MAX_COPIES = 40;
 
 interface Copy {
   pair: PairId;
   side: WhichEarbud;
   eq2p: string;
   at: number;
+  /** The update is on the earbud, and only its restart was not confirmed. Goes first when it gets full. */
+  spare?: true;
 }
 
 /** Newest first. */
@@ -30,7 +32,14 @@ function copies(): Copy[] {
   }
 }
 
-const save = (all: Copy[]) => writeStore(KEY, JSON.stringify(all.slice(0, MAX_COPIES)));
+function save(all: Copy[]): void {
+  const left = [...all];
+  while (left.length > MAX_COPIES) {
+    const spare = left.map((c) => c.spare === true).lastIndexOf(true);
+    left.splice(spare < 0 ? left.length - 1 : spare, 1);
+  }
+  writeStore(KEY, JSON.stringify(left));
+}
 
 /** Whether a copy is of the same earbud. Without an address or a side, only the tuning itself tells. */
 const isOf = (c: Copy, { pair, side, eq2p }: Omit<Copy, "at">): boolean =>
@@ -72,4 +81,10 @@ export function keptTuning(pair: PairId, now = Date.now()): (which: WhichEarbud,
 export function forgetTuning(pair: PairId, side: WhichEarbud, bytes: Uint8Array | null): void {
   const copy = { pair, side, eq2p: bytes ? toBase64(bytes) : "" };
   save(copies().filter((c) => !isOf(c, copy)));
+}
+
+/** The earbud should hold this tuning, but it did not confirm its restart: the copy stays, just in case. */
+export function spareTuning(pair: PairId, side: WhichEarbud, bytes: Uint8Array | null): void {
+  const copy = { pair, side, eq2p: bytes ? toBase64(bytes) : "" };
+  save(copies().map((c) => (isOf(c, copy) ? { ...c, spare: true } : c)));
 }
