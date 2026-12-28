@@ -281,7 +281,7 @@ describe("the tuning of an earbud that was cut off", () => {
 
   it("is only called lost when nobody has it, and never replaced by that of the other earbud", async () => {
     // Cut off by something else: Studio never read this one.
-    const left = await connect(new Earbud(LEFT, 1), WAITS);
+    const left = await connect(erased(new Earbud(LEFT, 1)), WAITS);
     expect(hook.now).toMatchObject({ cutOff: "one", tuningLost: "interrupted" });
     expect(hook.now.flasher.canInstall).toBe(false);
 
@@ -299,6 +299,22 @@ describe("the tuning of an earbud that was cut off", () => {
     await agree("tuning");
     expect(await install()).toMatchObject({ tuningLost: true });
     expect(left.written).toBe("file");
+  });
+
+  it("is found again by a new check after an update could not read it", async () => {
+    const left = await connect(new Earbud(LEFT, 1), WAITS);
+    expect(hook.now.tuningLost).toBeNull();
+    erased(left);
+    expect(await install()).toMatchObject({ error: "fw.huilian.tuningLost" });
+    await settle();
+    expect(hook.now.tuningLost).toBe("interrupted");
+
+    left.setDemoFlashBytes(0x7000, left.tuning);
+    await hook.during(() => void hook.now.flasher.recheck!());
+    await settle();
+    expect(hook.now.tuningLost).toBeNull();
+    expect(await install()).toMatchObject({ phase: "restarting", tuningLost: false });
+    expect(left.written).toBe("own");
   });
 
   it("is not mixed up with that of another pair of the same model", async () => {
@@ -476,7 +492,7 @@ describe("the battery", () => {
 describe("a copy of the tuning that may be from another earbud", () => {
   /** The left one is half-written, and this browser has no copy of its tuning. */
   async function leftWithoutCopy() {
-    const left = await connect(new Earbud(LEFT, 1), WAITS);
+    const left = await connect(erased(new Earbud(LEFT, 1)), WAITS);
     await agree("tuning");
     cutOff(left);
     expect(await install()).toMatchObject({ halfWritten: "left" });
@@ -511,7 +527,7 @@ describe("a copy of the tuning that may be from another earbud", () => {
     cutOff(left);
     await install();
     // Another pair that waits for the rest of an update, started somewhere else.
-    await connect(new Earbud(LEFT, 3), { ...WAITS, ...OTHER_ADDRESS });
+    await connect(erased(new Earbud(LEFT, 3)), { ...WAITS, ...OTHER_ADDRESS });
     expect(hook.now.tuningLost).toBe("unsure");
     expect(hook.now.flasher.canInstall).toBe(false);
     await agree("tuning");
@@ -720,8 +736,16 @@ describe("the restart at the end", () => {
   });
 });
 
-describe("a link that drops before anything is erased", () => {
-  it("does not leave a half-written earbud", async () => {
+describe("an earbud that is in its updater with nothing erased", () => {
+  it("keeps its tuning without a copy, and nobody is asked to give it up", async () => {
+    const left = await connect(new Earbud(LEFT, 1), WAITS);
+    expect(hook.now).toMatchObject({ cutOff: "one", tuningLost: null });
+    expect(hook.now.flasher.confirmations.map((c) => c.id)).toEqual(["risk"]);
+    expect(await install()).toMatchObject({ phase: "restarting", tuningLost: false });
+    expect(left.written).toBe("own");
+  });
+
+  it("is not called half-written when the link drops before anything is erased", async () => {
     const left = await connect(new Earbud(LEFT, 1));
     left.on = (cmd) => {
       if (cmd !== PREPARE) return;

@@ -281,7 +281,7 @@ describe("frames sent by the Huilian engine", () => {
     { name: "clean", preserveLiveEq2p: false, golden: { frames: 114, ms: 585, sha256: "631e470cdcb9ea083a4241eb60ca5bcf865009973a569f75ecf36b50d79550ee" } },
     { name: "clean", preserveLiveEq2p: true, golden: { frames: 120, ms: 609, sha256: "56695206f4e55a6188ac6b5e3ddb1cb91454a19ea2eb78986395c961dc8b5186" } },
     { name: "with lost answers", preserveLiveEq2p: false, golden: { frames: 117, ms: 675, sha256: "8ac5191e93fb818247790f5665b2ae889a6f1e117cf3a94e29321707f4346ca9" } },
-    { name: "earbud already in update mode", preserveLiveEq2p: true, golden: { frames: 114, ms: 585, sha256: "631e470cdcb9ea083a4241eb60ca5bcf865009973a569f75ecf36b50d79550ee" } },
+    { name: "earbud already in update mode", preserveLiveEq2p: true, golden: { frames: 120, ms: 609, sha256: "56695206f4e55a6188ac6b5e3ddb1cb91454a19ea2eb78986395c961dc8b5186" } },
     { name: "earbud restarts at once", preserveLiveEq2p: false, golden: { frames: 114, ms: 585, sha256: "631e470cdcb9ea083a4241eb60ca5bcf865009973a569f75ecf36b50d79550ee" } },
   ])("$name, keep the EQ calibration: $preserveLiveEq2p", async ({ name, preserveLiveEq2p, golden }) => {
     const recorder = new Recorder();

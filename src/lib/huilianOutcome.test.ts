@@ -70,6 +70,9 @@ async function setUp(options: HuilianOtaOptions = {}) {
 // A whole update is over a hundred parts, and each simulated answer takes a timer tick.
 vi.setConfig({ testTimeout: 20_000 });
 
+/** As after an erase: what is where the tuning was no longer matches its checksum. */
+const erase = (earbud: Earbud) => earbud.setDemoFlashBytes(0x7000, new Uint8Array(64).fill(0xff));
+
 const LEFT_CUT_OFF: HuilianBefore = { halfWritten: "left", sure: true, onlyAsked: null };
 const ONLY_ASKED: HuilianBefore = { halfWritten: null, sure: false, onlyAsked: "connected" };
 
@@ -355,6 +358,20 @@ describe("the EQ calibration on Huilian earbuds", () => {
     expect(given).toEqual([]);
   });
 
+  it("is read from an earbud that waits for an update, while nothing was erased there", async () => {
+    const given: Uint8Array[] = [];
+    const { earbud, flash, pkg, lines } = await setUp({
+      preserveLiveEq2p: true,
+      savedEq2p: () => null,
+      onEq2p: (bytes) => given.push(bytes),
+    });
+    earbud.setState(0x11, new Uint8Array([1]));
+    expect(await flash()).toMatchObject({ eq2pPreserved: true, eqNotKept: null });
+    expect(written(earbud, pkg)).toEqual(earbud.customEqFlash);
+    expect(given).toEqual([earbud.customEqFlash]);
+    expect(lines().join("\n")).not.toContain("flash.hl.eq.interrupted");
+  });
+
   it("is only handed out when the one on the earbud is about to be erased", async () => {
     const given: string[] = [];
     const { earbud, flash } = await setUp({ preserveLiveEq2p: true, onEq2p: (_, which) => given.push(which) });
@@ -372,6 +389,7 @@ describe("the EQ calibration on Huilian earbuds", () => {
     const stop = new AbortController();
     const { earbud, flash } = await setUp({ preserveLiveEq2p: true, savedEq2p: () => null, signal: stop.signal });
     earbud.setState(0x11, new Uint8Array([1]));
+    erase(earbud);
     const seen: string[] = [];
     const stopped = flash({
       onProgress: (p) => {
@@ -393,6 +411,7 @@ describe("the EQ calibration on Huilian earbuds", () => {
   it("says so before writing when it cannot be kept", async () => {
     const { earbud, flash, lines } = await setUp({ preserveLiveEq2p: true });
     earbud.setState(0x11, new Uint8Array([1]));
+    erase(earbud);
     const result = await flash();
     expect(result.eq2pPreserved).toBe(false);
     expect(result.eqNotKept?.text.key).toBe("flash.hl.eq.interrupted");

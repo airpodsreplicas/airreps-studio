@@ -1996,17 +1996,18 @@ export async function flashHuilianOta(
   }
 
   let liveTable = providedLiveTable ?? null;
-  if (
-    !liveTable &&
-    (enforceLivePartitionLock ||
-      (preserveLiveEq2p && !waiting))
-  ) {
+  if (!liveTable && (enforceLivePartitionLock || preserveLiveEq2p)) {
     emit({
       stage: "preflight",
       percent: 1,
       ...sayWith("C0 83 at 0x3000", "flash.read.layout"),
     });
-    liveTable = await readHuilianLivePartitionTable(client, { signal });
+    try {
+      liveTable = await readHuilianLivePartitionTable(client, { signal });
+    } catch (e) {
+      // Finishing an update does not depend on the tuning, so a table read for it alone may fail.
+      if (enforceLivePartitionLock || !waiting || signal?.aborted) throw e;
+    }
   }
 
   if (
@@ -2044,11 +2045,19 @@ export async function flashHuilianOta(
       : null;
   const sayNotKept = ({ reason, text }: Refusal) =>
     emit({ stage: "preflight", percent: 2, message: reason, text });
-  if (eqNotKept && !askForCopy) sayNotKept(eqNotKept);
-  const eqToKeep = preserveLiveEq2p && !eqNotKept ? liveTable?.eq2p : null;
+  /**
+   * An earbud that waits for the rest of an update still has its tuning while nothing was erased,
+   * and only a checksum that matches tells that.
+   */
+  const eqToKeep =
+    preserveLiveEq2p &&
+    !huilianEqRefusal({ pkg, livePartitionTable: liveTable, inOtaMode: false }) &&
+    !(waiting && liveTable?.eq2p?.crc === 0)
+      ? liveTable?.eq2p
+      : null;
   /** The calibration that goes onto the earbud with this update. */
   let eq2p = null as Uint8Array | null;
-  /** It was read from the earbud just now and matches its checksum: no copy is better than that. */
+  /** It was read from the earbud just now and matches its checksum. */
   let eqIntact = false;
   let eqProblem: unknown = null;
   const pkgAsItIs = pkg;
@@ -2077,13 +2086,16 @@ export async function flashHuilianOta(
         }
       }
       await keepEq2p(liveEq2p);
+      eqNotKept = null;
       // Without a checksum, nothing tells the calibration from what a cut-off update left there.
       eqIntact = eqToKeep.crc !== 0;
     } catch (e) {
-      if (!askForCopy || signal?.aborted || !client.transport.connected) throw e;
-      eqProblem = e;
+      if (!(askForCopy || waiting) || signal?.aborted || !client.transport.connected) throw e;
+      // One that waits and cannot give its tuning away is finished without it, as before.
+      if (!waiting) eqProblem = e;
     }
   }
+  if (eqNotKept && !askForCopy) sayNotKept(eqNotKept);
 
   let activeSide: number = HUILIAN_OTA_SIDE.LEFT;
   let chunks = packHuilianOtaChunks(pkg);
@@ -2219,7 +2231,8 @@ export async function flashHuilianOta(
     if (askForCopy) {
       const copy = askForCopy(earbud, finishes);
       const doubtful = finishes && !eqIntact;
-      if (copy && (!eq2p || doubtful)) {
+      // What the updater still holds can be from an earlier file. A saved copy is older than that.
+      if (copy && (!eq2p || doubtful || (finishes && waiting))) {
         await keepEq2p(copy);
         eqNotKept = null;
       } else if (doubtful && !eqNotKept && (eq2p || inOtaMode === true)) {
