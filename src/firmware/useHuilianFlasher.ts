@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
+import { crc16Ccitt } from "../lib/huilian";
 import {
   buildDemoHuilianUpPackage,
   checkHuilianOtaPreflight,
@@ -12,6 +13,7 @@ import {
   huilianWaits,
   isHuilianVersionDateOk,
   parseHuilianUpPackage,
+  readHuilianFlashRange,
   readHuilianLivePartitionTable,
   type HuilianBefore,
   type HuilianEarbud,
@@ -108,6 +110,8 @@ export function useHuilianFlasher() {
   const [preflight, setPreflight] = useState<HuilianOtaPreflightResult | null>(null);
   const [liveTable, setLiveTable] = useState<HuilianLivePartitionTable | null>(null);
   const [liveTableError, setLiveTableError] = useState<string | null>(null);
+  /** The earbud waits for an update and still holds a tuning that matches its checksum. */
+  const [tuningReadable, setTuningReadable] = useState(false);
   const [checkingPreflight, setCheckingPreflight] = useState(false);
   const [preflightError, setPreflightError] = useState<string | null>(null);
   /** The owner wants an earbud updated once more although it has this file. */
@@ -145,10 +149,25 @@ export function useHuilianFlasher() {
       try {
         const table = await readHuilianLivePartitionTable(huilian.hl);
         if (gone()) return;
+        let readable = false;
+        const { eq2p } = table;
+        if (res.inOtaMode && eq2p && eq2p.crc !== 0 && eq2p.length > 0 && eq2p.length <= 65536) {
+          try {
+            const bytes = await readHuilianFlashRange(huilian.hl, eq2p.offset, eq2p.length);
+            readable = crc16Ccitt(0xffff, bytes) === (eq2p.crc & 0xffff);
+          } catch {
+            // Not readable: the page asks before the tuning is replaced.
+          }
+          if (gone()) return;
+        }
+        setTuningReadable(readable);
+        // An update that could not read it once says nothing after a check that could.
+        if (readable) setNoCopyOf(null);
         setLiveTable(table);
         setLiveTableError(null);
       } catch (e) {
         if (gone()) return;
+        setTuningReadable(false);
         setLiveTable(null);
         setLiveTableError(textOf(t, e));
       }
@@ -162,6 +181,7 @@ export function useHuilianFlasher() {
   useEffect(() => {
     setLiveTable(null);
     setLiveTableError(null);
+    setTuningReadable(false);
     setPreflightError(null);
     setPreflight(null);
     setCheckingPreflight(false);
@@ -343,19 +363,22 @@ export function useHuilianFlasher() {
     modelChipLockOk &&
     Boolean(safetyGates?.ok);
 
-  // The sound tuning is read from the earbuds and put into the file. A half-written earbud does
-  // not give it away, and then it is the one that was read before the update stopped. Without
+  // The sound tuning is read from the earbuds and put into the file. A half-written earbud may
+  // no longer hold it, and then it is the one that was read before the update stopped. Without
   // that, the file's own tuning replaces it, and only the owner can decide that.
   const withoutCopy = () => {
     const kept = pair && keptTuning(pair);
     const copies = (noCopyOf ? [noCopyOf] : CAN_BE[cutOff ?? "one"]).map((which) => kept?.(which, true));
     return copies.some((c) => c instanceof Uint8Array) ? null : copies.includes("unsure") ? "unsure" : "interrupted";
   };
-  const tuningLost = !pkg || !liveTable ? null : waits || noCopyOf
-    ? withoutCopy()
-    : !pkg.partitions.some((p) => p.tag.toUpperCase() === "EQ2P") || !liveTable.eq2p?.length
-      ? "not-there"
-      : null;
+  const inFile = Boolean(pkg?.partitions.some((p) => p.tag.toUpperCase() === "EQ2P"));
+  const tuningLost = !pkg || !liveTable || (waits && !noCopyOf && tuningReadable && inFile)
+    ? null
+    : waits || noCopyOf
+      ? withoutCopy()
+      : !inFile || !liveTable.eq2p?.length
+        ? "not-there"
+        : null;
   const mustAgree = tuningLost === "interrupted" || tuningLost === "unsure";
   const tuningAnswered = !mustAgree || dropTuning;
   const canInstall = allOk && ack && tuningAnswered;
